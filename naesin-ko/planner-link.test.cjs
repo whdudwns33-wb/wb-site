@@ -21,7 +21,6 @@ function body(name) {
   }
   throw new Error(name + ' 의 끝을 못 찾았다');
 }
-const planTask = js.slice(js.indexOf('var PLAN_TASK'), js.indexOf('};', js.indexOf('var PLAN_TASK')) + 2);
 /* 작전표가 받는 바로가기 주소(작전표 app.js RE_LINK_URL 과 같음) */
 const RE_LINK_URL = /^https?:\/\/(localhost|127\.0\.0\.1|10(\.\d{1,3}){3}|192\.168(\.\d{1,3}){2}|172\.(1[6-9]|2\d|3[01])(\.\d{1,3}){2}|[a-z0-9-]+\.local|([a-z0-9-]+\.)+wbcowork\.com|wb-reading\.whdudwns33\.workers\.dev)(:\d{2,5})?(\/[A-Za-z0-9._~\/-]*)?$/i;
 
@@ -31,7 +30,7 @@ function run(S, rd, loc) {
     btoa: (s) => Buffer.from(s, 'binary').toString('base64'), unescape, encodeURIComponent, JSON, Date,
     esc: (x) => String(x), btn: (a, l) => '<button data-act="' + a + '">' + l + '</button>'
   };
-  vm.runInNewContext(planTask + '\nfunction unitLabel(id) ' + body('unitLabel') + '\nfunction gradeOf(g) ' + body('gradeOf') +
+  vm.runInNewContext('function unitLabel(id) ' + body('unitLabel') + '\nfunction gradeOf(g) ' + body('gradeOf') +
     '\nfunction plannerCode() ' + body('plannerCode') + '\nfunction plannerCardHtml() ' + body('plannerCardHtml') +
     '\nout = { code: plannerCode(), card: plannerCardHtml() };', ctx);
   return ctx.out;
@@ -41,7 +40,7 @@ function decode(code) {
   let b = code.slice(8).replace(/-/g, '+').replace(/_/g, '/'); while (b.length % 4) b += '=';
   return JSON.parse(Buffer.from(b, 'base64').toString('utf8'));
 }
-const rd = { score: 62, weak: 'essay', parts: [{ key: 'read', label: '작품 읽기' }, { key: 'essay', label: '서술형' }] };
+const rd = { score: 62, weak: 'essay', parts: [{ key: 'read', label: '작품 읽기', act: '작품 탭에서 1단계 읽기', rate: 1 }, { key: 'essay', label: '서술형', act: '작품 탭 5단계 서술형', rate: 0.2 }] };
 const S = { code: 'S123', pack: { grade: '중2', works: [{ title: '작품 본문 제목', text: '본문' }] }, exam: { examDate: '2026-12-15', packIds: ['2022-a-m2-1-U1', '2022-a-m2-1-U2'] }, packIds: ['2022-a-m2-1-U1', '2022-a-m2-1-U2'], packId: '2022-a-m2-1-U1' };
 const S1 = Object.assign({}, S, { packIds: ['2022-a-m2-1-U1'], exam: { examDate: '2026-12-15', packIds: ['2022-a-m2-1-U1'] } });
 
@@ -56,13 +55,18 @@ t('범위가 여러 단원이면 지금 단원 값을 과목 준비도로 보내
   const s = decode(run(S, rd).code).subjects[0];
   assert.strictEqual(s.scope, '1단원, 2단원'); assert.strictEqual(s.ready, null); assert.strictEqual(s.weak, '');
   assert.strictEqual(s.summary, '1단원 준비도 62 · 가장 빈 곳: 서술형');
-  assert.ok(s.tasks[0].why.startsWith('1단원 준비도에서'));
+  assert.ok(s.tasks[1].why.startsWith('1단원 준비도에서'), '약점 할 일 이유에 어느 단원 값인지 적음');
 });
-t('할 일은 가장 빈 축에 맞추고 작전표 구간 번호(0~4) 안', () => {
+t('할 일은 언제든 할 수 있는 것만 — 오늘의 계획 + 준비도 계산기가 고른 가장 빈 축 안내', () => {
   const s = decode(run(S1, rd).code).subjects[0];
-  assert.strictEqual(s.tasks.length, 3);
-  assert.strictEqual(s.tasks[0].t, '서술형 조건 표시하고 답 쓴 뒤 기준과 맞춰 보기');
+  assert.deepStrictEqual(s.tasks.map((x) => x.t), ['국어브레인 오늘의 계획 끝내기', '작품 탭 5단계 서술형']);
   s.tasks.forEach((x) => { assert.ok(x.t && x.t.length <= 80 && x.why && x.m >= 10 && x.m <= 60); assert.ok(x.ph.length && x.ph.every((p) => p >= 0 && p <= 4)); });
+  assert.ok(!s.tasks.some((x) => /진단|브레인덤프/.test(x.t)), '한 번뿐이거나 조건이 있는 활동은 보내지 않음');
+});
+t('정본 작품이 없는 단원은 문제 탭 할 일만, 준비도는 없음으로', () => {
+  const s = decode(run(Object.assign({}, S1, { noCanon: true }), { score: 0, weak: 'read', parts: [] }).code).subjects[0];
+  assert.deepStrictEqual(s.tasks.map((x) => x.t), ['국어브레인 문제 탭의 배정 문제 풀기']);
+  assert.strictEqual(s.ready, null); assert.strictEqual(s.summary, ''); assert.strictEqual(s.weak, '');
 });
 t('학생 코드 · 작품 본문 · 이름은 코드에 없음, 자신감 · 약점 키는 비움', () => {
   const raw = Buffer.from(run(S, rd).code.slice(8).replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
@@ -81,13 +85,8 @@ t('바로가기 주소는 학생 화면 폴더 · 작전표가 받는 모양', (
 });
 t('준비도가 없어도 코드는 만들어지고 준비도 칸은 비움', () => {
   const s = decode(run(S1, null).code).subjects[0];
-  assert.strictEqual(s.ready, null); assert.strictEqual(s.weak, ''); assert.strictEqual(s.tasks.length, 2);
-  assert.strictEqual(decode(run(S1, { score: 100, weak: null, parts: [] }).code).subjects[0].tasks.length, 2, '약점이 없어도 할 일 2개');
-});
-t('셋째 할 일은 앱에서 할 수 있는 것만 — 정본 작품이 없으면 브레인덤프 대신 문제 다시 풀기', () => {
-  assert.ok(decode(run(S1, rd).code).subjects[0].tasks.some((x) => /^브레인덤프/.test(x.t)));
-  const s = decode(run(Object.assign({}, S1, { noCanon: true }), rd).code).subjects[0];
-  assert.ok(!s.tasks.some((x) => /브레인덤프/.test(x.t)) && s.tasks.some((x) => x.t === '틀린 문제 해설 가리고 다시 풀기'));
+  assert.strictEqual(s.ready, null); assert.strictEqual(s.weak, ''); assert.strictEqual(s.tasks.length, 1);
+  assert.strictEqual(decode(run(S1, { score: 100, weak: 'essay', parts: [{ key: 'essay', label: '서술형', act: '작품 탭 5단계 서술형', rate: 1 }] }).code).subjects[0].tasks.length, 1, '빈 축이 없으면 오늘의 계획 하나');
 });
 t('고1 은 공통국어로 보내 작전표 공통국어1 · 2 와 짝, 고2 · 3 은 국어', () => {
   const o = decode(run(Object.assign({}, S1, { pack: { grade: '고1' } }), rd).code);

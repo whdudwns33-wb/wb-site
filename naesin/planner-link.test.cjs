@@ -58,21 +58,20 @@ t('시험일은 선생님 배정(서버)만 — 학생이 바꾼 날짜 · 자�
   assert.strictEqual(run({ examServer: { examDate: '2026-12-16', mode: 'practice' } }).card, '');
   assert.strictEqual(decode(run({ examServer: null }).code).subjects[0].date, '');
 });
-t('할 일은 가장 낮은 지표에 맞추고 늘 2~3개, 작전표 구간 번호(0~4) 안', () => {
+t('할 일은 언제든 할 수 있는 것만 — 오늘의 학습 + 가장 낮은 지표', () => {
   const s = decode(run().code).subjects[0];
-  assert.strictEqual(s.tasks[0].t, '본문 백지에 쓰고 원문과 맞춰 보기'); assert.strictEqual(s.tasks.length, 3);
+  assert.deepStrictEqual(s.tasks.map((x) => x.t), ['내신브레인 오늘의 학습 끝내기', '본문 다음 단계까지 이어서 하기']);
   s.tasks.forEach((x) => { assert.ok(x.t && x.t.length <= 80 && x.why && x.m >= 10 && x.m <= 60); assert.ok(x.ph.length && x.ph.every((p) => p >= 0 && p <= 4)); });
-  assert.strictEqual(decode(run({ rs: { word: { reached: 10, total: 100 }, sentence: { interpreted: 9, memorized: 8, total: 10 } } }).code).subjects[0].tasks[0].t, '단어 가리고 뜻 말하기');
-  assert.strictEqual(decode(run({ rs: { word: { reached: 0, total: 0 }, sentence: { interpreted: 0, memorized: 0, total: 0 } } }).code).subjects[0].tasks.length, 2, '지표가 없어도 할 일 2개');
+  assert.strictEqual(decode(run({ rs: { word: { reached: 10, total: 100 }, sentence: { interpreted: 9, memorized: 8, total: 10 } } }).code).subjects[0].tasks[1].t, '단어 가리고 뜻 말하기');
+  assert.strictEqual(decode(run({ rs: { word: { reached: 0, total: 0 }, sentence: { interpreted: 0, memorized: 0, total: 0 } } }).code).subjects[0].tasks.length, 1);
+  assert.ok(!s.tasks.some((x) => /백지 점검|진단/.test(x.t)), '한 번뿐이거나 앞 단계가 있어야 열리는 활동은 보내지 않음');
 });
-t('진단 전 · 문제 전용 화면에서도 시험일 · 범위와 그 화면에서 할 일을 보냄', () => {
+t('진단 전 · 문제 전용 화면도 언제든 할 수 있는 할 일 하나', () => {
   const d = decode(run({ rs: null, mode: 'diag' }).code).subjects[0];
-  assert.strictEqual(d.date, '2026-12-16'); assert.strictEqual(d.tasks[0].t, '내신브레인 진단 평가 2분 하기'); assert.strictEqual(d.summary, ''); assert.strictEqual(d.weak, '');
-  assert.deepStrictEqual(d.tasks[0].ph, [0, 1, 2, 3, 4], '진단은 마지막 구간에서 시작해도 일정에 들어감');
+  assert.strictEqual(d.date, '2026-12-16'); assert.deepStrictEqual(d.tasks.map((x) => x.t), ['내신브레인 오늘의 학습 끝내기']);
+  assert.ok(d.tasks[0].why.startsWith('처음 열면 진단 2분부터')); assert.strictEqual(d.summary, ''); assert.strictEqual(d.weak, '');
   const q = decode(run({ rs: null, mode: 'questions', pack: { grade: '고1', contentMode: 'questions', words: [], sentences: [], items: [{}] } }).code).subjects[0];
-  assert.strictEqual(q.tasks[0].t, '배정 문제 풀고 틀린 문제 다시 풀기');
-  assert.ok(!q.tasks.some((x) => /백지|본문/.test(x.t)), '문제 전용 팩에 본문 백지 점검을 보내지 않음');
-  assert.ok(q.tasks.some((x) => x.t === '틀린 문제 해설 가리고 다시 풀기'));
+  assert.deepStrictEqual(q.tasks.map((x) => x.t), ['배정 문제 풀고 틀린 문제 다시 풀기']);
   assert.ok(run({ rs: null, mode: 'diag' }).card.includes('plannerBtn') && run({ rs: null, mode: 'questions' }).card.includes('plannerBtn'));
 });
 t('배정 범위 일부를 못 열었으면 범위를 보내지 않고 카드에 알림', () => {

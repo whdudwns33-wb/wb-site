@@ -682,31 +682,26 @@
   /* ── 내신 작전표로 보내기(작전표 docs/브레인-연결.md 3절) ──
      시험일 · 범위(단원) · 준비도 · 가장 빈 축과 그 할 일만 보낸다. 작품 본문 · 문항 · 이름은 넣지 않는다.
      코드는 입력 칸이 아니라 글 상자에 보인다 — 입력 칸에 글이 있으면 busy() 가 '공부 중'으로 본다. */
-  var PLAN_TASK = {
-    read: ['작품 1단계 읽고 줄거리 세 줄로 쓰기', [0, 1]],
-    blank: ['개념 빈칸 풀고 틀린 개념 가리고 말하기', [0, 1, 2]],
-    vocab: ['어휘·개념어 가리고 뜻 말하기', [0, 1, 2]],
-    apply: ['구절 적용 문제 풀고 근거 구절 표시하기', [1, 2, 3]],
-    restore: ['작품 보며 주석을 백지에 다시 쓰기', [2, 3]],
-    essay: ['서술형 조건 표시하고 답 쓴 뒤 기준과 맞춰 보기', [2, 3, 4]]
-  };
+  /* 작전표는 이 할 일을 시험 날까지 여러 날 되풀이해 배정한다 — 그래서 언제 열어도 할 수 있는 활동만 보낸다.
+     가장 빈 축의 할 일은 준비도 계산기가 사다리 순서에 맞춰 고른 안내(act)를 그대로 쓴다. */
   function gradeOf(g) {
     var m = /(중|고|m|h)\s*([123])/i.exec(String(g || ''));
     return m ? { level: /고|h/i.test(m[1]) ? 'high' : 'mid', grade: +m[2] } : null;
   }
   function plannerCode() {
-    var rd = readyNow(), weak = null;
+    var canon = canonWorks().length > 0;
+    /* 정본 작품이 없으면 잴 축이 없다 — 준비도 0 이 아니라 '없음'으로 보낸다 */
+    var rd = canon ? readyNow() : null, weak = null;
     if (rd) rd.parts.forEach(function (x) { if (x.key === rd.weak) weak = x; });
     var g = gradeOf(S.pack && S.pack.grade) || { level: 'mid', grade: 1 };
     var hi1 = g.level === 'high' && g.grade === 1;   /* 고1 은 작전표의 공통국어1 · 2 와 짝 */
     /* 준비도는 지금 연 단원 하나의 값이다 — 범위가 여러 단원이면 과목 전체 준비도로 보내지 않고 어느 단원 값인지 적는다 */
     var many = (S.packIds || []).length > 1, unit = many ? unitLabel(S.packId) + ' ' : '';
     var tasks = [];
-    if (weak && PLAN_TASK[weak.key]) tasks.push({ t: PLAN_TASK[weak.key][0], m: 25, ph: PLAN_TASK[weak.key][1], why: unit + '준비도에서 \u2018' + weak.label + '\u2019이(가) 가장 비어 있어요. 국어브레인에서 이어서 해요.' });
-    tasks.push({ t: '국어브레인 오늘의 계획 끝내기', m: 25, ph: [0, 1, 2, 3, 4], why: '국어브레인이 오늘 몫을 단계에 맞춰 골라 줘요.' });
-    /* 셋째 할 일은 앱에서 실제로 할 수 있는 것만: 정본 작품이 있으면 브레인덤프, 없으면 문제 다시 풀기 */
-    if (canonWorks().length) tasks.push({ t: '브레인덤프: 작품 핵심을 보지 않고 떠올려 쓰기', m: 10, ph: [1, 2, 3, 4], why: '보지 않고 떠올려 쓰면 다시 읽기보다 오래 남아요.' });
-    else tasks.push({ t: '틀린 문제 해설 가리고 다시 풀기', m: 15, ph: [2, 3, 4], why: '틀린 문제를 해설 없이 다시 풀어 봐야 같은 실수를 줄여요.' });
+    if (canon) {
+      tasks.push({ t: '국어브레인 오늘의 계획 끝내기', m: 25, ph: [0, 1, 2, 3, 4], why: '국어브레인이 오늘 몫을 단계에 맞춰 골라 줘요.' });
+      if (weak && weak.act && weak.rate < 1) tasks.push({ t: String(weak.act).slice(0, 60), m: 20, ph: [0, 1, 2, 3, 4], why: unit + '준비도에서 \u2018' + weak.label + '\u2019이(가) 가장 비어 있어요.' });
+    } else tasks.push({ t: '국어브레인 문제 탭의 배정 문제 풀기', m: 25, ph: [0, 1, 2, 3, 4], why: '이 단원은 문제로 연습해요. 틀린 문제는 다시 풀어요.' });
     var url = /^https?:$/.test(location.protocol) ? location.origin + location.pathname.replace(/[^\/]*$/, '') : '';
     var o = {
       app: 'wb-brain-ko', v: 1, school: '', level: g.level, grade: g.grade, made: new Date().toISOString().slice(0, 10), url: url,
@@ -715,7 +710,7 @@
         summary: rd ? unit + '준비도 ' + rd.score + (weak ? ' · 가장 빈 곳: ' + weak.label : '') : '',
         date: (S.exam && S.exam.examDate) || '', scope: (S.packIds || []).map(unitLabel).join(', '),
         ready: rd && !many ? rd.score : null, weak: weak && !many ? weak.label : '',
-        mats: {}, focus: [], conf: null, tasks: tasks.slice(0, 3), tips: []
+        mats: {}, focus: [], conf: null, tasks: tasks, tips: []
       }]
     };
     var b64 = btoa(unescape(encodeURIComponent(JSON.stringify(o))));
