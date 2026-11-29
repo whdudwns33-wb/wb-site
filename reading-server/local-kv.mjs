@@ -24,7 +24,8 @@ export function createLocalKv(file, now = () => Date.now()) {
     async list(opt) {
       const prefix = String((opt && opt.prefix) || '');
       db.prepare('DELETE FROM kv WHERE exp>0 AND exp<=?').run(now());
-      const rows = db.prepare('SELECT k FROM kv WHERE substr(k,1,?)=? ORDER BY k').all(prefix.length, prefix);
+      // SQLite substr 은 글자(코드 포인트) 단위 — JS .length(UTF-16) 가 아니라 [...prefix].length 로 맞춘다
+      const rows = db.prepare('SELECT k FROM kv WHERE substr(k,1,?)=? ORDER BY k').all([...prefix].length, prefix);
       return { keys: rows.map(r => ({ name: r.k })), list_complete: true };
     },
     close() { db.close(); },

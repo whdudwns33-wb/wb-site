@@ -18,6 +18,9 @@ try {
   assert.deepEqual((await kv.list({ prefix: 'haru%' })).keys.map(k => k.name), ['haru%x']);
   assert.deepEqual((await kv.list({ prefix: 'haru:' })).keys.map(k => k.name), ['haru:state:A1']);
   assert.equal((await kv.list({})).list_complete, true);
+  await kv.put('x:🙂:1', '1'); await kv.put('x:🙂:2', '1'); await kv.put('x:한:1', '1');
+  assert.deepEqual((await kv.list({ prefix: 'x:🙂:' })).keys.map(k => k.name), ['x:🙂:1', 'x:🙂:2']);
+  assert.deepEqual((await kv.list({ prefix: 'x:한:' })).keys.map(k => k.name), ['x:한:1']);
   // TTL: 만료 뒤에는 읽히지도 목록에 뜨지도 않는다
   await kv.put('pend:n1', '{}', { expirationTtl: 60 });
   assert.notEqual(await kv.get('pend:n1'), null);

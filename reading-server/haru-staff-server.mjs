@@ -1,11 +1,11 @@
 import http from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
-import { readFile, mkdir } from 'node:fs/promises';
+import { readFile, mkdir, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { allowedStaffRoute } from './haru-staff-routes.mjs';
-import { handleHaru, haruBodyLimit, allowedApp, weeklyAgg } from './haru-api.mjs';
+import { handleHaru, haruBodyLimit, weeklyAgg } from './haru-api.mjs';
 import { haruStore } from './worker.mjs';
 import { createLocalKv } from './local-kv.mjs';
 import { stampServiceWorker } from './sw-version.mjs';
@@ -22,8 +22,14 @@ const ACCOUNT_ID = /^(?:whdudwns33|wb[가-힣a-z0-9._-]{1,62})$/u;
 const TEMP_TTL = 3 * 86400000;
 const STUDENT_TOKEN_TTL_S = 30 * 86400, PEND_TTL_S = 1800;
 const hex = () => randomBytes(16).toString('hex');
+/* 이 서버는 하루브레인 하나만 — 워커의 '재원생(apps 없음)=전부 허용'을 물려받지 않는다.
+   명부를 옮길 때 apps 에 'haru' 를 적어 넣고(분리 계획), 로그인·토큰 발급·사용 세 곳이 같은 판정을 쓴다. */
+const haruStudent = s => !!s && Array.isArray(s.apps) && s.apps.includes('haru');
 /* haru/sw.js 의 SHELL 과 같은 목록 — 내용이 바뀌면 캐시 이름이 바뀌게 */
 const SHELL = ['index.html', 'strings.js', 'plan.js', 'mastery.js', 'srs.js', 'cause.js', 'probe.js', 'preview.js', 'manifest.webmanifest', 'icon.svg'];
+/* 학생 쪽 공개 파일 — build-dist.mjs 의 HARU_FILES 와 같은 목록(haru-local.test.mjs 가 둘을 맞춰 본다).
+   생성기(gen.js)·정답 든 샘플 팩·플랜 입력본은 여기 없다 — 워커 배포에도 없다. */
+export const HARU_FILES = ['index.html', 'parent.html', 'guide.html', 'strings.js', 'plan.js', 'mastery.js', 'srs.js', 'cause.js', 'probe.js', 'preview.js', 'atoms.json', 'sw.js', 'manifest.webmanifest', 'icon.svg'];
 
 export async function createStaffServer(config) {
   /* 두 모드: dataDir 이 있으면 학생 기록까지 이 맥이 정본(로컬 모드), 없으면 예전처럼 전용 워커에 관리 API만 넘긴다. */
@@ -39,15 +45,36 @@ export async function createStaffServer(config) {
     CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,name TEXT NOT NULL,salt TEXT NOT NULL,hash TEXT NOT NULL,must_change INTEGER NOT NULL DEFAULT 1,revision INTEGER NOT NULL DEFAULT 1,failures INTEGER NOT NULL DEFAULT 0,locked_until INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS credentials(hash TEXT PRIMARY KEY,user_id TEXT NOT NULL,kind TEXT NOT NULL,label TEXT NOT NULL,revision INTEGER NOT NULL,expires INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS audit(time TEXT NOT NULL,user_id TEXT NOT NULL,action TEXT NOT NULL,status INTEGER NOT NULL); `);
-  /* 예전 계정 표에는 기한 칸이 없다 — 0 은 '기한 없음'(이미 있던 두 교사 계정이 갑자기 막히지 않게) */
-  if (!db.prepare('PRAGMA table_info(users)').all().some(c => c.name === 'temp_until')) db.exec('ALTER TABLE users ADD COLUMN temp_until INTEGER NOT NULL DEFAULT 0');
+  /* 예전 계정 표에는 기한 칸이 없다 — 0 은 '기한 없음'. 다만 아직 처음 암호를 안 바꾼 계정은
+     처음 암호 바꾸기가 바깥(터널)에도 열리므로, 칸을 처음 만들 때 그런 계정에도 오늘부터 3일 기한을 건다. */
+  if (!db.prepare('PRAGMA table_info(users)').all().some(c => c.name === 'temp_until')) {
+    db.exec('ALTER TABLE users ADD COLUMN temp_until INTEGER NOT NULL DEFAULT 0');
+    db.prepare('UPDATE users SET temp_until=? WHERE must_change=1').run(Date.now() + TEMP_TTL);
+  }
   const audit = (id, action, status) => db.prepare('INSERT INTO audit VALUES(?,?,?,?)').run(new Date().toISOString(), id, action, status);
-  const seed = (id, name, password) => {
+  const checkSeed = (id, name, password) => {
     id = typeof id === 'string' ? id.normalize('NFC') : id;
-    if (!ACCOUNT_ID.test(id) || typeof name !== 'string' || !name.trim() || typeof password !== 'string' || password.length > 256) throw new Error('계정 입력을 확인해 주세요.');
-    const salt = token();
-    db.prepare('INSERT OR IGNORE INTO users(id,name,salt,hash,temp_until) VALUES(?,?,?,?,?)').run(id, name, salt, hashPassword(password, salt), Date.now() + TEMP_TTL);
+    // 처음 암호 0000 은 대표 규칙(2026-11-15)이라 허용하되, 빈 값·4자 미만은 막는다 — 3일 기한·짧은 첫 세션이 나머지를 맡는다
+    if (!ACCOUNT_ID.test(id) || typeof name !== 'string' || !name.trim() || typeof password !== 'string' || password.length < 4 || password.length > 256) throw new Error('계정 입력을 확인해 주세요.');
+    return id;
   };
+  /* 돌려주는 값: 'created' | 'kept'(이미 있어 그대로) */
+  const seed = (id, name, password) => {
+    id = checkSeed(id, name, password);
+    const salt = token();
+    return db.prepare('INSERT OR IGNORE INTO users(id,name,salt,hash,temp_until) VALUES(?,?,?,?,?)').run(id, name, salt, hashPassword(password, salt), Date.now() + TEMP_TTL).changes ? 'created' : 'kept';
+  };
+  /* 처음 암호 다시 내기(기한 지남·분실) — 서버 명령(--seed 에 reset:true)으로만. 모든 세션·키를 끊는다. 'reset' | 'missing' */
+  const reset = (id, name, password) => {
+    id = checkSeed(id, name, password);
+    const salt = token();
+    const n = db.prepare('UPDATE users SET salt=?,hash=?,must_change=1,temp_until=?,revision=revision+1,failures=0,locked_until=0 WHERE id=?').run(salt, hashPassword(password, salt), Date.now() + TEMP_TTL, id).changes;
+    if (!n) return 'missing';
+    db.prepare('DELETE FROM credentials WHERE user_id=?').run(id);
+    audit(id, '처음 암호 다시 냄', 200);
+    return 'reset';
+  };
+  const tempExpired = u => !!(u.must_change && u.temp_until && Date.now() > u.temp_until);
   const issue = (user, kind, label, duration) => {
     const value = token(), expires = Date.now() + duration;
     db.prepare('DELETE FROM credentials WHERE expires<?').run(Date.now());
@@ -57,7 +84,7 @@ export async function createStaffServer(config) {
   const identify = req => {
     const value = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(req.headers.authorization || '')?.[1];
     if (!value) fail(401, '로그인이 필요합니다.');
-    const row = db.prepare('SELECT c.*,u.name,u.must_change,u.revision AS current_revision FROM credentials c JOIN users u ON u.id=c.user_id WHERE c.hash=? AND c.expires>?').get(digest(value), Date.now());
+    const row = db.prepare('SELECT c.*,u.name,u.must_change,u.temp_until,u.revision AS current_revision FROM credentials c JOIN users u ON u.id=c.user_id WHERE c.hash=? AND c.expires>?').get(digest(value), Date.now());
     if (!row || row.revision !== row.current_revision) fail(401, '로그인이 만료됐습니다.');
     return { ...row, id: row.user_id };
   };
@@ -90,7 +117,8 @@ export async function createStaffServer(config) {
     const send = (status, value, type = 'application/json; charset=utf-8') => {
       res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
         'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow', 'X-Frame-Options': 'DENY', 'Permissions-Policy': 'camera=(), microphone=(), geolocation=()' });
-      res.end(type.startsWith('application/json') ? JSON.stringify(value) : value);
+      // 파일 바이트(Buffer)는 그대로 — JSON 정적 파일을 다시 직렬화하면 {type,data} 가 된다
+      res.end(Buffer.isBuffer(value) || typeof value === 'string' ? value : JSON.stringify(value));
     };
     try {
       const host = req.headers.host || '';
@@ -116,15 +144,18 @@ export async function createStaffServer(config) {
           if (u) db.prepare('UPDATE users SET failures=failures+1,locked_until=CASE WHEN failures>=4 THEN ? ELSE 0 END WHERE id=?').run(now + 300000, u.id);
           audit(b.id, '로그인 실패', 401); fail(401, '아이디·비밀번호가 맞지 않습니다.');
         }
-        if (u.must_change && u.temp_until && now > u.temp_until) { audit(u.id, '처음 암호 기한 지남', 403); fail(403, '처음 암호 기한(3일)이 지났습니다. 대표에게 다시 받아 주세요.'); }
+        if (tempExpired(u)) { audit(u.id, '처음 암호 기한 지남', 403); fail(403, '처음 암호 기한(3일)이 지났습니다. 대표에게 다시 받아 주세요.'); }
         db.prepare('UPDATE users SET failures=0,locked_until=0 WHERE id=?').run(u.id);
         audit(u.id, '로그인', 200);
-        return send(200, { ...issue(u, 'session', '웹 로그인', 12 * 3600000), mustChange: !!u.must_change, id: u.id, name: u.name, role: 'haru-admin' });
+        // 처음 암호로 받은 세션은 암호 바꾸기 한 번 몫 — 15분, 그리고 3일 기한을 넘지 않는다
+        const ttl = u.must_change ? Math.min(15 * 60000, u.temp_until ? u.temp_until - now : 15 * 60000) : 12 * 3600000;
+        return send(200, { ...issue(u, 'session', '웹 로그인', ttl), mustChange: !!u.must_change, id: u.id, name: u.name, role: 'haru-admin' });
       }
       if (local && isStudentPath(p)) { const out = await student(req, url, p, m); return send(out.status, out.body); }
       if (p.startsWith('/api/') || p === '/mcp') {
         const u = identify(req);
         if (u.must_change && (p !== '/api/haru/staff/password' || m !== 'POST')) fail(403, '먼저 비밀번호를 변경해 주세요.');
+        if (tempExpired(u)) fail(403, '처음 암호 기한(3일)이 지났습니다. 대표에게 다시 받아 주세요.');
         if (p === '/api/haru/staff/password' && m === 'POST') {
           if (u.kind !== 'session') fail(403, '웹 로그인 후 변경해 주세요.');
           const b = await body(req);
@@ -141,6 +172,8 @@ export async function createStaffServer(config) {
           db.prepare('DELETE FROM credentials WHERE hash=?').run(u.hash); return send(200, { ok: true });
         }
         /* 학생 연동 승인 — 로컬 모드에서만. 학생이 코드를 넣으면 여기 줄이 생기고, 선생님이 눌러야 기기에 토큰이 나간다. */
+        // 승인은 웹에 로그인한 선생님만 — 외부 도구에 맡긴 API 키로는 기기 연동을 열 수 없다
+        if (local && (p === '/api/haru/staff/pending' || p === '/api/haru/staff/approve') && u.kind !== 'session') fail(403, '학생 연동 승인은 웹 로그인이 필요합니다.');
         if (local && p === '/api/haru/staff/pending' && m === 'GET') {
           const list = [];
           for (const k of (await kv.list({ prefix: 'pend:' })).keys) {
@@ -155,7 +188,8 @@ export async function createStaffServer(config) {
           const r = nonce && await kv.get('pend:' + nonce, 'json');
           if (!r || r.state !== 'waiting') fail(404, '연동 요청이 없거나 만료됐습니다.');
           r.state = b.approve === true ? 'approved' : 'denied';
-          await kv.put('pend:' + nonce, JSON.stringify(r), { expirationTtl: 300 });
+          // 워커와 같은 계약: 승인은 30분(학생 기기가 잠깐 잠들어도 받아 가게), 거절은 5분
+          await kv.put('pend:' + nonce, JSON.stringify(r), { expirationTtl: r.state === 'approved' ? PEND_TTL_S : 300 });
           audit(u.id, '학생 연동 ' + (r.state === 'approved' ? '승인' : '거절') + ' ' + r.code, 200);
           return send(200, { ok: true, state: r.state });
         }
@@ -205,16 +239,21 @@ export async function createStaffServer(config) {
       else if (p === '/haru/plan.js' || p === '/haru/icon.svg') file = p.slice(1);
       else if (p.startsWith('/haru/v2/') && !p.includes('%') && /\.(html|css|js|json|svg|png|jpg)$/.test(p.endsWith('/') ? p + 'index.html' : p)) file = (p.endsWith('/') ? p + 'index.html' : p).slice(1);
       else if (local && p === '/haru') { res.writeHead(302, { Location: '/haru/' }); return res.end(); }
-      else if (local && /^\/haru\/[A-Za-z0-9._/-]*$/.test(p) && !p.includes('..') && /\.(html|js|json|svg|webmanifest)$/.test(p.endsWith('/') ? p + 'index.html' : p)) file = (p.endsWith('/') ? p + 'index.html' : p).slice(1);
+      else if (local && HARU_FILES.includes(p === '/haru/' ? 'index.html' : p.slice('/haru/'.length))) file = 'haru/' + (p === '/haru/' ? 'index.html' : p.slice('/haru/'.length));
       else if (local && p.startsWith('/haru/')) fail(404, '없는 주소입니다.');
       else if (p.startsWith('/haru/')) { res.writeHead(302, { Location: 'https://wb-reading.whdudwns33.workers.dev' + p + url.search }); return res.end(); }
       else fail(404, '없는 주소입니다.');
       const full = path.resolve(ROOT, file);
       if (!full.startsWith(ROOT + path.sep)) fail(403, '허용되지 않은 파일입니다.');
       let content;
-      try { content = await readFile(full); } catch { fail(404, '파일이 없습니다.'); }
+      // 실제 경로로 한 번 더 — 허용 자리에 심볼릭 링크가 놓여도 저장소 밖 파일을 내주지 않게
+      try { if (!(await realpath(full)).startsWith(await realpath(ROOT) + path.sep)) fail(403, '허용되지 않은 파일입니다.'); content = await readFile(full); }
+      catch (e) { if (e.status) throw e; fail(404, '파일이 없습니다.'); }
       if (p === '/admin/haru-admin.html') {
         content = content.toString().replace("function renderLogin(msg){", "function renderLogin(msg){location.replace('/haru/staff/');return;");
+        /* 로컬 모드에는 진로독서 관리(/admin/)가 없다 — 승인 자리를 바로 안내한다 */
+        if (local) content = content.replace('진로독서 관리 화면(/admin/)에서 승인하세요.', '개인 계정 화면(/haru/staff/)의 [학생 연동 승인]에서 승인하세요.')
+          .replace('학생 앱 연동 승인(연동 승인 대기)·퇴원 처리·백업은 <a href="/admin/">/admin/</a> 에서 합니다. 퇴원 처리는 삼육중 및 영재원 대비 기록도 함께 지웁니다.', '학생 앱 연동 승인은 <a href="/haru/staff/">개인 계정 화면</a>의 [학생 연동 승인]에서 합니다.');
         content = content.replace("$('#btnLogout').onclick=()=>{", "$('#btnLogout').onclick=async()=>{await fetch('/api/haru/staff/logout',{method:'POST',headers:{Authorization:'Bearer '+TOKEN}}).catch(()=>{});");
         content = content.replace('<main', '<p style="margin:12px 20px"><a href="/haru/staff/">개인 계정 · API/MCP 설정</a></p><main');
       }
@@ -246,7 +285,7 @@ export async function createStaffServer(config) {
       const code = typeof b.code === 'string' ? b.code.trim().slice(0, 40) : '';
       const stu = code && await store.getStudent(code);
       /* 다른 앱 학생 코드로는 열리지 않는다 — 이 서버는 하루브레인 학생만 받는다 */
-      if (!stu || !allowedApp(stu, 'haru')) { rate.count++; studentAttempts.set(ip, rate); return { status: 401, body: { error: '등록되지 않은 학생 코드예요. 선생님께 확인해 주세요.' } }; }
+      if (!stu || !haruStudent(stu)) { rate.count++; studentAttempts.set(ip, rate); return { status: 401, body: { error: '등록되지 않은 학생 코드예요. 선생님께 확인해 주세요.' } }; }
       const nonce = hex();
       await kv.put('pend:' + nonce, JSON.stringify({ code: stu.code, name: stu.name, cls: stu.cls || '', grade: stu.grade || '',
         device: String(b.device || '').slice(0, 40), at: new Date(now).toISOString(), state: 'waiting' }), { expirationTtl: PEND_TTL_S });
@@ -259,7 +298,7 @@ export async function createStaffServer(config) {
       if (rec.state === 'denied') { await kv.delete('pend:' + nonce); return { status: 200, body: { denied: true } }; }
       if (rec.state !== 'approved') return { status: 200, body: { pending: true, name: rec.name } };
       const stu = await store.getStudent(rec.code);
-      if (!stu) return { status: 404, body: { error: '학생 정보를 찾을 수 없어요.' } };
+      if (!haruStudent(stu)) return { status: 404, body: { error: '학생 정보를 찾을 수 없어요.' } };
       await kv.delete('pend:' + nonce);
       return { status: 200, body: { token: await newStudentToken(stu.code), student: { code: stu.code, name: stu.name, grade: stu.grade || '', cls: stu.cls || '' } } };
     }
@@ -267,7 +306,7 @@ export async function createStaffServer(config) {
     const t = /^Bearer ([a-f0-9]{32})$/.exec(req.headers.authorization || '')?.[1];
     const who = t && await kv.get('token:' + t, 'json');
     if (!who || who.admin) return { status: 401, body: { error: '로그인이 필요합니다.' } };
-    if (!allowedApp(await store.getStudent(who.code), 'haru')) return { status: 403, body: { error: '이 앱의 이용 대상이 아니에요.' } };
+    if (!haruStudent(await store.getStudent(who.code))) return { status: 403, body: { error: '이 앱의 이용 대상이 아니에요.' } };
     if (p === '/api/token/refresh') {
       if (m !== 'POST') return { status: 405, body: { error: '허용되지 않은 요청입니다.' } };
       return { status: 200, body: { token: await newStudentToken(who.code), exp: new Date(Date.now() + STUDENT_TOKEN_TTL_S * 1000).toISOString() } };
@@ -284,7 +323,7 @@ export async function createStaffServer(config) {
   server.on('close', () => { if (aggTimer) clearInterval(aggTimer); kv?.close(); });
   server.requestTimeout = 35000;
   server.headersTimeout = 10000;
-  return { server, db, seed, kv, store };
+  return { server, db, seed, reset, kv, store };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -294,8 +333,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const app = await createStaffServer(config);
   if (process.argv.includes('--seed')) {
     const users = JSON.parse(await readFile(process.env.WB_HARU_SEED, 'utf8'));
-    users.forEach(u => app.seed(u.id, u.name, u.password));
-    app.db.close(); console.log('개인 계정 준비 완료(기존 계정 유지).');
+    // 결과를 계정마다 찍는다 — 'kept' 를 '준비 완료'로 뭉개면 다시 낸 줄 알고 기다리게 된다
+    for (const u of users) console.log(u.id + ': ' + (u.reset === true ? app.reset(u.id, u.name, u.password) : app.seed(u.id, u.name, u.password)));
+    app.db.close();
   } else {
     app.server.listen(config.port, '127.0.0.1', () => console.log('대비 앱 접속 서버 준비: 127.0.0.1:' + config.port));
     for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => app.server.close(() => { app.db.close(); process.exit(0); }));

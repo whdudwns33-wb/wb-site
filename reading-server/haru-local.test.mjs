@@ -1,9 +1,9 @@
 /* 하루브레인 맥 로컬 모드 — 학생 기록까지 이 서버가 정본일 때(dataDir). 워커·외부 망 없이 합성 자료만 쓴다. */
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { createStaffServer } from './haru-staff-server.mjs';
+import { createStaffServer, HARU_FILES } from './haru-staff-server.mjs';
 
 const dir = await mkdtemp(path.join(os.tmpdir(), 'haru-local-'));
 const config = { privateDir: path.join(dir, 'private'), dataDir: path.join(dir, 'data'), port: 0, publicOrigin: 'https://haru.example.test',
@@ -75,6 +75,52 @@ try {
   assert.equal((await request('/haru/AGENTS.md')).status, 404);
   assert.equal((await request('/haru/../reading-server/server.mjs')).status, 404);
   assert.equal((await request('/haru/calc.test.cjs')).status, 404);
+
+  // ── 독립 검수(Codex, PR #583) 발견 고친 것 ──
+  // 1·9: 공개 파일은 워커 배포 목록과 같은 것만, JSON 은 원본 바이트 그대로
+  const dist = await readFile(new URL('./build-dist.mjs', import.meta.url), 'utf8');
+  assert.deepEqual(HARU_FILES, JSON.parse(dist.match(/const HARU_FILES = (\[[^\]]+\])/)[1].replace(/'/g, '"')));
+  for (const hidden of ['/haru/gen.js', '/haru/pack-sample.json', '/haru/facts.json', '/haru/kor-master-data.json', '/haru/plan-build.mjs', '/haru/README.md'])
+    assert.equal((await request(hidden)).status, 404, hidden);
+  assert.deepEqual((await request('/haru/atoms.json')).body, JSON.parse(await readFile(new URL('../haru/atoms.json', import.meta.url), 'utf8')));
+  // 4: apps 가 없는(=워커에선 재원생 전체 허용) 명부 행은 이 서버에선 열리지 않는다
+  await app.kv.put('student:NULL01', JSON.stringify({ code: 'NULL01', name: '옛 재원생', apps: null }));
+  assert.equal((await request('/api/login', 'POST', { code: 'NULL01' })).status, 401);
+  // 승인 뒤 토큰 받기 전에 권한이 빠지면 토큰을 내주지 않는다
+  const l3 = await request('/api/login', 'POST', { code: 'TEST01' });
+  await request('/api/haru/staff/approve', 'POST', { nonce: l3.body.nonce, approve: true }, staff);
+  const t01 = await app.kv.get('student:TEST01', 'json');
+  await app.kv.put('student:TEST01', JSON.stringify({ ...t01, apps: ['letter'] }));
+  assert.equal((await request('/api/login/status?n=' + l3.body.nonce)).status, 404);
+  assert.equal((await request('/api/haru/state', 'GET', null, tok)).status, 403);
+  await app.kv.put('student:TEST01', JSON.stringify(t01));
+  // 8: 승인한 요청은 30분 동안 받아 갈 수 있다(거절은 5분)
+  const l4 = await request('/api/login', 'POST', { code: 'TEST01' });
+  await request('/api/haru/staff/approve', 'POST', { nonce: l4.body.nonce, approve: true }, staff);
+  const exp = app.kv.db.prepare('SELECT exp FROM kv WHERE k=?').get('pend:' + l4.body.nonce).exp;
+  assert.ok(exp - Date.now() > 25 * 60000);
+  // 5: API 키로는 승인 줄을 보거나 승인할 수 없다(웹 로그인만)
+  const apiKey = (await request('/api/haru/staff/keys', 'POST', { label: '시험 키' }, staff)).body.token;
+  assert.equal((await request('/api/haru/staff/pending', 'GET', null, apiKey)).status, 403);
+  assert.equal((await request('/api/haru/staff/approve', 'POST', { nonce: l4.body.nonce, approve: false }, apiKey)).status, 403);
+  // 2: 처음 암호로 받은 세션은 15분, 기한이 지나면 그 세션으로도 바꾸지 못한다
+  app.seed('wb기한', '가상 교사', '0000');
+  const tempLogin = await request('/api/haru/staff/login', 'POST', { id: 'wb기한', password: '0000' });
+  assert.ok(tempLogin.body.expires - Date.now() <= 15 * 60000 + 1000);
+  app.db.prepare('UPDATE users SET temp_until=? WHERE id=?').run(Date.now() - 1, 'wb기한');
+  assert.equal((await request('/api/haru/staff/password', 'POST', { currentPassword: '0000', password: '기한뒤비밀번호1' }, tempLogin.body.token)).status, 403);
+  assert.throws(() => app.seed('wb빈암호', '가상', ''));
+  // 3: 처음 암호 다시 내기 — 기한 지난 계정이 다시 열리고, 없는 계정은 'missing'
+  assert.equal(app.seed('wb기한', '가상 교사', '0000'), 'kept');
+  assert.equal(app.reset('wb기한', '가상 교사', '0000'), 'reset');
+  assert.equal((await request('/api/haru/staff/login', 'POST', { id: 'wb기한', password: '0000' })).body.mustChange, true);
+  assert.equal(app.reset('wb없는사람', '가상', '0000'), 'missing');
+  // 6: 로컬 모드 관리 화면은 승인 자리를 /haru/staff/ 로 안내한다
+  const adminPage = await request('/admin/haru-admin.html');
+  assert.ok(adminPage.body.includes('개인 계정 화면(/haru/staff/)의 [학생 연동 승인]'));
+  assert.ok(!adminPage.body.includes('진로독서 관리 화면(/admin/)에서 승인하세요'));
+  // 7: 서비스 워커의 오프라인 대체는 학생 홈 탐색에만
+  assert.match((await request('/haru/sw.js')).body, /url\.pathname !== '\/haru\/' && url\.pathname !== '\/haru\/index\.html'\) return;/);
   console.log('haru-local: ok');
 } finally {
   await new Promise(resolve => app.server.close(resolve));

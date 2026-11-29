@@ -5,6 +5,12 @@
 - **로컬 모드**: 설정 JSON 에 `dataDir`(절대 경로)를 주면 `backend`·`secret` 없이 뜬다. 학생 명부·학습 기록·승인·학생 토큰이 `dataDir/haru.sqlite` 한 파일(`reading-server/local-kv.mjs`, KV 와 같은 키)에 산다. 학생 화면 `/haru/`·`/haru/parent.html` 과 학생 API(`/api/login`·`/api/login/status`·`/api/token/refresh`·`/api/haru/*`)를 이 서버가 직접 낸다 — 워커 계약 그대로라 학생 앱은 고치지 않았다. `dataDir` 이 없으면 아래 예전 동작(전용 워커로 관리 API 전달) 그대로다.
 - **학생 연동 승인**은 `/haru/staff/` 의 「학생 연동 승인」 칸(`GET /api/haru/staff/pending`, `POST /api/haru/staff/approve {nonce, approve}`) — 로컬 모드에서만. `apps` 에 `haru` 가 없는 다른 앱 학생 코드는 연동 요청부터 401.
 - **계정 규칙**(2026-11-15 대표 규칙): 아이디는 `whdudwns33` 또는 `wb`+이름(NFC). 처음 암호는 만든 때부터 3일만 통한다(`users.temp_until`, 예전 두 계정은 0 = 기한 없음). 처음 암호 바꾸기는 바깥(터널)에서도 된다 — 아래 "서버 PC에서만" 줄은 이것으로 바뀌었다.
+- 처음 암호로 받은 세션은 15분(3일 기한을 넘지 않음), 기한이 지나면 그 세션으로도 바꾸지 못한다. 기한 칸을 처음 만들 때 아직 처음 암호를 안 바꾼 예전 계정에도 그날부터 3일 기한이 걸린다. `0000` 은 규칙상 약한 값이라 3일 기한·짧은 첫 세션·계정 잠금(5회)·IP 제한이 지킨다.
+- **처음 암호 다시 내기**: 시드 파일 항목에 `"reset": true` 를 넣고 `--seed` 로 실행한다. 계정마다 `created`·`kept`(이미 있어 그대로)·`reset`·`missing` 이 찍힌다. 다시 내면 그 계정의 세션·API 키가 모두 끊긴다.
+- 로컬 모드는 `apps` 에 `haru` 가 **적혀 있어야만** 연다(워커의 '재원생 apps 없음 = 전부 허용'을 물려받지 않는다). 명부를 옮길 때 `apps: ['haru']` 를 넣는다. 로그인·토큰 발급·사용 세 곳이 같은 판정이다.
+- 승인 줄 보기·승인은 웹 로그인 세션만(개인 API 키·MCP 로는 안 됨). 승인은 30분, 거절은 5분 동안 학생 기기가 받아 갈 수 있다(워커와 같다).
+- 학생 쪽 공개 파일은 `build-dist.mjs` 의 `HARU_FILES` 와 같은 목록뿐이고(시험이 맞춰 본다), 실제 경로가 저장소 밖이면 내주지 않는다.
+- `haru/sw.js` 의 오프라인 대체는 학생 홈(`/haru/`·`/haru/index.html`) 탐색에만 쓴다 — 보호자·교사 화면이 학생 홈 캐시를 덮지 않게(워커 배포에도 같이 적용).
 - 주간 익명 집계(`weeklyAgg`)는 로컬 모드에서 03:10 KST 하루 한 번 이 서버가 돈다.
 - 검사: `node reading-server/haru-local.test.mjs`, `node reading-server/local-kv.test.mjs`.
 - 운영 반영(맥 스튜디오 설정에 `dataDir` 넣기, 옛 워커 `/haru/` 안내)은 독립 검수와 대표 "반영해" 뒤에 한다. 지금 KV 의 `haru:*` 는 0개라 옮길 기록이 없다.
