@@ -647,6 +647,29 @@ export function buildPack(dir, opts) {
       ` (번호: ${dropped.map((d) => d.no || d.id).join(', ')})`);
   }
 
+  /* 작품 번호가 없는 이해완성 머리말은 소단원명이다. 빈칸이 없던 팩에서 그 이름으로
+     개념만 살린다. 문항 지문을 확정한 뒤 붙여 기존 발췌·작품 연결에 영향을 주지 않는다. */
+  const recoveredIhae = [];
+  if (!works.some((w) => w.blanks.length)) {
+    results.filter((r) => r.series === 'ihae').forEach((r, i) => {
+      const draft = r.out.work;
+      const title = r.out.meta.roundTitle;
+      if (draft.title || !title || !draft.blanks.length) return;
+      let work = findWork(works, { title });
+      if (!work) {
+        work = { ...draft, workId: 'w-ihae-' + (i + 1), title, kind: 'handout',
+          text: { stanzas: [] }, composition: [], lineNotes: [], blanks: [] };
+        works.push(work);
+      }
+      const offset = work.blanks.length;
+      draft.blanks.forEach((b, n) => work.blanks.push({ ...b, id: U.blankId(work.workId, 'ihae', offset + n + 1) }));
+      work.hasCanon = true;
+      r.out.review.pending = [];
+      recoveredIhae.push({ workId: work.workId, title, file: path.basename(r.file), blanks: draft.blanks.length });
+    });
+    if (recoveredIhae.length) warns.push(`소단원명으로 이해완성 개념을 살린 자료 ${recoveredIhae.length}개 — review.recoveredIhae에서 확인하세요.`);
+  }
+
   /* 한 문맥(text)에 □ 무리가 여럿인 빈칸이 흔하다(개관 '특징' 한 줄에 정답 6~7개).
      학생 화면은 □ 무리 하나에만 입력칸을 뚫으므로, **몇 번째 무리인지**를 적어 주지 않으면
      보이는 칸과 채점할 정답이 어긋난다(실측 요약노트 106개 중 47개). 같은 문맥을 공유하는
@@ -720,7 +743,7 @@ export function buildPack(dir, opts) {
   }
 
   const review = {
-    packId, pending, skipped, unanchored, reanchored, dropped, mergeLog, reconstructedTexts,
+    packId, pending, skipped, unanchored, reanchored, dropped, mergeLog, reconstructedTexts, recoveredIhae,
     files: results.map((r) => ({ file: path.basename(r.file), series: U.SERIES_LABEL[r.series], extractor: r.extractor,
       items: (r.out.items || []).length, pendingItems: ((r.out.review || {}).pending || []).filter((p) => p.kind === 'item').length,
       ...((r.out.review || {}).extraction || {}) })),
