@@ -682,8 +682,8 @@
   /* ── 내신 작전표로 보내기(작전표 docs/브레인-연결.md 3절) ──
      시험일 · 범위(단원) · 준비도 · 가장 빈 축과 그 할 일만 보낸다. 작품 본문 · 문항 · 이름은 넣지 않는다.
      코드는 입력 칸이 아니라 글 상자에 보인다 — 입력 칸에 글이 있으면 busy() 가 '공부 중'으로 본다. */
-  /* 작전표는 이 할 일을 시험 날까지 여러 날 되풀이해 배정한다 — 그래서 언제 열어도 할 수 있는 활동만 보낸다.
-     가장 빈 축의 할 일은 준비도 계산기가 사다리 순서에 맞춰 고른 안내(act)를 그대로 쓴다. */
+  /* 작전표는 이 할 일을 시험 날까지 여러 날 되풀이해 배정한다. 오늘 큐는 날마다 바뀌고(테이퍼링 · 사다리 게이트)
+     고정된 활동 이름은 며칠 뒤 비어 있을 수 있다 — 그래서 할 일은 '오늘 화면 안내대로' 하나만 보내고 약점은 이유에만 적는다. */
   function gradeOf(g) {
     var m = /(중|고|m|h)\s*([123])/i.exec(String(g || ''));
     return m ? { level: /고|h/i.test(m[1]) ? 'high' : 'mid', grade: +m[2] } : null;
@@ -697,11 +697,10 @@
     var hi1 = g.level === 'high' && g.grade === 1;   /* 고1 은 작전표의 공통국어1 · 2 와 짝 */
     /* 준비도는 지금 연 단원 하나의 값이다 — 범위가 여러 단원이면 과목 전체 준비도로 보내지 않고 어느 단원 값인지 적는다 */
     var many = (S.packIds || []).length > 1, unit = many ? unitLabel(S.packId) + ' ' : '';
-    var tasks = [];
-    if (canon) {
-      tasks.push({ t: '국어브레인 오늘의 계획 끝내기', m: 25, ph: [0, 1, 2, 3, 4], why: '국어브레인이 오늘 몫을 단계에 맞춰 골라 줘요.' });
-      if (weak && weak.act && weak.rate < 1) tasks.push({ t: String(weak.act).slice(0, 60), m: 20, ph: [0, 1, 2, 3, 4], why: unit + '준비도에서 \u2018' + weak.label + '\u2019이(가) 가장 비어 있어요.' });
-    } else tasks.push({ t: '국어브레인 문제 탭의 배정 문제 풀기', m: 25, ph: [0, 1, 2, 3, 4], why: '이 단원은 문제로 연습해요. 틀린 문제는 다시 풀어요.' });
+    var tasks = [canon
+      ? { t: '국어브레인 오늘 화면 안내대로 공부하기', m: 25, ph: [0, 1, 2, 3, 4], why: (weak && weak.rate < 1 ? unit + '준비도에서 \u2018' + weak.label + '\u2019이(가) 가장 비어 있어요. ' : '') +
+          '무엇을 할지는 그날 국어브레인이 골라 줘요. 오늘 몫이 없으면 성취도 탭에서 빈 곳을 복습해요.' }
+      : { t: '국어브레인 문제 탭의 배정 문제 풀기', m: 25, ph: [0, 1, 2, 3, 4], why: '이 단원은 문제로 연습해요. 틀린 문제는 다시 풀어요.' }];
     var url = /^https?:$/.test(location.protocol) ? location.origin + location.pathname.replace(/[^\/]*$/, '') : '';
     var o = {
       app: 'wb-brain-ko', v: 1, school: '', level: g.level, grade: g.grade, made: new Date().toISOString().slice(0, 10), url: url,

@@ -55,13 +55,14 @@ t('범위가 여러 단원이면 지금 단원 값을 과목 준비도로 보내
   const s = decode(run(S, rd).code).subjects[0];
   assert.strictEqual(s.scope, '1단원, 2단원'); assert.strictEqual(s.ready, null); assert.strictEqual(s.weak, '');
   assert.strictEqual(s.summary, '1단원 준비도 62 · 가장 빈 곳: 서술형');
-  assert.ok(s.tasks[1].why.startsWith('1단원 준비도에서'), '약점 할 일 이유에 어느 단원 값인지 적음');
+  assert.ok(s.tasks[0].why.startsWith('1단원 준비도에서'), '할 일 이유에 어느 단원 값인지 적음');
 });
-t('할 일은 언제든 할 수 있는 것만 — 오늘의 계획 + 준비도 계산기가 고른 가장 빈 축 안내', () => {
+t('할 일은 하나 — 오늘 화면 안내대로(무엇을 할지는 그날 앱이), 약점은 이유에만', () => {
   const s = decode(run(S1, rd).code).subjects[0];
-  assert.deepStrictEqual(s.tasks.map((x) => x.t), ['국어브레인 오늘의 계획 끝내기', '작품 탭 5단계 서술형']);
-  s.tasks.forEach((x) => { assert.ok(x.t && x.t.length <= 80 && x.why && x.m >= 10 && x.m <= 60); assert.ok(x.ph.length && x.ph.every((p) => p >= 0 && p <= 4)); });
-  assert.ok(!s.tasks.some((x) => /진단|브레인덤프/.test(x.t)), '한 번뿐이거나 조건이 있는 활동은 보내지 않음');
+  assert.deepStrictEqual(s.tasks.map((x) => x.t), ['국어브레인 오늘 화면 안내대로 공부하기']);
+  const x = s.tasks[0];
+  assert.ok(x.why.includes('서술형') && x.why.includes('오늘 몫이 없으면 성취도 탭'));
+  assert.ok(x.m >= 10 && x.m <= 60); assert.deepStrictEqual(x.ph, [0, 1, 2, 3, 4]);
 });
 t('정본 작품이 없는 단원은 문제 탭 할 일만, 준비도는 없음으로', () => {
   const s = decode(run(Object.assign({}, S1, { noCanon: true }), { score: 0, weak: 'read', parts: [] }).code).subjects[0];
@@ -86,7 +87,8 @@ t('바로가기 주소는 학생 화면 폴더 · 작전표가 받는 모양', (
 t('준비도가 없어도 코드는 만들어지고 준비도 칸은 비움', () => {
   const s = decode(run(S1, null).code).subjects[0];
   assert.strictEqual(s.ready, null); assert.strictEqual(s.weak, ''); assert.strictEqual(s.tasks.length, 1);
-  assert.strictEqual(decode(run(S1, { score: 100, weak: 'essay', parts: [{ key: 'essay', label: '서술형', act: '작품 탭 5단계 서술형', rate: 1 }] }).code).subjects[0].tasks.length, 1, '빈 축이 없으면 오늘의 계획 하나');
+  const full = decode(run(S1, { score: 100, weak: 'essay', parts: [{ key: 'essay', label: '서술형', act: '작품 탭 5단계 서술형', rate: 1 }] }).code).subjects[0];
+  assert.strictEqual(full.tasks.length, 1); assert.ok(!full.tasks[0].why.includes('가장 비어'), '다 채웠으면 빈 곳이라고 말하지 않음');
 });
 t('고1 은 공통국어로 보내 작전표 공통국어1 · 2 와 짝, 고2 · 3 은 국어', () => {
   const o = decode(run(Object.assign({}, S1, { pack: { grade: '고1' } }), rd).code);

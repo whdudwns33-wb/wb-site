@@ -22,7 +22,6 @@ function body(name) {
   }
   throw new Error(name + ' 의 끝을 못 찾았다');
 }
-const planTask = js.slice(js.indexOf('var PLAN_TASK'), js.indexOf('};', js.indexOf('var PLAN_TASK')) + 2);
 const RE_LINK_URL = /^https?:\/\/(localhost|127\.0\.0\.1|10(\.\d{1,3}){3}|192\.168(\.\d{1,3}){2}|172\.(1[6-9]|2\d|3[01])(\.\d{1,3}){2}|[a-z0-9-]+\.local|([a-z0-9-]+\.)+wbcowork\.com|wb-reading\.whdudwns33\.workers\.dev)(:\d{2,5})?(\/[A-Za-z0-9._~\/-]*)?$/i;
 
 function run(o) {
@@ -35,7 +34,7 @@ function run(o) {
   ctx.exam = () => ({ examDate: '2026-12-20' }); ctx.rangeIds = () => ctx.ids; ctx.lessonLabel = (id) => 'L' + id.slice(1);
   ctx.pct = (a, b) => b ? Math.round(a / b * 100) : 0;
   ctx.rsIn = ctx.rs === undefined ? { word: { reached: 72, total: 100 }, sentence: { interpreted: 4, memorized: 1, total: 10 } } : ctx.rs;
-  vm.runInNewContext(planTask + '\nfunction gradeOf(g) ' + body('gradeOf') + '\nfunction plannerExam() ' + body('plannerExam') +
+  vm.runInNewContext('function gradeOf(g) ' + body('gradeOf') + '\nfunction plannerExam() ' + body('plannerExam') +
     '\nfunction plannerCode(rs, mode) ' + body('plannerCode') + '\nfunction plannerCardHtml(rs, mode) ' + body('plannerCardHtml') +
     '\nout = { code: plannerCode(rsIn, mode), card: plannerCardHtml(rsIn, mode) };', ctx);
   return ctx.out;
@@ -58,17 +57,16 @@ t('시험일은 선생님 배정(서버)만 — 학생이 바꾼 날짜 · 자�
   assert.strictEqual(run({ examServer: { examDate: '2026-12-16', mode: 'practice' } }).card, '');
   assert.strictEqual(decode(run({ examServer: null }).code).subjects[0].date, '');
 });
-t('할 일은 언제든 할 수 있는 것만 — 오늘의 학습 + 가장 낮은 지표', () => {
+t('할 일은 하나 — 오늘 화면 안내대로, 가장 낮은 지표는 이유에만', () => {
   const s = decode(run().code).subjects[0];
-  assert.deepStrictEqual(s.tasks.map((x) => x.t), ['내신브레인 오늘의 학습 끝내기', '본문 다음 단계까지 이어서 하기']);
-  s.tasks.forEach((x) => { assert.ok(x.t && x.t.length <= 80 && x.why && x.m >= 10 && x.m <= 60); assert.ok(x.ph.length && x.ph.every((p) => p >= 0 && p <= 4)); });
-  assert.strictEqual(decode(run({ rs: { word: { reached: 10, total: 100 }, sentence: { interpreted: 9, memorized: 8, total: 10 } } }).code).subjects[0].tasks[1].t, '단어 가리고 뜻 말하기');
-  assert.strictEqual(decode(run({ rs: { word: { reached: 0, total: 0 }, sentence: { interpreted: 0, memorized: 0, total: 0 } } }).code).subjects[0].tasks.length, 1);
-  assert.ok(!s.tasks.some((x) => /백지 점검|진단/.test(x.t)), '한 번뿐이거나 앞 단계가 있어야 열리는 활동은 보내지 않음');
+  assert.deepStrictEqual(s.tasks.map((x) => x.t), ['내신브레인 오늘 화면 안내대로 공부하기']);
+  assert.ok(s.tasks[0].why.includes('백지 영작') && s.tasks[0].why.includes('10%')); assert.deepStrictEqual(s.tasks[0].ph, [0, 1, 2, 3, 4]);
+  const full = decode(run({ rs: { word: { reached: 100, total: 100 }, sentence: { interpreted: 10, memorized: 10, total: 10 } } }).code).subjects[0];
+  assert.strictEqual(full.weak, ''); assert.ok(!full.tasks[0].why.includes('가장 낮아요'), '셋 다 100%면 약점 없음');
 });
-t('진단 전 · 문제 전용 화면도 언제든 할 수 있는 할 일 하나', () => {
+t('진단 전 · 문제 전용 화면도 할 일 하나', () => {
   const d = decode(run({ rs: null, mode: 'diag' }).code).subjects[0];
-  assert.strictEqual(d.date, '2026-12-16'); assert.deepStrictEqual(d.tasks.map((x) => x.t), ['내신브레인 오늘의 학습 끝내기']);
+  assert.strictEqual(d.date, '2026-12-16'); assert.deepStrictEqual(d.tasks.map((x) => x.t), ['내신브레인 오늘 화면 안내대로 공부하기']);
   assert.ok(d.tasks[0].why.startsWith('처음 열면 진단 2분부터')); assert.strictEqual(d.summary, ''); assert.strictEqual(d.weak, '');
   const q = decode(run({ rs: null, mode: 'questions', pack: { grade: '고1', contentMode: 'questions', words: [], sentences: [], items: [{}] } }).code).subjects[0];
   assert.deepStrictEqual(q.tasks.map((x) => x.t), ['배정 문제 풀고 틀린 문제 다시 풀기']);
