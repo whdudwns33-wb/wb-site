@@ -462,9 +462,20 @@ export function solutionEntries(lines) {
 /* 지문 세트의 시작 '※ 다음 글을 읽고' 와 그 안의 (가)(나) 라벨 */
 export function passageStarts(lines) {
   const out = [];
-  for (const l of lines) {
+  const prefix = /^※\s*(?:다음|글|시|시조|소설|수필|대화|자료|만화|개요|내용|표|그림|\([가-하]\))/;
+  const command = /(?:물음|질문)에\s*답하시오/;
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
     const t = joinSpans(l.spans).trim();
-    if (/^※\s*(?:다음|글|시|시조|소설|수필|대화|자료|만화|개요|내용|표|그림|\([가-하]\))[\s\S]*?(?:읽고|보고|답하시오)/.test(t)) out.push({ y: l.y });
+    if (!t.startsWith('※')) continue;
+    const next = lines[i + 1];
+    const tail = next && next.y - l.y <= 25 ? joinSpans(next.spans).trim() : '';
+    // 안내문 끝이 줄바꿈되거나 '다음' 대신 보기·인물명으로 시작하는 지면도 있다.
+    if (!command.test(t) && /^(?:(?:물음|질문)에\s*)?(?:답하시오|하시오|시오|오)[.!]?$/.test(tail) && command.test(t + tail)) {
+      out.push({ y: l.y, endY: next.y });
+    } else if (command.test(t) || prefix.test(t) && /읽고|보고|답하시오/.test(t)) {
+      out.push({ y: l.y });
+    }
   }
   return out;
 }

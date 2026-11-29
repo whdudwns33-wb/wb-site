@@ -110,6 +110,38 @@ const doc = { file: 'fixture.pdf', pages: [
 const WORKS = { '유리 새': 'w-yurisae', '겨울 문장': 'w-gyeoul' };
 const out = buildDanwon(doc, { scope: 't1', workIds: WORKS });
 const byId = {};
+
+t('두 줄짜리 세트 안내에서 앞 문항의 5번 선지를 끝내고 다음 지문은 본문부터 읽는다', () => {
+  const wrapped = structuredClone(doc);
+  const row = wrapped.pages[1].lines.find((l) => l.y === 64.3 && l.spans[0].x > 300);
+  const tail = sp(311.8, '', { size: 7.9 });
+  wrapped.pages[1].lines.push(ln(70, [tail]));
+  for (const [head, rest] of [
+    ['※ 다음은 창가에서 쓴 글이다. 이를 바탕으로 물음에', '답하시오.'],
+    ['※ 여름이가 적은 편지를 읽고 물음에 답하시', '오.'],
+    ['※ <보기>를 읽고, 물음에 답하시오.', ''],
+  ]) {
+    row.spans[0].text = head;
+    tail.text = rest;
+    const solved = buildDanwon(wrapped, { scope: 't1', workIds: WORKS });
+    assert.strictEqual(solved.items.find((i) => i.source.no === 2).choices[4].text, '문장은 끝내 얼지 않는다.');
+    assert.strictEqual(solved.review.pending.find((p) => p.item?.source.no === 3).item.setId, 's-dj-t1-02');
+    const candidate = solved.review.candidates.find((c) => c.kind === 'setText' && c.setId === 's-dj-t1-02');
+    assert.deepStrictEqual(candidate.lines, ['창틀에 앉은 새는', '㉠유리 너머 하늘을 본다']);
+  }
+});
+
+t('오른쪽 단의 저작권 고지 전체를 빼고 같은 단에 이어지는 지문을 살린다', () => {
+  const withNotice = structuredClone(doc);
+  withNotice.pages[0].lines.push(
+    ln(64.0, [sp(324.7, '◇「콘텐츠산업 진흥법」외에도「저작권법」의 적용을 받는다.', { size: 7.9 })]),
+    ln(76.0, [sp(324.7, '이 줄은 창작한 고지의 가운데 줄이다.', { size: 7.9 })]),
+    ln(88.0, [sp(324.7, '위반하면 법적 책임을 질 수 있습니다.', { size: 7.9 })]),
+  );
+  const result = buildDanwon(withNotice, { scope: 't1', workIds: WORKS });
+  const candidate = result.review.candidates.find((c) => c.kind === 'setText' && c.label === '(나)');
+  assert.deepStrictEqual(candidate.lines, ['눈이 내려 마당을 덮고', '문장은 천천히 얼어붙는다']);
+});
 out.items.forEach((i) => { byId[i.id] = i; });
 
 t('세 숫자가 같아야 한다 — 문항번호 · zb id · 해설 블록', () => {
