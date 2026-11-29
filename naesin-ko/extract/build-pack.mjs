@@ -19,6 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import PC from '../pack-check.js';
+import R from '../render.js';
 import * as U from './spans-util.mjs';
 import { buildIhae } from './build-ihae.mjs';
 import { buildYoyak } from './build-yoyak.mjs';
@@ -83,6 +84,24 @@ function workLines(w) {
     t.paragraphs || [],
   );
 }
+function hasPassageText(text) {
+  return (text?.paragraphs || workLines({ text })).some((line) => line.trim());
+}
+
+function missingPassageMarks(item, visiblePassage) {
+  const stem = item.stem || '';
+  const end = /\?|(?:고르|쓰|답하|서술하)시오[.!]/.exec(stem);
+  const cut = end ? end.index + end[0].length : stem.length;
+  const prompt = stem.slice(0, cut);
+  // 발문 뒤에 예시가 인쇄되거나 <보기>에서 기호를 정의하는 독립 문항도 있다.
+  const visible = [visiblePassage, item.bogi?.text, stem.slice(cut)].join(' ');
+  const required = new Set(prompt.match(/[㉠-㉭]/g));
+  for (const [, first, last] of prompt.matchAll(/([㉠-㉭])\s*[~～〜∼-]\s*([㉠-㉭])/g)) {
+    for (let cp = first.charCodeAt(0) + 1; cp < last.charCodeAt(0); cp++) required.add(String.fromCharCode(cp));
+  }
+  return [...required].filter((mark) => !visible.includes(mark)).sort();
+}
+
 export function reanchor(w, anchorText) {
   const a = String(anchorText || '');
   if (!a) return null;
@@ -300,23 +319,28 @@ export function resolveSets(results, works, opts) {
   const bodies = works.filter((w) => w.title).map((w) => ({ title: cleanTitle(w.title), text: squash(workLines(w).join('')) }));
   results.forEach((r) => ((r.out.review || {}).candidates || []).forEach((c) => {
     if (c.kind !== 'setText') return;
+    const lessonHeading = r.extractor === 'puri' && Boolean(c.title);
     if (!c.title) {
       const cited = tailCitation(c.body || c.lines);
       if (cited) { c.title = cited.title; if (!c.author && cited.author) c.author = cited.author; }
     }
-    if (c.title) bodies.push({ title: cleanTitle(c.title), text: squash((c.body || c.lines || []).join('')) });
+    if (c.title) bodies.push({ title: cleanTitle(c.title), text: squash((c.body || c.lines || []).join('')), lessonHeading });
   }));
   results.filter((r) => r.series === 'concept1' && r.out.work.title).forEach((r) => {
     /* 개념완성의 인용 구절도 작품을 특정하는 근거다. 전문이 없는 소설은 다른 문제지의
        발췌가 이 구절들과 실제로 일치할 때만 연결한다. */
     bodies.push({ title: cleanTitle(r.out.work.title), text: squash(U.plainText(r.doc)) });
   });
-  function matchedTitle(c) {
+  function matchedTitle(c, sectionTitle) {
     const samples = [...new Set((c.lines || c.body || []).map(squash).filter((s) => s.length >= 10))];
-    const hits = new Set(bodies.filter((b) => {
+    const matches = bodies.filter((b) => {
+      // 풀이 예제의 제목은 소단원 머리말이다. 다른 소단원의 인용문에 그 제목이 덮이지 않게 한다.
+      if (b.lessonHeading && b.title !== sectionTitle) return false;
       const matched = samples.filter((s) => b.text.includes(s));
       return matched.length >= 2 && matched.join('').length >= 30 || matched.some((s) => s.length >= 40);
-    }).map((b) => b.title));
+    });
+    const sourced = matches.filter((b) => !b.lessonHeading);
+    const hits = new Set((sourced.length ? sourced : matches).map((b) => b.title));
     return hits.size === 1 ? [...hits][0] : null;
   }
 
@@ -324,9 +348,8 @@ export function resolveSets(results, works, opts) {
     const review = r.out.review || {};
     const pend = (review.pending || []).filter((p) => p.kind === 'set');
     if (!pend.length) return;
-    const sectionFallback = !hasCanonWorks && r.out.meta
-      ? cleanRound(r.out.meta.workTitle || r.out.meta.roundTitle || r.out.meta.unitTitle || '')
-      : '';
+    const sectionTitle = cleanRound(r.out.meta?.workTitle || r.out.meta?.roundTitle || r.out.meta?.unitTitle);
+    const sectionFallback = !hasCanonWorks ? sectionTitle : '';
     /* 이 자료의 setText 후보 — 단원집중은 세트 본문을 pending 에 안 담고 후보로만 낸다 */
     const texts = {};
     (review.candidates || []).filter((c) => c.kind === 'setText').forEach((c) => {
@@ -354,13 +377,22 @@ export function resolveSets(results, works, opts) {
         let byInference = false;
         let match = null;
         let bySection = false;
-        if (!title) match = matchedTitle(cand);
+        if (!title) match = matchedTitle(cand, sectionTitle);
         const isExcerpt = w.kind === 'excerpt' || cand.kind2 === 'excerpt' || cand.prose;
         if (!title && (match || isExcerpt && soleExcerpt)) { title = match || soleExcerpt; byInference = true; }
         if (!title && sectionFallback) { title = sectionFallback; byInference = true; bySection = true; }
         if (!title) { ok = false; return; }
 
         let work = byTitle[title];
+        const kind = work?.hasCanon ? w.kind || cand.kind2 || 'full' : 'excerpt';
+        const body = hasPassageText(w.text) ? w.text
+          : textFromLines(cand.body || cand.lines, kind === 'excerpt' && (w.kind === 'excerpt' || cand.kind2 === 'excerpt'));
+        /* 정본이 없는 작품의 발췌와 추출기가 본문을 따로 준 참조는 실제 글줄이 있어야 한다. */
+        if (kind === 'excerpt' && !hasPassageText(body)) {
+          p.reason = 'empty-passage';
+          p.why = '발췌 지문의 본문을 읽지 못했습니다';
+          ok = false; return;
+        }
         if (!work) {
           /* 정본이 없는 작품을 세운다 — 이 팩에서는 지문으로만 쓰인다 */
           exN += 1;
@@ -381,18 +413,8 @@ export function resolveSets(results, works, opts) {
           const a = (w.author || cand.author || '').trim();
           if (a) work.author = a;
         }
-        let kind = w.kind || cand.kind2 || 'full';
-        /* **정본이 없는 작품은 세트가 본문을 가져야 한다.** kind:'full' 은 '작품 정본에서 가져다
-           쓴다'는 뜻인데 정본이 없으면 화면이 텅 빈다 — 검증기는 이걸 못 잡는다(full 은 text 를
-           요구하지 않는다). 그래서 발췌로 바꾸고 지면에서 뽑은 본문을 싣는다. */
-        if (!work.hasCanon) kind = 'excerpt';
         const ref = { label: w.label || '', workId: work.workId, kind };
-        const body = (w.text && (w.text.paragraphs || w.text.stanzas)) ? w.text
-          : textFromLines(cand.body || cand.lines, kind === 'excerpt' && (w.kind === 'excerpt' || cand.kind2 === 'excerpt'));
-        if (ref.kind === 'excerpt') {
-          if (!body) { ok = false; return; }         // 발췌인데 본문이 없으면 못 낸다
-          ref.text = body;
-        }
+        if (kind === 'excerpt') ref.text = body;
         const pre = w.prefaceSummary || cand.preface;
         if (pre) ref.prefaceSummary = pre;
         if (byInference) {
@@ -634,11 +656,21 @@ export function buildPack(dir, opts) {
      학생 화면에 '(라)를 …' 이라고 묻는데 (라)가 한 글자도 안 보이는 문항이 된다.
      검증기는 setId 가 **있을 때만** 참조를 보므로 이걸 못 잡는다(오류 0으로 통과한다). */
   let sets = [], items = [];
-  const dropped = [];
+  const dropped = [], passages = new Map();
+  const unresolved = new Map(solved.stillPending.map((p) => [p.setId, p]));
   const byId = {};
   works.forEach((w) => { byId[w.workId] = w; });
   results.forEach((r) => {
     (r.out.sets || []).forEach((set) => {
+      if (!set.works.length || set.works.some((ref) => !hasPassageText(
+        ref.kind === 'excerpt' ? ref.text : ref.text || byId[ref.workId]?.text,
+      ))) {
+        const pendingSet = { kind: 'set', reason: 'empty-passage', setId: set.setId, works: set.works,
+          why: '지문 세트에 본문이 없는 작품이 있습니다' };
+        r.out.review.pending.push(pendingSet);
+        unresolved.set(set.setId, pendingSet);
+        return;
+      }
       /* 세트가 가진 ㉠ 앵커도 정본 표기로 맞춘다 — 작품 patch 만 맞추면 세트 쪽이 안 맞아
          '㉠와 ㉡의 공통점을 쓰시오' 문항의 지문에 표시가 안 뜬다(같은 시가 자료마다
          띄어쓰기가 다르다). 못 맞추면 그 기호만 빼고 검수로 넘긴다. */
@@ -658,32 +690,31 @@ export function buildPack(dir, opts) {
         set.marks = kept;
       }
       sets.push(set);
+      passages.set(set.setId, R.passageHtml({ sets: [set], works }, set));
     });
   });
-  const setIds = {};
-  sets.forEach((s) => { setIds[s.setId] = true; });
-  const workIdSet = {};
-  works.forEach((w) => { workIdSet[w.workId] = true; });
   results.forEach((r) => {
     (r.out.items || []).forEach((it) => {
-      const hasSet = it.setId && setIds[it.setId];
-      const hasWork = it.workId && workIdSet[it.workId];
-      const needsPassage = Boolean(it.setId) || (/(?:윗글|이\s*글|\([가-하]\))/.test(it.stem || '') && !(it.bogi && it.bogi.text));
-      if (!hasSet && !hasWork && needsPassage) {
-        const unresolved = solved.stillPending.find((p) => p.setId === it.setId);
+      const work = byId[it.workId];
+      const passage = it.setId ? passages.get(it.setId) : hasPassageText(work?.text) && R.poemHtml(work);
+      const needsPassage = it.setId || (/(?:윗글|이\s*글|\([가-하]\))/.test(it.stem || '') && !it.bogi?.text);
+      const pendingSet = unresolved.get(it.setId);
+      const missingMarks = missingPassageMarks(it, passage);
+      if ((!passage && needsPassage) || missingMarks.length) {
+        const reason = !passage && needsPassage ? pendingSet?.reason || (pendingSet ? 'unresolved-set' : 'no-passage')
+          : 'missing-passage-mark';
+        const why = reason === 'missing-passage-mark' ? `발문이 가리키는 기호(${missingMarks.join(', ')})를 지문·보기에서 찾지 못했습니다`
+          : pendingSet?.why || '문항에 대응하는 지문 시작 표시/작품을 찾지 못했습니다';
         dropped.push({ series: r.series, file: path.basename(r.file || ''), id: it.id,
-          no: it.source && it.source.no, setId: it.setId || null,
-          reason: unresolved ? 'unresolved-set' : 'no-passage',
-          why: unresolved ? unresolved.why : '문항에 대응하는 지문 시작 표시/작품을 찾지 못했습니다',
-          stem: String(it.stem || '').slice(0, 60) });
+          no: it.source && it.source.no, setId: it.setId || null, reason, why, missingMarks, item: it });
         return;
       }
       items.push(it);
     });
   });
   if (dropped.length) {
-    warns.push(`지문을 못 찾은 문항 ${dropped.length}개를 팩에서 뺐어요 —` +
-      ` 학생 화면에 지문 없이 뜰 문항이라서예요. 검수(review.dropped)에서 지문 세트를 확정한 뒤 넣으세요.` +
+    warns.push(`지문 또는 기호를 못 찾은 문항 ${dropped.length}개를 팩에서 뺐어요 —` +
+      ` 검수(review.dropped)에 문항과 제외 이유를 남겼습니다.` +
       ` (번호: ${dropped.map((d) => d.no || d.id).join(', ')})`);
   }
 
