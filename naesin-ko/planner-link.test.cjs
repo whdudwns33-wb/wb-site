@@ -106,8 +106,10 @@ t('체험 모드 · 시험 배정 없음이면 카드를 보이지 않고, 코�
 t('오늘 화면에 카드가 있고 클릭이 코드 만들기로 이어짐', () => {
   assert.ok(/plannerCardHtml\(\)/.test(body('renderHome')));
   assert.ok(/a === 'planner-code'\) showPlannerCode\(\)/.test(body('renderHome')));
+  /* 팩에 서술형이 없으면 날짜 목표량이 있어도 서술형 단추를 끄고 '몫 없음'으로 셈 */
+  assert.ok(/var nE = .*format === 'essay'.*\? p\.essay : 0/.test(body('renderHome')) && /btn\('sess-essay', '서술형 ' \+ nE \+ '문항 · 15분', nE === 0\)/.test(body('renderHome')));
   /* 오늘 큐가 다 비면 세션 카드가 브레인덤프를 안내 — 작전표 할 일이 막히지 않게 */
-  assert.ok(/!n1 && !n2 && !p\.works\.length && !p\.essay && canonWorks\(\)\.length\) m\.push\('<div class="small"[^>]*>오늘 몫은 다 했어요/.test(body('renderHome')));
+  assert.ok(/!n1 && !n2 && !p\.works\.length && !nE && canonWorks\(\)\.length\) m\.push\('<div class="small"[^>]*>오늘 몫은 다 했어요/.test(body('renderHome')));
 });
 
 console.log('\n국어브레인 작전표 연결 ' + passed + '개 통과');

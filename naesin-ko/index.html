@@ -767,11 +767,13 @@
     m.push(btn('sess-blank', '개념 빈칸 ' + n1 + '개 · 5분', n1 === 0));
     m.push(btn('sess-vocab', '어휘·개념어 ' + n2 + '개 · 5분', n2 === 0));
     m.push(btn('sess-apply', '구절 적용 · 8분', p.works.length === 0));
-    m.push(btn('sess-essay', '서술형 ' + p.essay + '문항 · 15분', p.essay === 0));
+    /* 계획 엔진의 서술형 몫은 날짜로 정한 목표량이다 — 팩에 서술형이 없으면 단추를 끄고 '몫 없음'으로 본다 */
+    var nE = ((S.pack && S.pack.items) || []).some(function (i) { return i.format === 'essay'; }) ? p.essay : 0;
+    m.push(btn('sess-essay', '서술형 ' + nE + '문항 · 15분', nE === 0));
     m.push(btn('sess-dump', '브레인덤프 · 2분', canonWorks().length === 0));
     m.push('</div>');
     /* 오늘 큐가 다 비면(테이퍼링 · 다 푼 날) 할 수 있는 것을 바로 말해 준다 — 작전표 할 일 '오늘 화면 안내대로'가 여기서 이어짐 */
-    if (!n1 && !n2 && !p.works.length && !p.essay && canonWorks().length) m.push('<div class="small" style="margin-top:10px">오늘 몫은 다 했어요. <b>브레인덤프 2분</b>으로 떠올려 보며 복습해요.</div>');
+    if (!n1 && !n2 && !p.works.length && !nE && canonWorks().length) m.push('<div class="small" style="margin-top:10px">오늘 몫은 다 했어요. <b>브레인덤프 2분</b>으로 떠올려 보며 복습해요.</div>');
     m.push('</div>');
 
     m.push('<div class="card"><h3>오늘 볼 작품</h3>');
