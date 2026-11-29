@@ -10,9 +10,14 @@
 
 
   <style>
-    /* 국어브레인과 같은 색·글자·부품(형제 앱). 지면이 주인공이라 풀이 화면은 왼쪽 지면 + 오른쪽 답안 칸이다. */
+    @font-face {
+      font-family: Pretendard;
+      src: url("/naesin-tg/fonts/PretendardVariable.woff2") format("woff2");
+      font-weight: 100 900;
+      font-display: swap;
+    }
     :root {
-      --bg: #F4F2EE; --panel: #FFFFFF; --ink: #222A24; --soft: #5F665C; --line: #E3E1DA;
+      --bg: #F4F2EE; --panel: #FFFFFF; --ink: #222A24; --soft: #5F665C; --line: #E3E1DA; --edge: #7D8891;
       --ind: #3E6B4A; --ind-soft: #E9F1EA; --green: #218358; --green-soft: #E8F4EE;
       --red: #B4482F; --red-soft: #FAEBE7; --amber: #85600F; --amber-soft: #F8F1DF;
       --b1: #E4EBE3; --b3: #7D9B6A; --b4: #3E6B4A;
@@ -20,11 +25,11 @@
     * { box-sizing: border-box; }
     html, body { margin: 0; padding: 0; height: 100%; }
     body { background: var(--bg); color: var(--ink);
-      font-family: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      font-family: Pretendard, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
       font-size: 14.5px; line-height: 1.65; word-break: keep-all; -webkit-font-smoothing: antialiased;
       display: flex; flex-direction: column; }
-    button { font-family: inherit; font-size: inherit; cursor: pointer; border: none; background: none; color: inherit; }
-    input, textarea { font-family: inherit; font-size: 1rem; color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; width: 100%; }
+    button { min-width: 44px; min-height: 44px; font-family: inherit; font-size: inherit; cursor: pointer; border: none; background: none; color: inherit; }
+    input, textarea { min-width: 44px; min-height: 48px; font-family: inherit; font-size: 1rem; color: var(--ink); border: 1px solid var(--edge); border-radius: 12px; padding: 9px 10px; width: 100%; }
     textarea { resize: vertical; min-height: 88px; }
     :focus-visible { outline: 2px solid var(--ind); outline-offset: 2px; border-radius: 6px; }
 
@@ -32,12 +37,12 @@
     .brand { font-weight: 800; letter-spacing: -.3px; }
     .brand em { font-style: normal; color: var(--ind); }
     .hstat { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-    .chip { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: var(--ind-soft); color: var(--ind); font-weight: 700; white-space: nowrap; }
+    .chip { font-size: 13px; padding: 3px 9px; border-radius: 999px; background: var(--ind-soft); color: var(--ind); font-weight: 700; white-space: nowrap; }
     .chip.warn { background: var(--amber-soft); color: var(--amber); }
     .chip.mut { background: #EFEEE9; color: var(--soft); }
     .chip.bad { background: var(--red-soft); color: var(--red); }
     nav.seg { display: flex; gap: 2px; padding: 6px 12px; background: var(--panel); border-bottom: 1px solid var(--line); overflow-x: auto; }
-    nav.seg button { min-height: 44px; padding: 7px 14px; border-radius: 8px; font-weight: 700; color: var(--soft); white-space: nowrap; }
+    nav.seg button { padding: 7px 14px; border-radius: 8px; font-weight: 700; color: var(--soft); white-space: nowrap; }
     nav.seg button.on { background: var(--ind); color: #fff; }
 
     main { flex: 1; min-height: 0; overflow-y: auto; }
@@ -45,9 +50,9 @@
     .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 12px; }
     .card h3 { margin: 0 0 8px; font-size: 15px; }
     h2.sec { font-size: 13px; color: var(--soft); margin: 18px 2px 8px; font-weight: 700; }
-    .muted { color: var(--soft); } .small { font-size: 12.5px; }
+    .muted { color: var(--soft); } .small { font-size: 13px; }
     .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-    .btn { min-height: 44px; padding: 9px 15px; border-radius: 9px; background: var(--ind); color: #fff; font-weight: 700; }
+    .btn { padding: 9px 15px; border-radius: 9px; background: var(--ind); color: #fff; font-weight: 700; }
     .btn.ghost { background: var(--ind-soft); color: var(--ind); }
     .btn.mut { background: #EFEEE9; color: var(--soft); }
     .btn:disabled { opacity: .45; cursor: not-allowed; }
@@ -64,7 +69,8 @@
     body.solving main, body.solving nav.seg { display: none; }
     .paper { flex: 1; min-width: 0; display: flex; flex-direction: column; background: #DAD7CF; }
     .ptools { display: flex; gap: 6px; align-items: center; padding: 6px 10px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-    .ptools .btn { min-height: 44px; padding: 6px 12px; }
+    .ptools .btn { padding: 6px 12px; }
+    #prev, #next { font-size: 20px; line-height: 1; }
     .ptools .pg { font-weight: 700; min-width: 64px; text-align: center; font-variant-numeric: tabular-nums; }
     .pview { flex: 1; overflow: auto; padding: 10px; }
     /* 지면은 고치지 않는다 — 한 단만 크게 볼 때도 같은 그림의 보이는 범위만 바꾼다(2단 조판) */
@@ -73,17 +79,36 @@
     .pframe.left img { width: 200%; } .pframe.right img { width: 200%; margin-left: -100%; }
     .answers { width: 340px; flex-shrink: 0; overflow-y: auto; background: var(--panel); border-left: 1px solid var(--line); padding: 12px; }
     .aq { padding: 10px 0; border-bottom: 1px solid var(--line); }
-    .aq.dim { opacity: .5; }
-    .aq .no { font-weight: 800; margin-bottom: 6px; display: flex; gap: 8px; align-items: center; }
+    .aq.dim { color: var(--soft); }
+    .aq.dim .opts button:not(.on) { background: var(--bg); }
+    .aq .no { font-weight: 800; margin-bottom: 6px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .aq .no .chip { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
     .opts { display: flex; gap: 6px; }
-    .opts button { flex: 1; min-height: 44px; border-radius: 9px; border: 1px solid var(--line); font-weight: 700; font-size: 17px; }
+    .opts button { flex: 1; border-radius: 9px; border: 1px solid var(--line); font-weight: 700; font-size: 17px; }
     .opts button.on { background: var(--ind); color: #fff; border-color: var(--ind); }
     .opts button:disabled { cursor: default; }
     .mark { font-weight: 800; } .mark.ok { color: var(--green); } .mark.no { color: var(--red); }
+
+    body.login { background: var(--panel); }
+    body.login header, body.login nav.seg { display: none; }
+    body.login .wpad { max-width: none; padding: 0; }
+    .login-hero { background: var(--ind-soft); border-bottom: 1px solid var(--line); }
+    .login-inner { width: min(680px, calc(100% - 32px)); margin: 0 auto; }
+    .login-hero .login-inner { padding: clamp(48px, 7vw, 80px) 0; }
+    .login-hero h1 { margin: 16px 0 8px; font-size: clamp(30px, 5.2vw, 48px); font-weight: 800; line-height: 1.15; }
+    .login-hero p { margin: 0; font-size: 18px; }
+    .login-logo { display: inline-grid; width: 44px; height: 44px; place-items: center; border-radius: 10px; background: var(--ind); color: #fff; font-size: 17px; font-weight: 800; }
+    .login-action { padding: clamp(32px, 5vw, 64px) 0; }
+    .login-action h2 { margin: 0; font-size: clamp(24px, 3vw, 32px); line-height: 1.3; }
+    .login-action p { margin: 8px 0 24px; color: var(--soft); font-size: 17px; }
+    .login-action a { display: inline-flex; align-items: center; min-height: 48px; padding: 0 16px; border-radius: 12px; font-size: 16px; text-decoration: none; }
     @media (max-width: 780px) {
       body.solving #solve { flex-direction: column; }
       .paper { flex: none; height: 56vh; }
       .answers { width: auto; flex: 1; border-left: 0; border-top: 1px solid var(--line); }
+      .ptools { gap: 4px; padding: 6px 8px; }
+      .ptools .btn { padding-inline: 5px; font-size: 13px; white-space: nowrap; }
+      .ptools .pg { min-width: 48px; font-size: 13px; }
     }
   </style>
 <link rel="manifest" href="/naesin-tg/manifest.webmanifest" crossorigin="use-credentials">
@@ -160,11 +185,15 @@
 
   function render() {
     document.body.classList.remove('solving');
+    document.body.classList.toggle('login', S.err === 'login');
     [].forEach.call($('tabs').children, function (b) { b.classList.toggle('on', b.dataset.tab === S.tab); if (b.dataset.tab === S.tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     var v = $('view');
     if (S.err === 'login') {
       $('hstat').innerHTML = '';
-      v.innerHTML = '<div class="card"><h3>로그인이 필요해요</h3><p>학원에서 받은 코드로 먼저 로그인해 주세요. 한 번 로그인하면 영어·국어 앱과 같이 쓸 수 있어요.</p><a class="btn" style="display:inline-block;text-decoration:none" href="/?app=naesin-tg">로그인하러 가기</a></div>';
+      v.innerHTML = '<div class="login-hero"><div class="login-inner"><span class="login-logo" aria-hidden="true">WB</span>'
+        + '<h1>탐구브레인</h1><p>사회·과학 문제지를 풀고 오답을 복습해요.</p></div></div>'
+        + '<div class="login-inner login-action"><h2>로그인이 필요해요</h2><p>선생님께 받은 학생 코드로 시작하세요.</p>'
+        + '<a class="btn" href="/?app=naesin-tg">로그인하러 가기</a></div>';
       return;
     }
     if (S.err) { v.innerHTML = '<div class="card"><h3>잠깐 문제가 생겼어요</h3><p>' + esc(S.err) + '</p><button class="btn" id="again">다시 불러오기</button></div>'; $('again').onclick = refresh; return; }
@@ -253,7 +282,9 @@
     var C = S.cur, done = C.my.done, w = C.my.wrong[q.no], retry = done && canRetry(w);
     var val = done && !retry ? (done.answers[q.no] || '') : (retry ? (C.retry && C.retry[q.no]) || '' : C.draft[q.no] || '');
     var lock = done && !retry;
-    var head = '<div class="no">' + q.no + '번 <span class="small muted">' + q.page + '쪽</span>';
+    var label = q.type === 'choice' ? q.no + '번'
+      : '<label for="answer-' + q.no + '">' + q.no + '번 ' + (q.type === 'essay' ? '서술형 답' : '답') + '</label>';
+    var head = '<div class="no">' + label + ' <span class="small muted">' + q.page + '쪽</span>';
     if (done && q.type !== 'essay') {
       head += done.marks[q.no] ? '<span class="mark ok">○ 맞음</span>' : (w && w.cleared ? '<span class="mark ok">다시 맞힘</span>' : '<span class="mark no">✕ 틀림</span>');
       if (C.answers) head += '<span class="chip mut">정답 ' + esc(q.type === 'choice' ? String(C.answers[q.no]).replace(/[1-5]/g, function (c) { return CIRC[c - 1]; }) : String(C.answers[q.no]).split('|')[0]) + '</span>';
@@ -266,9 +297,9 @@
         return '<button data-no="' + q.no + '" data-pick="' + (i + 1) + '" aria-pressed="' + (picked.indexOf(i + 1) >= 0) + '"' + (picked.indexOf(i + 1) >= 0 ? ' class="on"' : '') + (lock ? ' disabled' : '') + '>' + c + '</button>';
       }).join('') + '</div>';
     } else if (q.type === 'short') {
-      body = '<input data-no="' + q.no + '" aria-label="' + q.no + '번 답" value="' + esc(val) + '"' + (lock ? ' disabled' : '') + ' autocomplete="off">';
+      body = '<input id="answer-' + q.no + '" data-no="' + q.no + '" value="' + esc(val) + '"' + (lock ? ' disabled' : '') + ' autocomplete="off">';
     } else {
-      body = '<textarea data-no="' + q.no + '" aria-label="' + q.no + '번 서술형 답"' + (lock ? ' disabled' : '') + '>' + esc(val) + '</textarea>';
+      body = '<textarea id="answer-' + q.no + '" data-no="' + q.no + '"' + (lock ? ' disabled' : '') + '>' + esc(val) + '</textarea>';
       var e = done && C.my.essays[q.no];
       if (e) body += '<div class="row" style="margin-top:6px"><span class="small muted">모범답안과 견주어 보면</span>'
         + '<button class="btn ghost" data-self="ok" data-no="' + q.no + '" aria-pressed="' + (e.self === 'ok') + '">' + (e.self === 'ok' ? '● ' : '') + '맞게 썼다</button>'
@@ -284,7 +315,7 @@
     var C = S.cur, s = C.sheet, done = C.my.done, last = lastPage();
     var left = s.questions.filter(function (q) { return !C.draft[q.no]; }).length;
     $('solve').innerHTML = '<div class="paper"><div class="ptools">'
-      + '<button class="btn mut" id="back">← 목록</button>'
+      + '<button class="btn mut" id="back">목록</button>'
       + '<button class="btn ghost" id="prev"' + (C.page <= 1 ? ' disabled' : '') + ' aria-label="앞 쪽">‹</button><span class="pg">' + C.page + ' / ' + last + '쪽</span>'
       + '<button class="btn ghost" id="next"' + (C.page >= last ? ' disabled' : '') + ' aria-label="다음 쪽">›</button>'
       + ['all', 'left', 'right'].map(function (c) { return '<button class="btn ' + (C.col === c ? '' : 'mut') + '" data-col="' + c + '" aria-pressed="' + (C.col === c) + '">' + { all: '전체', left: '왼쪽 단', right: '오른쪽 단' }[c] + '</button>'; }).join('')
