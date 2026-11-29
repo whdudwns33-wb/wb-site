@@ -129,6 +129,15 @@ try {
   assert.ok((await request('/api/haru/staff/login', 'POST', { id: 'wb기한', password: '0000' })).body.expires <= soon);
   // 새 3: 로그인이 받지 못하는 256바이트 넘는 암호로는 다시 내지 않는다(세션·키를 끊기 전에 막는다)
   assert.throws(() => app.reset('wb기한', '가상 교사', '가'.repeat(86)));
+  // 3차: 저장하는 UPDATE 자체가 기한·버전을 조건으로 본다 — 해시 계산 중에 기한이 지나거나 다른 곳에서 바뀌면 저장하지 않는다
+  app.reset('wb기한', '가상 교사', '0000');
+  const s3 = (await request('/api/haru/staff/login', 'POST', { id: 'wb기한', password: '0000' })).body.token;
+  const guard = app.db.prepare('UPDATE users SET must_change=0 WHERE id=? AND revision=? AND (must_change=0 OR temp_until=0 OR temp_until>?)');
+  const rev = app.db.prepare('SELECT revision FROM users WHERE id=?').get('wb기한').revision;
+  app.db.exec('BEGIN'); assert.equal(guard.run('wb기한', rev, Date.now() + 4 * 86400000).changes, 0); app.db.exec('ROLLBACK');   // 저장 시각이 기한 뒤면 0행
+  app.db.exec('BEGIN'); assert.equal(guard.run('wb기한', rev - 1, Date.now()).changes, 0); app.db.exec('ROLLBACK');                 // 버전이 다르면 0행
+  assert.equal((await request('/api/haru/staff/password', 'POST', { currentPassword: '0000', password: '3차시험비밀번호' }, s3)).status, 200);
+  assert.equal(app.db.prepare('SELECT must_change FROM users WHERE id=?').get('wb기한').must_change, 0);
   // 새 4: /haru/ 로 시작하지 않는 주소는 허용 목록과 같은 길이라도 내주지 않는다
   assert.equal((await request('/xxxxx/index.html')).status, 404);
   console.log('haru-local: ok');

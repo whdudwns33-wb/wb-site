@@ -164,11 +164,15 @@ export async function createStaffServer(config) {
           const record = db.prepare('SELECT * FROM users WHERE id=?').get(u.id);
           if (typeof b.currentPassword !== 'string' || Buffer.byteLength(b.currentPassword) > 256 || !validPassword(b.password)) fail(400, '새 비밀번호는 8자 이상 256바이트 이내로 입력해 주세요.');
           if (b.currentPassword === b.password || !timingSafeEqual(Buffer.from(hashPassword(b.currentPassword, record.salt), 'hex'), Buffer.from(record.hash, 'hex'))) fail(400, '현재 비밀번호와 새 비밀번호를 확인해 주세요.');
-          // 본문을 받는 사이 기한·세션이 끝났을 수 있다 — 저장 바로 앞에서 다시 본다
-          if (Date.now() >= u.expires) fail(401, '로그인이 만료됐습니다.');
-          if (tempExpired(record)) fail(403, '처음 암호 기한(3일)이 지났습니다. 대표에게 다시 받아 주세요.');
-          const salt = token();
-          db.prepare('UPDATE users SET salt=?,hash=?,must_change=0,temp_until=0,revision=revision+1 WHERE id=?').run(salt, hashPassword(b.password, salt), u.id);
+          // 해시(scrypt, 수십 ms)를 먼저 계산한 뒤, 기한·세션·버전을 저장하는 그 UPDATE 의 조건으로 건다 — 확인과 저장 사이에 틈이 없게
+          const salt = token(), hash = hashPassword(b.password, salt), now2 = Date.now();
+          if (now2 >= u.expires) fail(401, '로그인이 만료됐습니다.');
+          const saved = db.prepare('UPDATE users SET salt=?,hash=?,must_change=0,temp_until=0,revision=revision+1 WHERE id=? AND revision=? AND (must_change=0 OR temp_until=0 OR temp_until>?)')
+            .run(salt, hash, u.id, record.revision, now2).changes;
+          if (!saved) {
+            if (tempExpired(db.prepare('SELECT must_change,temp_until FROM users WHERE id=?').get(u.id) || {})) fail(403, '처음 암호 기한(3일)이 지났습니다. 대표에게 다시 받아 주세요.');
+            fail(409, '다른 곳에서 먼저 바뀌었습니다. 다시 로그인해 주세요.');
+          }
           db.prepare('DELETE FROM credentials WHERE user_id=?').run(u.id);
           audit(u.id, '비밀번호 변경·모든 키 폐기', 200);
           return send(200, { ok: true, message: '변경했습니다. 새 비밀번호로 다시 로그인해 주세요.' });
