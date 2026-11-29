@@ -679,6 +679,62 @@
     return m.join('');
   }
 
+  /* ── 내신 작전표로 보내기(작전표 docs/브레인-연결.md 3절) ──
+     시험일 · 범위(단원) · 준비도 · 가장 빈 축과 그 할 일만 보낸다. 작품 본문 · 문항 · 이름은 넣지 않는다.
+     코드는 입력 칸이 아니라 글 상자에 보인다 — 입력 칸에 글이 있으면 busy() 가 '공부 중'으로 본다. */
+  var PLAN_TASK = {
+    read: ['작품 1단계 읽고 줄거리 세 줄로 쓰기', [0, 1]],
+    blank: ['개념 빈칸 풀고 틀린 개념 가리고 말하기', [0, 1, 2]],
+    vocab: ['어휘·개념어 가리고 뜻 말하기', [0, 1, 2]],
+    apply: ['구절 적용 문제 풀고 근거 구절 표시하기', [1, 2, 3]],
+    restore: ['작품 보며 주석을 백지에 다시 쓰기', [2, 3]],
+    essay: ['서술형 조건 표시하고 답 쓴 뒤 기준과 맞춰 보기', [2, 3, 4]]
+  };
+  function gradeOf(g) {
+    var m = /(중|고|m|h)\s*([123])/i.exec(String(g || ''));
+    return m ? { level: /고|h/i.test(m[1]) ? 'high' : 'mid', grade: +m[2] } : null;
+  }
+  function plannerCode() {
+    var rd = readyNow(), weak = null;
+    if (rd) rd.parts.forEach(function (x) { if (x.key === rd.weak) weak = x; });
+    var g = gradeOf(S.pack && S.pack.grade) || { level: 'mid', grade: 1 };
+    var tasks = [];
+    if (weak && PLAN_TASK[weak.key]) tasks.push({ t: PLAN_TASK[weak.key][0], m: 25, ph: PLAN_TASK[weak.key][1], why: '준비도에서 \u2018' + weak.label + '\u2019이(가) 가장 비어 있어요. 국어브레인에서 이어서 해요.' });
+    tasks.push({ t: '국어브레인 오늘의 계획 끝내기', m: 25, ph: [0, 1, 2, 3, 4], why: '국어브레인이 오늘 몫을 단계에 맞춰 골라 줘요.' });
+    var url = /^https?:$/.test(location.protocol) ? location.origin + location.pathname.replace(/[^\/]*$/, '') : '';
+    var o = {
+      app: 'wb-brain-ko', v: 1, school: '', level: g.level, grade: g.grade, made: new Date().toISOString().slice(0, 10), url: url,
+      subjects: [{
+        kind: 'kor', name: '국어', course: '국어', basis: '국어브레인',
+        summary: rd ? '준비도 ' + rd.score + (weak ? ' · 가장 빈 곳: ' + weak.label : '') : '',
+        date: (S.exam && S.exam.examDate) || '', scope: (S.packIds || []).map(unitLabel).join(', '),
+        ready: rd ? rd.score : null, weak: weak ? weak.label : '',
+        mats: {}, focus: [], conf: null, tasks: tasks, tips: []
+      }]
+    };
+    var b64 = btoa(unescape(encodeURIComponent(JSON.stringify(o))));
+    return 'WBPLAN1:' + b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function plannerCardHtml() {
+    if (S.demo || !S.exam) return '';
+    return '<div class="card"><h3>내신 작전표로 보내기</h3>' +
+      '<div class="small muted" style="margin:4px 0 10px">시험일 · 범위 · 준비도를 작전표 계획에 넣는 코드예요. ' +
+      '작전표 \u2018시험 정보 고치기\u2019 1단계의 연결 코드 칸에 붙여 넣어요. 작품 내용은 들어가지 않아요.</div>' +
+      '<div class="row">' + btn('planner-code', '코드 만들기') + '</div>' +
+      '<div id="plannerCode" class="small" hidden style="margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:8px;word-break:break-all;user-select:all;-webkit-user-select:all;font-family:ui-monospace,monospace"></div>' +
+      '<div id="plannerMsg" class="small muted" role="status" style="margin-top:6px"></div></div>';
+  }
+  function showPlannerCode() {
+    var box = $('plannerCode'), msg = $('plannerMsg');
+    if (!box) return;
+    var code = plannerCode();
+    box.textContent = code; box.hidden = false;
+    var done = function (ok) { msg.textContent = ok ? '복사했어요. 작전표 연결 코드 칸에 붙여 넣어요.' : '글 상자를 길게 눌러 전체 선택한 뒤 복사해 주세요.'; };
+    var sel = function () { var r = document.createRange(); r.selectNodeContents(box); var w = window.getSelection(); w.removeAllRanges(); w.addRange(r); };
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(code).then(function () { done(true); }, function () { sel(); done(false); });
+    else { sel(); var ok = false; try { ok = document.execCommand('copy'); } catch (e) { ok = false; } done(ok); }
+  }
+
   /* ── 오늘 ── */
   function renderHome() {
     var p = plan();
@@ -703,6 +759,7 @@
         '<div class="small muted">' + esc((S.task.typeKeys || []).join(' · ')) + '</div></div>');
     }
     m.push(readyCard(readyNow(), true));
+    m.push(plannerCardHtml());
     m.push('<div class="card"><h3>세션</h3><div class="small muted" style="margin-bottom:10px">' +
       '단계마다 걸리는 시간이 달라요. 오늘은 이만큼이면 됩니다.</div><div class="row">');
     var n1 = p.blanks.fresh.length + p.blanks.review.length + p.blanks.relearn.length;
@@ -744,6 +801,7 @@
       else if (a === 'sess-dump') startDump();
       else if (a === 'sess-diag') startDiag();
       else if (a === 'diag-skip') { pk().diagDone = true; persist(); render(); }
+      else if (a === 'planner-code') showPlannerCode();
     });
   }
   function btn(act, label, dis) {

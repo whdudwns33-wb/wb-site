@@ -1,0 +1,94 @@
+'use strict';
+/* 국어브레인 → 내신 작전표 연결 코드 (node naesin-ko/planner-link.test.cjs)
+ * 약속: 내신 작전표 저장소 docs/브레인-연결.md 3절. 작전표는 WBPLAN1: + base64url(UTF-8 JSON) 을 받는다.
+ * 시험일 · 범위 · 준비도 · 가장 빈 축과 그 할 일만 보내고, 작품 본문 · 문항 · 학생 코드는 넣지 않는다. */
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const vm = require('node:vm');
+
+let passed = 0;
+const t = (name, fn) => { fn(); passed += 1; console.log('  ✓ ' + name); };
+const app = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+const js = app.slice(app.indexOf('<script>', app.indexOf('</style>')) + 8, app.lastIndexOf('</script>'));
+function body(name) {
+  const at = js.indexOf('function ' + name + '(');
+  assert.ok(at >= 0, name + ' 함수를 못 찾았다');
+  let i = js.indexOf('{', at), d = 0;
+  for (let k = i; k < js.length; k += 1) {
+    if (js[k] === '{') d += 1;
+    else if (js[k] === '}') { d -= 1; if (!d) return js.slice(i, k + 1); }
+  }
+  throw new Error(name + ' 의 끝을 못 찾았다');
+}
+const planTask = js.slice(js.indexOf('var PLAN_TASK'), js.indexOf('};', js.indexOf('var PLAN_TASK')) + 2);
+/* 작전표가 받는 바로가기 주소(작전표 app.js RE_LINK_URL 과 같음) */
+const RE_LINK_URL = /^https?:\/\/(localhost|127\.0\.0\.1|10(\.\d{1,3}){3}|192\.168(\.\d{1,3}){2}|172\.(1[6-9]|2\d|3[01])(\.\d{1,3}){2}|[a-z0-9-]+\.local|([a-z0-9-]+\.)+wbcowork\.com|wb-reading\.whdudwns33\.workers\.dev)(:\d{2,5})?(\/[A-Za-z0-9._~\/-]*)?$/i;
+
+function run(S, rd, loc) {
+  const ctx = {
+    S, readyNow: () => rd, location: loc || { protocol: 'http:', origin: 'http://192.168.0.10:18891', pathname: '/naesin-ko/' },
+    btoa: (s) => Buffer.from(s, 'binary').toString('base64'), unescape, encodeURIComponent, JSON, Date,
+    esc: (x) => String(x), btn: (a, l) => '<button data-act="' + a + '">' + l + '</button>'
+  };
+  vm.runInNewContext(planTask + '\nfunction unitLabel(id) ' + body('unitLabel') + '\nfunction gradeOf(g) ' + body('gradeOf') +
+    '\nfunction plannerCode() ' + body('plannerCode') + '\nfunction plannerCardHtml() ' + body('plannerCardHtml') +
+    '\nout = { code: plannerCode(), card: plannerCardHtml() };', ctx);
+  return ctx.out;
+}
+function decode(code) {
+  assert.ok(code.startsWith('WBPLAN1:') && /^WBPLAN1:[A-Za-z0-9_-]+$/.test(code), '코드 모양이 다르다');
+  let b = code.slice(8).replace(/-/g, '+').replace(/_/g, '/'); while (b.length % 4) b += '=';
+  return JSON.parse(Buffer.from(b, 'base64').toString('utf8'));
+}
+const rd = { score: 62, weak: 'essay', parts: [{ key: 'read', label: '작품 읽기' }, { key: 'essay', label: '서술형' }] };
+const S = { code: 'S123', pack: { grade: '중2', works: [{ title: '작품 본문 제목', text: '본문' }] }, exam: { examDate: '2026-12-15', packIds: ['2022-a-m2-1-U1', '2022-a-m2-1-U2'] }, packIds: ['2022-a-m2-1-U1', '2022-a-m2-1-U2'] };
+
+t('코드는 작전표 약속 모양 — 앱 · 학년 · 시험일 · 범위 · 준비도 · 약점', () => {
+  const o = decode(run(S, rd).code), s = o.subjects[0];
+  assert.strictEqual(o.app, 'wb-brain-ko'); assert.strictEqual(o.level, 'mid'); assert.strictEqual(o.grade, 2);
+  assert.strictEqual(s.kind, 'kor'); assert.strictEqual(s.name, '국어'); assert.strictEqual(s.date, '2026-12-15');
+  assert.strictEqual(s.scope, '1단원, 2단원'); assert.strictEqual(s.ready, 62); assert.strictEqual(s.weak, '서술형');
+  assert.ok(s.summary.includes('62') && s.summary.includes('서술형'));
+});
+t('할 일은 가장 빈 축에 맞추고 작전표 구간 번호(0~4) 안', () => {
+  const s = decode(run(S, rd).code).subjects[0];
+  assert.ok(s.tasks.length >= 1 && s.tasks.length <= 3);
+  assert.strictEqual(s.tasks[0].t, '서술형 조건 표시하고 답 쓴 뒤 기준과 맞춰 보기');
+  s.tasks.forEach((x) => { assert.ok(x.t && x.t.length <= 80 && x.why && x.m >= 10 && x.m <= 60); assert.ok(x.ph.length && x.ph.every((p) => p >= 0 && p <= 4)); });
+});
+t('학생 코드 · 작품 본문 · 이름은 코드에 없음, 자신감 · 약점 키는 비움', () => {
+  const raw = Buffer.from(run(S, rd).code.slice(8).replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
+  assert.ok(!raw.includes('S123') && !raw.includes('작품 본문 제목') && !raw.includes('"student":"S'));
+  const s = decode(run(S, rd).code).subjects[0];
+  assert.deepStrictEqual(s.focus, []); assert.strictEqual(s.conf, null); assert.deepStrictEqual(s.mats, {});
+});
+t('바로가기 주소는 학생 화면 폴더 · 작전표가 받는 모양', () => {
+  assert.strictEqual(decode(run(S, rd).code).url, 'http://192.168.0.10:18891/naesin-ko/');
+  assert.ok(RE_LINK_URL.test(decode(run(S, rd).code).url));
+  assert.strictEqual(decode(run(S, rd, { protocol: 'http:', origin: 'http://192.168.0.10:18891', pathname: '/naesin-ko/index.html' }).code).url, 'http://192.168.0.10:18891/naesin-ko/');
+  assert.strictEqual(decode(run(S, rd, { protocol: 'file:', origin: 'null', pathname: '/x/index.html' }).code).url, '');
+  /* 학생은 국어브레인을 워커 주소에서 연다 — 작전표 허용 목록에 그 한 곳이 들어 있다 */
+  const wu = decode(run(S, rd, { protocol: 'https:', origin: 'https://wb-reading.whdudwns33.workers.dev', pathname: '/naesin-ko/' }).code).url;
+  assert.strictEqual(wu, 'https://wb-reading.whdudwns33.workers.dev/naesin-ko/'); assert.ok(RE_LINK_URL.test(wu));
+});
+t('준비도가 없어도 코드는 만들어지고 준비도 칸은 비움', () => {
+  const s = decode(run(S, null).code).subjects[0];
+  assert.strictEqual(s.ready, null); assert.strictEqual(s.weak, ''); assert.strictEqual(s.tasks.length, 1);
+});
+t('고등 팩 학년도 읽음', () => {
+  const o = decode(run(Object.assign({}, S, { pack: { grade: '고1' } }), rd).code);
+  assert.strictEqual(o.level, 'high'); assert.strictEqual(o.grade, 1);
+});
+t('체험 모드 · 시험 배정 없음이면 카드를 보이지 않고, 코드 칸은 입력 칸이 아님(busy 오판 방지)', () => {
+  assert.strictEqual(run(Object.assign({}, S, { demo: true }), rd).card, '');
+  assert.strictEqual(run(Object.assign({}, S, { exam: null }), rd).card, '');
+  const card = run(S, rd).card;
+  assert.ok(card.includes('data-act="planner-code"') && !/<textarea|<input/.test(card));
+});
+t('오늘 화면에 카드가 있고 클릭이 코드 만들기로 이어짐', () => {
+  assert.ok(/plannerCardHtml\(\)/.test(body('renderHome')));
+  assert.ok(/a === 'planner-code'\) showPlannerCode\(\)/.test(body('renderHome')));
+});
+
+console.log('\n국어브레인 작전표 연결 ' + passed + '개 통과');

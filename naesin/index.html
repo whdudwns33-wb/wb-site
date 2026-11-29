@@ -1384,6 +1384,60 @@
       if (pk) { e.preventDefault(); switchPack(pk.getAttribute('data-pk')); }
     });
   }
+  /* ── 내신 작전표로 보내기(작전표 docs/브레인-연결.md 3절) ──
+     시험일 · 범위(과) · 세 지표 요약 · 가장 낮은 지표와 그 할 일만 보낸다. 본문 · 단어 · 문항 · 학생 코드는 넣지 않는다.
+     영어에는 0~100 준비도 점수가 없어 ready 는 비운다(지표를 합쳐 점수를 지어내지 않음). */
+  var PLAN_TASK = {
+    word: ['단어 가리고 뜻 말하기', [0, 1, 2]],
+    interp: ['본문 문장 보고 해석 말하기', [0, 1, 2, 3]],
+    blank: ['본문 백지에 쓰고 원문과 맞춰 보기', [2, 3, 4]]
+  };
+  function gradeOf(g) {
+    var m = /(중|고|m|h)\s*([123])/i.exec(String(g || ''));
+    return m ? { level: /고|h/i.test(m[1]) ? 'high' : 'mid', grade: +m[2] } : null;
+  }
+  function plannerCode(rs) {
+    var rw = rs.word, rsen = rs.sentence, mets = [];
+    if (rw.total) mets.push({ key: 'word', label: '단어', v: pct(rw.reached, rw.total) });
+    if (rsen.total) mets.push({ key: 'interp', label: '본문 해석', v: pct(rsen.interpreted, rsen.total) }, { key: 'blank', label: '백지 영작', v: pct(rsen.memorized, rsen.total) });
+    var weak = mets.slice().sort(function (a, b) { return a.v - b.v; })[0] || null;
+    var g = gradeOf(pack && pack.grade) || { level: 'mid', grade: 1 }, ex = exam();
+    var tasks = [];
+    if (weak) tasks.push({ t: PLAN_TASK[weak.key][0], m: 25, ph: PLAN_TASK[weak.key][1], why: '\u2018' + weak.label + '\u2019 지표가 ' + weak.v + '%로 가장 낮아요. 내신브레인에서 이어서 해요.' });
+    tasks.push({ t: '내신브레인 오늘의 학습 끝내기', m: 25, ph: [0, 1, 2, 3, 4], why: '내신브레인이 오늘 몫을 시험일에 맞춰 골라 줘요.' });
+    var url = /^https?:$/.test(location.protocol) ? location.origin + location.pathname.replace(/[^\/]*$/, '') : '';
+    var o = {
+      app: 'wb-brain-en', v: 1, school: '', level: g.level, grade: g.grade, made: new Date().toISOString().slice(0, 10), url: url,
+      subjects: [{
+        kind: 'eng', name: '영어', course: '영어', basis: '내신브레인',
+        summary: mets.map(function (x) { return x.label + ' ' + x.v + '%'; }).join(' · '),
+        date: (ex && ex.examDate) || '', scope: rangeIds().map(lessonLabel).join(', '),
+        ready: null, weak: weak ? weak.label : '',
+        mats: {}, focus: [], conf: null, tasks: tasks, tips: []
+      }]
+    };
+    var b64 = btoa(unescape(encodeURIComponent(JSON.stringify(o))));
+    return 'WBPLAN1:' + b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function plannerCardHtml(rs) {
+    var ex = exam();
+    if (demoMode || !ex || !ex.examDate || !rs) return '';
+    return '<div class="card"><h2>내신 작전표로 보내기</h2>' +
+      '<p class="muted" style="font-size:13.5px">시험일 · 범위 · 지표를 작전표 계획에 넣는 코드예요. 작전표 \u2018시험 정보 고치기\u2019 1단계의 연결 코드 칸에 붙여 넣어요. 본문 · 단어는 들어가지 않아요.</p>' +
+      '<button class="btn" id="plannerBtn">코드 만들기</button>' +
+      '<div id="plannerCode" hidden style="margin-top:10px;padding:10px;border:1px solid var(--line,#ddd);border-radius:8px;word-break:break-all;user-select:all;-webkit-user-select:all;font-family:ui-monospace,monospace;font-size:13px"></div>' +
+      '<p id="plannerMsg" class="muted" role="status" style="font-size:13px;margin:6px 0 0"></p></div>';
+  }
+  function showPlannerCode(rs) {
+    var box = $('plannerCode'), msg = $('plannerMsg');
+    if (!box) return;
+    var code = plannerCode(rs);
+    box.textContent = code; box.hidden = false;
+    var done = function (ok) { msg.textContent = ok ? '복사했어요. 작전표 연결 코드 칸에 붙여 넣어요.' : '글 상자를 길게 눌러 전체 선택한 뒤 복사해 주세요.'; };
+    var sel = function () { var r = document.createRange(); r.selectNodeContents(box); var w = window.getSelection(); w.removeAllRanges(); w.addRange(r); };
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(code).then(function () { done(true); }, function () { sel(); done(false); });
+    else { sel(); var ok = false; try { ok = document.execCommand('copy'); } catch (e) { ok = false; } done(ok); }
+  }
   function renderHome() {
     if (pack.contentMode === 'questions') {
       var questionTask=todayTask();
@@ -1458,7 +1512,9 @@
       '<div class="card"><div class="todo"><span class="t">백지 점검</span>' +
       '<span class="muted" style="flex:1">지금까지 학습한 문장을 아무것도 보지 않고 쓰는 2분 자기 점검 — 채점·기록 없음.</span>' +
       '<button class="btn" id="startDump">시작</button></div></div>';
+    html += plannerCardHtml(rs);
     layoutFull(html);
+    if ($('plannerBtn')) $('plannerBtn').onclick = function () { showPlannerCode(rs); };
 
     /* 히트맵·매트릭스 채우기 */
     var heat = $('heat'), ws = wordStates();
