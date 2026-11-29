@@ -333,7 +333,10 @@ export function readLine(line, opts) {
     if (isPale(s) && a && !decoy(s, y, rawText)) {
       answers.push({ text: a, x: s.x, size: s.size, color: s.color });
       fullSpans.push(s);
-      maskSpans.push({ ...s, text: s.text.replace(/\S/g, '□') });
+      let text = opts.wholeAnswer ? s.text.replace(a, a.replace(/./gu, '□')) : s.text.replace(/\S/g, '□');
+      /* 화면은 연속된 □를 입력칸 하나로 읽으므로 붙은 정답도 각자 한 무리로 가른다. */
+      if (opts.wholeAnswer && text.startsWith('□') && maskSpans.at(-1)?.text.endsWith('□')) text = ' ' + text;
+      maskSpans.push({ ...s, text });
     } else {
       fullSpans.push(s); maskSpans.push(s);
     }
@@ -389,16 +392,23 @@ export function sectionStarts(doc) {
 /* 학생용 / 선생님용 짝. 좌표 대조에는 못 쓰고(위 주석), **정본 원문 검증용**으로 쓴다 —
    뒤 절반은 정답이 채워진 완성 문장이라 초안이 맞는지 대조할 수 있다. */
 export function pairHalves(doc) {
+  const halves = mastheadHalves(doc);
+  if (!halves) return null;
+  const { student, teacher } = halves;
+  const paleOf = (ps) => ps.reduce((a, p) => a + p.lines.reduce((b, l) => b + l.spans.filter(isPale).length, 0), 0);
+  const fp = paleOf(student), bp = paleOf(teacher);
+  if (!(fp > bp * 3)) return null;
+  return { student, teacher, frontPale: fp, backPale: bp };
+}
+
+/* 색을 확인하기 전의 절 경계. 사용하는 쪽에서 두 절이 같은 지면인지 더 확인한다. */
+export function mastheadHalves(doc) {
   const pages = doc.pages || [];
   const starts = sectionStarts(doc);
   const half = Math.floor(pages.length / 2);
   if (pages.length % 2 !== 0 || half === 0) return null;
   if (!(starts.length === 2 && starts[0] === 1 && starts[1] === half + 1)) return null;
-  const paleOf = (ps) => ps.reduce((a, p) => a + p.lines.reduce((b, l) => b + l.spans.filter(isPale).length, 0), 0);
-  const student = pages.slice(0, half), teacher = pages.slice(half);
-  const fp = paleOf(student), bp = paleOf(teacher);
-  if (!(fp > bp * 3)) return null;
-  return { student, teacher, frontPale: fp, backPale: bp };
+  return { student: pages.slice(0, half), teacher: pages.slice(half) };
 }
 
 /* ── 문제집 계열 마커 ── */

@@ -12,9 +12,8 @@
  * 빈칸을 어떻게 아나:
  *   이해완성은 정답 글자의 **색만 흰색으로 바꿔** 지면에 그대로 싣는다. 도형이 아니다.
  *   흰 글씨라고 다 정답은 아니어서(연 라벨·마스트헤드도 흰색) spans-util 의 decoy 규칙이 거른다.
- *   같은 지면이 뒤쪽에 선생님용으로 한 번 더 실리지만 **좌표 대조는 쓰지 않는다** —
- *   실측 매칭률 2.8%였다(선생님용은 정답이 앞뒤 글자와 한 span 으로 합쳐지고 y도 어긋난다).
- *   뒤 절반은 대조가 아니라 **정본 검증용**으로 남겨 둔다.
+ *   색 정답은 좌표로 대조하지 않는다. 선생님용에서 정답이 앞뒤 글자와 합쳐져 있기 때문이다.
+ *   학생용이 정답 글자 대신 연속 공백을 싣는 판형만 같은 소단원의 교사용 문맥과 대조한다.
  *
  * 뽑지 '않는' 것 (검수에서 사람이 붙인다):
  *   keywords·rhetoric·speaker 는 이해 전략 절의 표 구조가 작품마다 달라 자동 배정이 위험하다.
@@ -28,14 +27,86 @@ const RANGE = /^(\d+\s*연?\s*[~〜～]?\s*\d*\s*연)\s*(.*)$/;
 const OVERVIEW_KEYS = ['갈래', '제재', '성격', '주제', '특징'];
 const VERSE_MIN = 7.8, VERSE_MAX = 10.6;   // 축소 조판(7.8pt)도 본문이다
 
+/* 연속 공백 앞뒤의 학생용 글자를 그대로 담은 교사용 span만 받는다.
+   두 행이 맞거나 한 행에서 답 경계가 달라질 수 있으면 검수로 남긴다. */
+function fillSpaceGaps(student, parts, teachers) {
+  if (parts.join('').replace(/\s/g, '').length < 4) return null;
+  const literals = parts.map((part) => part.trim().split(/\s+/)
+    .map((s) => s.replace(/[.*+?^$(){}|[\]\\]/g, '\\$&')).join('\\s+'));
+  const pattern = (repeat) => new RegExp('^\\s*' +
+    literals.join('\\s*(\\S(?:.' + repeat + '\\S)?)\\s*') + '\\s*$', 'du');
+  const lazy = pattern('{0,30}?'), greedy = pattern('{0,30}');
+  const matches = [];
+  for (const t of teachers) {
+    if (Math.abs(t.x - student.x) > 2 || t.size !== student.size || t.color !== student.color ||
+        Math.abs(t.w - student.w) > Math.max(10, student.w * 0.12)) continue;
+    const m = t.text.match(lazy);
+    if (!m) continue;
+    const g = t.text.match(greedy);
+    const ranges = m.indices.slice(1);
+    if (!ranges.every(([a, b], i) => a === g.indices[i + 1][0] && b === g.indices[i + 1][1] &&
+        /[\p{L}\p{N}]/u.test(m[i + 1]))) return null;
+    matches.push({ t, ranges });
+  }
+  if (matches.length !== 1) return null;
+  const { t, ranges } = matches[0];
+  const spans = [];
+  const add = (start, end, color) => {
+    if (start === end) return;
+    spans.push({ ...student, text: t.text.slice(start, end), color,
+      x: student.x + student.w * start / t.text.length, w: student.w * (end - start) / t.text.length });
+  };
+  let end = 0;
+  for (const [start, stop] of ranges) {
+    add(end, start, student.color);
+    add(start, stop, '#ffffff');
+    end = stop;
+  }
+  add(end, t.text.length, student.color);
+  return spans;
+}
+
+function restoreSpacedBlanks(doc, meta) {
+  const halves = U.mastheadHalves(doc);
+  if (!halves) return null;
+  const teacherMeta = U.headerMeta({ pages: halves.teacher });
+  if (teacherMeta.subUnit !== meta.subUnit || teacherMeta.roundTitle !== meta.roundTitle) return null;
+  /* 색 정답이 있는 기존 판면에는 대조 복원을 섞지 않는다. */
+  if (halves.student.slice(1).some((p) => {
+    const decoy = U.makeDecoy(p, 'ihae');
+    return p.lines.some((l) => l.spans.some(U.isPale) && U.readLine(l, { decoy }).answers.length);
+  })) return null;
+  let matched = 0, gaps = 0;
+  const student = halves.student.map((p, i) => {
+    if (i === 0) return p;   // 구조도
+    const teacher = halves.teacher[i];
+    return { ...p, lines: p.lines.map((l) => {
+      if (l.y < U.HEAD_BAND || l.y >= U.FOOT_BAND) return l;
+      const teachers = teacher.lines.filter((t) => Math.abs(t.y - l.y) <= 12).flatMap((t) => t.spans);
+      return { ...l, spans: l.spans.flatMap((s) => {
+        const parts = s.text.split(/ {3,}/);
+        if (parts.length < 2) return [s];
+        gaps += parts.length - 1;
+        const filled = fillSpaceGaps(s, parts, teachers);
+        if (!filled) return [s];
+        matched += parts.length - 1;
+        return filled;
+      }) };
+    }) };
+  });
+  return matched ? { student, teacher: halves.teacher, matched, gaps } : null;
+}
+
 export function buildIhae(doc, opts) {
   opts = opts || {};
   const pages = (doc && doc.pages) || [];
   const meta = U.headerMeta(doc);
+  const sectionTitle = !opts.concept && !meta.workTitle && meta.roundTitle;
 
-  /* 학생용 절만 읽는다. 짝이 없으면(학생용만 받은 경우) 전체를 학생용으로 본다. */
-  const halves = U.pairHalves(doc);
+  /* 학생용 절만 읽는다. 짝이 없으면 전체를 학생용으로 본다. */
+  const halves = U.pairHalves(doc) || (sectionTitle ? restoreSpacedBlanks(doc, meta) : null);
   const usePages = halves ? halves.student : pages;
+  const read = (line, decoy) => U.readLine(line, { decoy, wholeAnswer: Boolean(sectionTitle) });
 
   const workId = opts.workId || 'w-draft';
   const work = {
@@ -55,13 +126,14 @@ export function buildIhae(doc, opts) {
   let blankNo = 0;
 
   function pushBlanks(r, path, label, page) {
-    r.answers.forEach((a) => {
+    r.answers.forEach((a, slot) => {
       blankNo += 1;
       work.blanks.push({
         /* 팩 전역 유일해야 한다 — 파일마다 001부터 세면 작품 2편을 한 팩에 담는 순간
            '빈칸 id 중복' 오류로 배포가 통째로 막힌다(실측 103건). */
         id: U.blankId(workId, 'ihae', blankNo),
         path, label, text: r.masked, answers: [a.text], page: page.no,
+        ...(sectionTitle ? { slot } : {}),
       });
     });
   }
@@ -85,12 +157,12 @@ export function buildIhae(doc, opts) {
       const label = first && first.text.trim();
       if (OVERVIEW_KEYS.includes(label) && first.x < page.width * 0.2) {
         cur = label; used.add(line.y);
-        const r = U.readLine({ y: line.y, spans: line.spans.slice(1) }, { decoy });
+        const r = read({ y: line.y, spans: line.spans.slice(1) }, decoy);
         if (r.full) assign(cur, r, page);
         return;
       }
       if (!cur) return;
-      const r = U.readLine(line, { decoy });
+      const r = read(line, decoy);
       if (!r.full || U.isChromeLine(r.full)) return;
       /* 특징은 ①~⑤ 로 이어지고, 라벨 '특징'이 가운데 줄에 끼어 있기도 하다 */
       if (/^[①②③④⑤]/.test(r.full)) { used.add(line.y); cur = '특징'; assign(cur, r, page); return; }
@@ -107,7 +179,7 @@ export function buildIhae(doc, opts) {
 
     /* 오른쪽 — 연 요지 */
     right.forEach((line) => {
-      const r = U.readLine(line, { decoy });
+      const r = read(line, decoy);
       if (!r.full || U.isChromeLine(r.full)) return;
       const m = r.full.match(RANGE);
       if (m) {
@@ -133,12 +205,12 @@ export function buildIhae(doc, opts) {
          시행 전체를 버리지 않고 각각 읽는다. */
       const noteSpans = line.spans.filter(inNote);
       if (noteSpans.length) {
-        const r = U.readLine({ ...line, spans: noteSpans }, { decoy });
+        const r = read({ ...line, spans: noteSpans }, decoy);
         if (r.full && !U.isChromeLine(r.full)) notes.push({ y: line.y, r });
       }
       const spans = line.spans.filter((s) => !inNote(s) && s.size >= VERSE_MIN && s.size <= VERSE_MAX);
       if (!spans.length) return;
-      const r = U.readLine({ ...line, spans }, { decoy });
+      const r = read({ ...line, spans }, decoy);
       if (r.full && !U.isChromeLine(r.full)) verses.push({ y: line.y, r });
     });
 
@@ -163,9 +235,10 @@ export function buildIhae(doc, opts) {
   }
 
   /* ── 이해 전략 절 — 빈칸은 다 담고, 구절+해설은 후보로만 ── */
-  function parseStrategy(page, decoy) {
+  function parseStrategy(page, decoy, skipY) {
     page.lines.forEach((line) => {
-      const r = U.readLine(line, { decoy });
+      if (skipY && skipY.has(line.y)) return;
+      const r = read(line, decoy);
       if (!r.full || U.isChromeLine(r.full)) return;
       if (r.answers.length) pushBlanks(r, 'strategy.p' + page.no, '이해 전략', page);
       if (line.spans.some(U.isNote)) candidates.push({ kind: 'strategy', text: r.full, page: page.no });
@@ -180,7 +253,12 @@ export function buildIhae(doc, opts) {
       return;
     }
     if (i === 0) return;                                  // 구조도 — 다이어그램이라 사람이 옮긴다
-    if (i === 1) { const skip = parseOverview(page, decoy); parseBody(page, decoy, skip); return; }
+    if (i === 1) {
+      const skip = parseOverview(page, decoy);
+      if (halves && halves.matched) parseStrategy(page, decoy, skip);
+      else parseBody(page, decoy, skip);
+      return;
+    }
     parseStrategy(page, decoy);
   });
 
@@ -200,6 +278,8 @@ export function buildIhae(doc, opts) {
     `빈칸(개념 단위) ${work.blanks.length}`,
     `검수 후보(구절+해설) ${candidates.length}`,
   ];
+  if (halves && halves.matched) report.push('교사용 대조로 학생용 연속 공백 ' + halves.matched +
+    '곳 확인 · ' + (halves.gaps - halves.matched) + '곳 미확정');
   const todo = [];
   if (!work.title) todo.push('title(작품명) — 자료에 없으면 --title 로 넣는다');
   if (!work.author) todo.push('author(작가) — 이해완성에는 인쇄돼 있지 않다. 단원집중·서술형 공략에는 있다(§2.2-7)');

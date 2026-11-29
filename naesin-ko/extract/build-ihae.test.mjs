@@ -70,6 +70,40 @@ t('학생용 절만 읽는다 — 선생님용은 검증용으로 남긴다', ()
   assert.ok(/선생님용 3쪽은 검증용/.test(out.report[0]), out.report[0]);
 });
 
+t('학생용 연속 공백은 대응 교사용 행을 유일하게 확인한 경우에만 복원한다', () => {
+  const cover = (no) => pg(no, [ln(65, [sp(60, '중2 국어 1-1. 차례를 지켜 말하기')])]);
+  const student = pg(3, [
+    ln(130, [sp(60, '먼저    을 듣고    을    에 적는다.', { w: 200 })]),
+    ln(150, [sp(60, '함께    를 살핀다.', { w: 130 })]),
+    ln(180, [sp(60, '다음은    이다.', { w: 120 })]),
+  ]);
+  const teacher = pg(6, [
+    ln(123, [sp(60, '먼저 의견을 듣고 핵심 낱말을 공책에 적는다.', { w: 200 })]),
+    ln(147, [sp(60, '함께 순서를 살핀다.', { w: 130 })]),
+    ln(152, [sp(60, '함께 자료를 살핀다.', { w: 130 })]),
+    ln(180, [sp(130, '다음은 발표이다.', { w: 120 })]),
+  ]);
+  const pages = [cover(1), pg(2, []), student, cover(4), pg(5, []), teacher];
+  const result = buildIhae({ pages });
+  assert.deepStrictEqual(result.work.blanks.map((b) => b.answers[0]), ['의견', '핵심 낱말', '공책']);
+  assert.deepStrictEqual(result.work.blanks.map((b) => b.slot), [0, 1, 2]);
+  assert.ok(result.work.blanks.every((b) => b.text === '먼저 □□을 듣고 □□□□□을 □□에 적는다.'));
+  assert.ok(result.report.some((row) => /연속 공백/.test(row)));
+  assert.strictEqual(buildIhae({ pages: pages.slice(0, 3) }).work.blanks.length, 0);
+});
+
+t('소단원의 연달아 붙은 색 정답도 각 입력칸에 대응한다', () => {
+  const pages = [
+    pg(1, [ln(65, [sp(60, '중2 국어 1-1. 교실 의견 나누기')])]),
+    pg(2, []),
+    pg(3, [ln(120, [sp(60, '먼저 '), sp(105, '근거 자료', { color: WHITE, w: 44 }),
+      sp(149, '분류', { color: WHITE, w: 18 }), sp(167, '부터 한다.')])]),
+  ];
+  const blanks = buildIhae({ pages }).work.blanks;
+  assert.deepStrictEqual(blanks.map((b) => b.slot), [0, 1]);
+  assert.ok(blanks.every((b) => b.text === '먼저 □□□□□ □□부터 한다.'));
+});
+
 t('개관은 빈칸을 채운 값으로 들어간다 — □가 남으면 정본이 아니다', () => {
   assert.deepStrictEqual(w.overview.genre, ['자유시', '서정시']);
   assert.strictEqual(w.overview.material, '모래시계');
