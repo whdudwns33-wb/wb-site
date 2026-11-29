@@ -360,6 +360,8 @@ var WBKOENGINE = (function () {
     } else if (!exam) {
       essay = opts.practiceEssay == null ? 1 : opts.practiceEssay;
     }
+    /* 날짜로 정한 목표량이다 — 팩에 서술형 문항이 없으면 낼 것이 없다(요약 · 단추가 없는 문항을 가리키지 않게) */
+    if (pack && Array.isArray(pack.items) && !pack.items.some(function (i) { return i && i.format === 'essay'; })) essay = 0;
 
     var parts = [];
     if (exam && dday != null) {

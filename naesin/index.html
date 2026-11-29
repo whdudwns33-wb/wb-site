@@ -1384,12 +1384,75 @@
       if (pk) { e.preventDefault(); switchPack(pk.getAttribute('data-pk')); }
     });
   }
+  /* ── 내신 작전표로 보내기(작전표 docs/브레인-연결.md 3절) ──
+     시험일 · 범위(과) · 세 지표 요약 · 가장 낮은 지표와 그 할 일만 보낸다. 본문 · 단어 · 문항 · 학생 코드는 넣지 않는다.
+     영어에는 0~100 준비도 점수가 없어 ready 는 비운다(지표를 합쳐 점수를 지어내지 않음). */
+  /* 작전표는 이 할 일을 시험 날까지 여러 날 되풀이해 배정한다. 앱의 오늘 몫은 날마다 바뀌고(테이퍼링 · 단어 선행 잠금 등)
+     고정된 활동 이름은 며칠 뒤 막힐 수 있다 — 그래서 할 일은 '오늘 화면 안내대로' 하나만 보내고, 무엇을 할지는 그날 앱이 정한다.
+     약점은 요약 · 이유에만 적는다(작전표 = 언제 · 몇 분, 브레인 = 어떻게). */
+  function gradeOf(g) {
+    var m = /(중|고|m|h)\s*([123])/i.exec(String(g || ''));
+    return m ? { level: /고|h/i.test(m[1]) ? 'high' : 'mid', grade: +m[2] } : null;
+  }
+  /* 연결 코드의 시험일은 선생님 배정(서버 /exam)만 — 학생이 성취도 탭에서 바꾼 날짜는 앱 안 계획에만 쓴다 */
+  function plannerExam() { var ex = examServer; return ex && ex.mode !== 'practice' && ex.examDate ? ex : null; }
+  /* mode: 'home'(지표 있음) · 'diag'(진단 전) · 'questions'(문제 전용 팩) */
+  function plannerCode(rs, mode) {
+    var mets = [];
+    if (rs && rs.word && rs.word.total) mets.push({ key: 'word', label: '단어', v: pct(rs.word.reached, rs.word.total) });
+    if (rs && rs.sentence && rs.sentence.total) mets.push({ key: 'interp', label: '본문 해석', v: pct(rs.sentence.interpreted, rs.sentence.total) }, { key: 'blank', label: '백지 영작', v: pct(rs.sentence.memorized, rs.sentence.total) });
+    var weak = mets.slice().sort(function (a, b) { return a.v - b.v; })[0] || null;
+    if (weak && weak.v >= 100) weak = null;   /* 셋 다 다 했으면 약점 없음 */
+    var g = gradeOf(pack && pack.grade) || { level: 'mid', grade: 1 }, ex = plannerExam();
+    var hi1 = g.level === 'high' && g.grade === 1;   /* 고1 은 작전표의 공통영어1 · 2 와 짝 */
+    var tasks = [mode === 'questions'
+      ? { t: '배정 문제 풀고 틀린 문제 다시 풀기', m: 25, ph: [0, 1, 2, 3, 4], why: '선생님이 배정한 문제예요. 틀린 문제는 해설을 가리고 다시 풀어요.' }
+      : { t: '내신브레인 오늘 화면 안내대로 공부하기', m: 25, ph: [0, 1, 2, 3, 4], why: (mode === 'diag' ? '처음 열면 진단 2분부터 해요. ' : '') +
+          (weak && mode === 'home' ? '\u2018' + weak.label + '\u2019 지표가 ' + weak.v + '%로 가장 낮아요. ' : '') + '무엇을 할지는 그날 내신브레인이 골라 줘요.' }];
+    /* 배정 범위 가운데 아직 못 연 과가 있으면 범위를 보내지 않음(덜 받은 범위가 작전표 빈 칸을 채우지 않게) */
+    var whole = rangeIds().length >= ((examServer && examServer.packIds) || []).length;
+    var url = /^https?:$/.test(location.protocol) ? location.origin + location.pathname.replace(/[^\/]*$/, '') : '';
+    var o = {
+      app: 'wb-brain-en', v: 1, school: '', level: g.level, grade: g.grade, made: new Date().toISOString().slice(0, 10), url: url,
+      subjects: [{
+        kind: 'eng', name: hi1 ? '공통영어' : '영어', course: hi1 ? '공통영어' : '영어', basis: '내신브레인',
+        summary: mets.map(function (x) { return x.label + ' ' + x.v + '%'; }).join(' · '),
+        date: (ex && ex.examDate) || '', scope: whole ? rangeIds().map(lessonLabel).join(', ') : '',
+        ready: null, weak: weak && mode !== 'diag' && mode !== 'questions' ? weak.label : '',
+        mats: {}, focus: [], conf: null, tasks: tasks, tips: []
+      }]
+    };
+    var b64 = btoa(unescape(encodeURIComponent(JSON.stringify(o))));
+    return 'WBPLAN1:' + b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function plannerCardHtml(rs, mode) {
+    if (demoMode || !plannerExam()) return '';
+    return '<div class="card"><h2>내신 작전표로 보내기</h2>' +
+      '<p class="muted" style="font-size:13.5px">시험일 · 범위 · 지표를 작전표 계획에 넣는 코드예요. 작전표 \u2018시험 정보 고치기\u2019 1단계의 연결 코드 칸에 붙여 넣어요. 본문 · 단어는 들어가지 않아요.</p>' +
+      (rangeIds().length < ((examServer && examServer.packIds) || []).length ? '<p class="muted" style="font-size:13px">배정 범위 일부를 아직 불러오지 못해 범위는 빼고 보내요. 범위는 작전표에서 직접 확인해요.</p>' : '') +
+      '<button class="btn" id="plannerBtn">코드 만들기</button>' +
+      '<div id="plannerCode" hidden style="margin-top:10px;padding:10px;border:1px solid var(--line,#ddd);border-radius:8px;word-break:break-all;user-select:all;-webkit-user-select:all;font-family:ui-monospace,monospace;font-size:13px"></div>' +
+      '<p id="plannerMsg" class="muted" role="status" style="font-size:13px;margin:6px 0 0"></p></div>';
+  }
+  function wirePlanner(rs, mode) { if ($('plannerBtn')) $('plannerBtn').onclick = function () { showPlannerCode(rs, mode); }; }
+  function showPlannerCode(rs, mode) {
+    var box = $('plannerCode'), msg = $('plannerMsg');
+    if (!box) return;
+    var code = plannerCode(rs, mode);
+    box.textContent = code; box.hidden = false;
+    var done = function (ok) { msg.textContent = ok ? '복사했어요. 작전표 연결 코드 칸에 붙여 넣어요.' : '글 상자를 길게 눌러 전체 선택한 뒤 복사해 주세요.'; };
+    var sel = function () { var r = document.createRange(); r.selectNodeContents(box); var w = window.getSelection(); w.removeAllRanges(); w.addRange(r); };
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(code).then(function () { done(true); }, function () { sel(); done(false); });
+    else { sel(); var ok = false; try { ok = document.execCommand('copy'); } catch (e) { ok = false; } done(ok); }
+  }
   function renderHome() {
     if (pack.contentMode === 'questions') {
       var questionTask=todayTask();
       layoutFull(demoNotice()+packSegHtml()+packListHtml()+(questionTask?taskCardHtml(questionTask):'')+'<div class="card"><h2>문제 학습</h2><p>배정된 '+(pack.items||[]).length+'문항을 풀고 틀린 문제를 다시 확인하세요.</p><button class="btn p big" id="startQuestions">문제 풀이 시작</button></div>'+((pack.sentences||[]).length?'<div class="card"><h2>본문 암기</h2><p>'+pack.sentences.length+'문장 · 읽고 듣기, 문장 연습, 백지 쓰기</p><button class="btn p big" id="startPassage">본문 암기 시작</button></div>':''));
       if($('startPassage'))$('startPassage').onclick=function(){setTab('passage');};
-      $('startQuestions').onclick=function(){setTab('quiz');};wireTaskCard(questionTask);wireHomeLinks();return;
+      $('startQuestions').onclick=function(){setTab('quiz');};wireTaskCard(questionTask);wireHomeLinks();
+      if($('workPane')&&plannerCardHtml(null,'questions')){$('workPane').insertAdjacentHTML('beforeend',plannerCardHtml(null,'questions'));wirePlanner(null,'questions');}
+      return;
     }
     var pd = packDB();
     var task = todayTask();
@@ -1402,8 +1465,9 @@
         '<div class="card" style="max-width:640px;margin:' + (task || packList.length > 1 ? '0' : '40px') + ' auto 14px"><h2>진단 평가 <small>학습 시작 전 1회 · 약 2분</small></h2>' +
         '<p class="muted" style="font-size:13.5px">현재 알고 있는 단어를 확인해 학습 계획을 세웁니다. 전 단어 ' + pack.words.length + '개. 모르는 단어는 「모름」을 선택하면 됩니다 — 진단이므로 점수와 무관합니다.</p>' +
         '<button class="btn p big" id="startDiag" style="margin-top:8px">진단 평가 시작</button></div>' +
-        '<div style="max-width:640px;margin:0 auto">' + demoNotice() + '</div>');
+        '<div style="max-width:640px;margin:0 auto">' + demoNotice() + plannerCardHtml(null, 'diag') + '</div>');
       $('startDiag').onclick = startDiagnostic;
+      wirePlanner(null, 'diag');
       wireTaskCard(task);
       wireResultCard();
       wireHomeLinks();
@@ -1458,7 +1522,9 @@
       '<div class="card"><div class="todo"><span class="t">백지 점검</span>' +
       '<span class="muted" style="flex:1">지금까지 학습한 문장을 아무것도 보지 않고 쓰는 2분 자기 점검 — 채점·기록 없음.</span>' +
       '<button class="btn" id="startDump">시작</button></div></div>';
+    html += plannerCardHtml(rs, 'home');
     layoutFull(html);
+    wirePlanner(rs, 'home');
 
     /* 히트맵·매트릭스 채우기 */
     var heat = $('heat'), ws = wordStates();
