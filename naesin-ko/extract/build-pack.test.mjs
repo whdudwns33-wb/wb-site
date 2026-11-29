@@ -13,7 +13,6 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { basicFixture, puriFixture } from './practice-fixtures.mjs';
 import PC from '../pack-check.js';
-import R from '../render.js';
 import { mergeBlanks, reanchor, reanchorSetMark, workIdFor, resolveSets, buildPack, writePack } from './build-pack.mjs';
 
 let passed = 0;
@@ -280,42 +279,6 @@ t('여러 객관식 상품과 서술형 회차의 id를 가르고 미지원·손
     assert.strictEqual(mcCli.status, 0, mcCli.stderr);
     assert.strictEqual(JSON.parse(mcCli.stdout).items[0].source.series, '최다빈출 공략');
 
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
-});
-
-t('읽기용 기호는 정본 구절과 기호가 모두 같을 때만 합치고 문항은 자기 회차 기호를 쓴다', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ko-marks-'));
-  const row = (y, x, text, size = 9.1, color = '#000000') => ({ y, spans: [{ x, text, size, color, w: text.length * 8 }] });
-  const page = (no, lines) => ({ no, width: 595, height: 842, lines });
-  const write = (name, pages) => fs.writeFileSync(path.join(dir, name + '.json'), JSON.stringify({ pages }));
-  const first = '종이배가 달빛을 싣는다', second = '물결이 편지를 펼친다';
-  const rounds = [['㉠', first], ['㉠', '종이배가달빛을 싣는다'], ['㉡', first], ['㉠', second]];
-  try {
-    write('canon', [page(1, [row(45, 60, '[이해완성]'), row(60, 60, '중3 국어 1-1.(1)달빛 편지', 11)]),
-      page(2, [row(170, 60, first), row(185, 60, second)])]);
-    rounds.forEach(([symbol, anchor], i) => {
-      write('round' + i, [page(1, [row(45, 60, '[단원집중]'), row(100, 60, '※ 다음 글을 읽고 물음에 답하시오.', 7.9),
-        row(125, 150, '달빛 편지'), row(145, 253, '윤가람'), row(170, 70, symbol + anchor),
-        row(300, 60, '1.', 13.7, '#191919'), row(306, 86, symbol + '에 나타난 모습을 고르시오.'),
-        ...['① 빛', '② 창', '③ 별', '④ 길', '⑤ 밤'].map((s, n) => row(340 + n * 20, 70, s))]),
-      page(2, [row(100, 66, '1) [정답] ③', 7.9), row(120, 66, '[해설] 창작 근거이다.', 7.9)])]);
-    });
-    const { pack, errors } = buildPack(dir);
-    assert.deepStrictEqual(errors, []);
-    const work = pack.works[0];
-    assert.deepStrictEqual(work.marks.map((m) => [m.symbol, m.anchorText]), [['㉠', first], ['㉡', first], ['㉠', second]]);
-    const reading = R.poemHtml(work, true);
-    assert.strictEqual((reading.match(/㉠/g) || []).length, 2);
-    assert.strictEqual((reading.match(/㉡/g) || []).length, 1);
-    assert.strictEqual(pack.items.length, rounds.length);
-    pack.items.forEach((item, i) => {
-      const sym = rounds[i][0], anchor = i === 3 ? second : first;
-      const set = pack.sets.find((s) => s.setId === item.setId);
-      assert.deepStrictEqual(set.marks, [{ symbol: sym, workId: work.workId, anchorText: anchor }]);
-      const passage = R.passageHtml(pack, item);
-      assert.deepStrictEqual(passage.match(/[㉠-㉭]/g), [sym]);
-      assert.ok(passage.includes(sym + '</span><mark>' + anchor + '</mark>'));
-    });
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 

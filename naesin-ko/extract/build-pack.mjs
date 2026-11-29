@@ -519,11 +519,7 @@ export function buildPack(dir, opts) {
             reanchored.push({ workId: w.workId, title: w.title, series: r.series,
               symbol: mk.symbol || '', from: mk.anchorText, to: fixed });
           }
-          /* 읽기 화면은 여러 회차를 함께 보여도 같은 구절의 같은 기호는 한 번이면 된다.
-             문항은 자기 세트의 기호를 따로 사용한다. */
-          if (!w.marks.some((m) => m.symbol === mk.symbol && m.anchorText === fixed)) {
-            w.marks.push({ ...mk, anchorText: fixed });
-          }
+          w.marks.push({ ...mk, anchorText: fixed });
         } else {
           unanchored.push({ workId: w.workId, title: w.title, series: r.series, mark: mk });
         }
