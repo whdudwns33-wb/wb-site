@@ -27,7 +27,7 @@ const RE_LINK_URL = /^https?:\/\/(localhost|127\.0\.0\.1|10(\.\d{1,3}){3}|192\.1
 
 function run(o) {
   const ctx = Object.assign({
-    pack: { grade: '중2', words: [{ w: 'secretword' }] }, demoMode: false, examServer: { examDate: '2026-12-16', packIds: ['p5', 'p6'] },
+    pack: { grade: '중2', words: [{ w: 'secretword' }], sentences: [{ en: 'secret sentence' }] }, demoMode: false, examServer: { examDate: '2026-12-16', packIds: ['p5', 'p6'] },
     ids: ['p5', 'p6'], location: { protocol: 'http:', origin: 'http://192.168.0.10:18890', pathname: '/naesin/' },
     btoa: (s) => Buffer.from(s, 'binary').toString('base64'), unescape, encodeURIComponent, JSON, Date, mode: 'home'
   }, o || {});
@@ -68,13 +68,21 @@ t('할 일은 가장 낮은 지표에 맞추고 늘 2~3개, 작전표 구간 번
 t('진단 전 · 문제 전용 화면에서도 시험일 · 범위와 그 화면에서 할 일을 보냄', () => {
   const d = decode(run({ rs: null, mode: 'diag' }).code).subjects[0];
   assert.strictEqual(d.date, '2026-12-16'); assert.strictEqual(d.tasks[0].t, '내신브레인 진단 평가 2분 하기'); assert.strictEqual(d.summary, ''); assert.strictEqual(d.weak, '');
-  const q = decode(run({ rs: null, mode: 'questions' }).code).subjects[0];
+  assert.deepStrictEqual(d.tasks[0].ph, [0, 1, 2, 3, 4], '진단은 마지막 구간에서 시작해도 일정에 들어감');
+  const q = decode(run({ rs: null, mode: 'questions', pack: { grade: '고1', contentMode: 'questions', words: [], sentences: [], items: [{}] } }).code).subjects[0];
   assert.strictEqual(q.tasks[0].t, '배정 문제 풀고 틀린 문제 다시 풀기');
+  assert.ok(!q.tasks.some((x) => /백지|본문/.test(x.t)), '문제 전용 팩에 본문 백지 점검을 보내지 않음');
+  assert.ok(q.tasks.some((x) => x.t === '틀린 문제 해설 가리고 다시 풀기'));
   assert.ok(run({ rs: null, mode: 'diag' }).card.includes('plannerBtn') && run({ rs: null, mode: 'questions' }).card.includes('plannerBtn'));
+});
+t('배정 범위 일부를 못 열었으면 범위를 보내지 않고 카드에 알림', () => {
+  const part = run({ ids: ['p5'], examServer: { examDate: '2026-12-16', packIds: ['p5', 'p6'] } });
+  assert.strictEqual(decode(part.code).subjects[0].scope, ''); assert.ok(part.card.includes('범위는 작전표에서 직접 확인'));
+  assert.strictEqual(decode(run().code).subjects[0].scope, 'L5, L6'); assert.ok(!run().card.includes('직접 확인'));
 });
 t('본문 · 단어는 코드에 없고 자신감 · 약점 키는 비움', () => {
   const raw = Buffer.from(run().code.slice(8).replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
-  assert.ok(!raw.includes('secretword'));
+  assert.ok(!raw.includes('secretword') && !raw.includes('secret sentence'));
   const s = decode(run().code).subjects[0];
   assert.deepStrictEqual(s.focus, []); assert.strictEqual(s.conf, null); assert.deepStrictEqual(s.mats, {});
 });

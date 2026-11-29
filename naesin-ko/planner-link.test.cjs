@@ -27,7 +27,7 @@ const RE_LINK_URL = /^https?:\/\/(localhost|127\.0\.0\.1|10(\.\d{1,3}){3}|192\.1
 
 function run(S, rd, loc) {
   const ctx = {
-    S, readyNow: () => rd, location: loc || { protocol: 'http:', origin: 'http://192.168.0.10:18891', pathname: '/naesin-ko/' },
+    S, readyNow: () => rd, canonWorks: () => (S.noCanon ? [] : [{ workId: 'w1' }]), location: loc || { protocol: 'http:', origin: 'http://192.168.0.10:18891', pathname: '/naesin-ko/' },
     btoa: (s) => Buffer.from(s, 'binary').toString('base64'), unescape, encodeURIComponent, JSON, Date,
     esc: (x) => String(x), btn: (a, l) => '<button data-act="' + a + '">' + l + '</button>'
   };
@@ -83,6 +83,11 @@ t('준비도가 없어도 코드는 만들어지고 준비도 칸은 비움', ()
   const s = decode(run(S1, null).code).subjects[0];
   assert.strictEqual(s.ready, null); assert.strictEqual(s.weak, ''); assert.strictEqual(s.tasks.length, 2);
   assert.strictEqual(decode(run(S1, { score: 100, weak: null, parts: [] }).code).subjects[0].tasks.length, 2, '약점이 없어도 할 일 2개');
+});
+t('셋째 할 일은 앱에서 할 수 있는 것만 — 정본 작품이 없으면 브레인덤프 대신 문제 다시 풀기', () => {
+  assert.ok(decode(run(S1, rd).code).subjects[0].tasks.some((x) => /^브레인덤프/.test(x.t)));
+  const s = decode(run(Object.assign({}, S1, { noCanon: true }), rd).code).subjects[0];
+  assert.ok(!s.tasks.some((x) => /브레인덤프/.test(x.t)) && s.tasks.some((x) => x.t === '틀린 문제 해설 가리고 다시 풀기'));
 });
 t('고1 은 공통국어로 보내 작전표 공통국어1 · 2 와 짝, 고2 · 3 은 국어', () => {
   const o = decode(run(Object.assign({}, S1, { pack: { grade: '고1' } }), rd).code);

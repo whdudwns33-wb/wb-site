@@ -704,7 +704,9 @@
     var tasks = [];
     if (weak && PLAN_TASK[weak.key]) tasks.push({ t: PLAN_TASK[weak.key][0], m: 25, ph: PLAN_TASK[weak.key][1], why: unit + '준비도에서 \u2018' + weak.label + '\u2019이(가) 가장 비어 있어요. 국어브레인에서 이어서 해요.' });
     tasks.push({ t: '국어브레인 오늘의 계획 끝내기', m: 25, ph: [0, 1, 2, 3, 4], why: '국어브레인이 오늘 몫을 단계에 맞춰 골라 줘요.' });
-    tasks.push({ t: '브레인덤프: 작품 핵심을 보지 않고 떠올려 쓰기', m: 10, ph: [1, 2, 3, 4], why: '보지 않고 떠올려 쓰면 다시 읽기보다 오래 남아요.' });
+    /* 셋째 할 일은 앱에서 실제로 할 수 있는 것만: 정본 작품이 있으면 브레인덤프, 없으면 문제 다시 풀기 */
+    if (canonWorks().length) tasks.push({ t: '브레인덤프: 작품 핵심을 보지 않고 떠올려 쓰기', m: 10, ph: [1, 2, 3, 4], why: '보지 않고 떠올려 쓰면 다시 읽기보다 오래 남아요.' });
+    else tasks.push({ t: '틀린 문제 해설 가리고 다시 풀기', m: 15, ph: [2, 3, 4], why: '틀린 문제를 해설 없이 다시 풀어 봐야 같은 실수를 줄여요.' });
     var url = /^https?:$/.test(location.protocol) ? location.origin + location.pathname.replace(/[^\/]*$/, '') : '';
     var o = {
       app: 'wb-brain-ko', v: 1, school: '', level: g.level, grade: g.grade, made: new Date().toISOString().slice(0, 10), url: url,

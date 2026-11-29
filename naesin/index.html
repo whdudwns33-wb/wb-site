@@ -1391,8 +1391,9 @@
     word: ['단어 가리고 뜻 말하기', [0, 1, 2]],
     interp: ['본문 문장 보고 해석 말하기', [0, 1, 2, 3]],
     blank: ['본문 백지에 쓰고 원문과 맞춰 보기', [2, 3, 4]],
-    diag: ['내신브레인 진단 평가 2분 하기', [0, 1]],
-    questions: ['배정 문제 풀고 틀린 문제 다시 풀기', [1, 2, 3, 4]]
+    diag: ['내신브레인 진단 평가 2분 하기', [0, 1, 2, 3, 4]],   /* 진단 전이면 어느 구간이든 먼저 */
+    questions: ['배정 문제 풀고 틀린 문제 다시 풀기', [1, 2, 3, 4]],
+    wrong: ['틀린 문제 해설 가리고 다시 풀기', [2, 3, 4]]
   };
   function gradeOf(g) {
     var m = /(중|고|m|h)\s*([123])/i.exec(String(g || ''));
@@ -1413,14 +1414,19 @@
     else if (mode === 'questions') tasks.push({ t: PLAN_TASK.questions[0], m: 25, ph: PLAN_TASK.questions[1], why: '선생님이 배정한 문제예요. 틀린 문제는 다음 날 다시 풀어요.' });
     else if (weak) tasks.push({ t: PLAN_TASK[weak.key][0], m: 25, ph: PLAN_TASK[weak.key][1], why: '\u2018' + weak.label + '\u2019 지표가 ' + weak.v + '%로 가장 낮아요. 내신브레인에서 이어서 해요.' });
     tasks.push({ t: '내신브레인 오늘의 학습 끝내기', m: 25, ph: [0, 1, 2, 3, 4], why: '내신브레인이 오늘 몫을 시험일에 맞춰 골라 줘요.' });
-    tasks.push({ t: '백지 점검: 학습한 문장 보지 않고 써 보기', m: 10, ph: [1, 2, 3, 4], why: '보지 않고 떠올려 쓰면 다시 읽기보다 오래 남아요.' });
+    /* 셋째 할 일은 그 팩에서 실제로 할 수 있는 것만: 본문이 있으면 백지 점검, 문제 전용이면 오답 다시 풀기 */
+    var hasText = pack && pack.contentMode !== 'questions' && (pack.sentences || []).length;
+    if (mode === 'questions' || !hasText) tasks.push({ t: PLAN_TASK.wrong[0], m: 15, ph: PLAN_TASK.wrong[1], why: '틀린 문제를 해설 없이 다시 풀어 봐야 같은 실수를 줄여요.' });
+    else tasks.push({ t: '백지 점검: 학습한 문장 보지 않고 써 보기', m: 10, ph: [1, 2, 3, 4], why: '보지 않고 떠올려 쓰면 다시 읽기보다 오래 남아요.' });
+    /* 배정 범위 가운데 아직 못 연 과가 있으면 범위를 보내지 않음(덜 받은 범위가 작전표 빈 칸을 채우지 않게) */
+    var whole = rangeIds().length >= ((examServer && examServer.packIds) || []).length;
     var url = /^https?:$/.test(location.protocol) ? location.origin + location.pathname.replace(/[^\/]*$/, '') : '';
     var o = {
       app: 'wb-brain-en', v: 1, school: '', level: g.level, grade: g.grade, made: new Date().toISOString().slice(0, 10), url: url,
       subjects: [{
         kind: 'eng', name: hi1 ? '공통영어' : '영어', course: hi1 ? '공통영어' : '영어', basis: '내신브레인',
         summary: mets.map(function (x) { return x.label + ' ' + x.v + '%'; }).join(' · '),
-        date: (ex && ex.examDate) || '', scope: rangeIds().map(lessonLabel).join(', '),
+        date: (ex && ex.examDate) || '', scope: whole ? rangeIds().map(lessonLabel).join(', ') : '',
         ready: null, weak: weak && mode !== 'diag' && mode !== 'questions' ? weak.label : '',
         mats: {}, focus: [], conf: null, tasks: tasks.slice(0, 3), tips: []
       }]
@@ -1432,6 +1438,7 @@
     if (demoMode || !plannerExam()) return '';
     return '<div class="card"><h2>내신 작전표로 보내기</h2>' +
       '<p class="muted" style="font-size:13.5px">시험일 · 범위 · 지표를 작전표 계획에 넣는 코드예요. 작전표 \u2018시험 정보 고치기\u2019 1단계의 연결 코드 칸에 붙여 넣어요. 본문 · 단어는 들어가지 않아요.</p>' +
+      (rangeIds().length < ((examServer && examServer.packIds) || []).length ? '<p class="muted" style="font-size:13px">배정 범위 일부를 아직 불러오지 못해 범위는 빼고 보내요. 범위는 작전표에서 직접 확인해요.</p>' : '') +
       '<button class="btn" id="plannerBtn">코드 만들기</button>' +
       '<div id="plannerCode" hidden style="margin-top:10px;padding:10px;border:1px solid var(--line,#ddd);border-radius:8px;word-break:break-all;user-select:all;-webkit-user-select:all;font-family:ui-monospace,monospace;font-size:13px"></div>' +
       '<p id="plannerMsg" class="muted" role="status" style="font-size:13px;margin:6px 0 0"></p></div>';
