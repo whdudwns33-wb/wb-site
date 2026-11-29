@@ -61,7 +61,7 @@ t('할 일은 하나 — 오늘 화면 안내대로(무엇을 할지는 그날 �
   const s = decode(run(S1, rd).code).subjects[0];
   assert.deepStrictEqual(s.tasks.map((x) => x.t), ['국어브레인 오늘 화면 안내대로 공부하기']);
   const x = s.tasks[0];
-  assert.ok(x.why.includes('서술형') && x.why.includes('오늘 몫이 없으면 성취도 탭'));
+  assert.ok(x.why.includes('서술형') && x.why.includes('브레인덤프로 복습') && !x.why.includes('성취도'));
   assert.ok(x.m >= 10 && x.m <= 60); assert.deepStrictEqual(x.ph, [0, 1, 2, 3, 4]);
 });
 t('정본 작품이 없는 단원은 문제 탭 할 일만, 준비도는 없음으로', () => {
@@ -89,6 +89,7 @@ t('준비도가 없어도 코드는 만들어지고 준비도 칸은 비움', ()
   assert.strictEqual(s.ready, null); assert.strictEqual(s.weak, ''); assert.strictEqual(s.tasks.length, 1);
   const full = decode(run(S1, { score: 100, weak: 'essay', parts: [{ key: 'essay', label: '서술형', act: '작품 탭 5단계 서술형', rate: 1 }] }).code).subjects[0];
   assert.strictEqual(full.tasks.length, 1); assert.ok(!full.tasks[0].why.includes('가장 비어'), '다 채웠으면 빈 곳이라고 말하지 않음');
+  assert.strictEqual(full.weak, ''); assert.strictEqual(full.summary, '준비도 100');
 });
 t('고1 은 공통국어로 보내 작전표 공통국어1 · 2 와 짝, 고2 · 3 은 국어', () => {
   const o = decode(run(Object.assign({}, S1, { pack: { grade: '고1' } }), rd).code);
@@ -105,6 +106,8 @@ t('체험 모드 · 시험 배정 없음이면 카드를 보이지 않고, 코�
 t('오늘 화면에 카드가 있고 클릭이 코드 만들기로 이어짐', () => {
   assert.ok(/plannerCardHtml\(\)/.test(body('renderHome')));
   assert.ok(/a === 'planner-code'\) showPlannerCode\(\)/.test(body('renderHome')));
+  /* 오늘 큐가 다 비면 세션 카드가 브레인덤프를 안내 — 작전표 할 일이 막히지 않게 */
+  assert.ok(/!n1 && !n2 && !p\.works\.length && !p\.essay && canonWorks\(\)\.length\) m\.push\('<div class="small"[^>]*>오늘 몫은 다 했어요/.test(body('renderHome')));
 });
 
 console.log('\n국어브레인 작전표 연결 ' + passed + '개 통과');

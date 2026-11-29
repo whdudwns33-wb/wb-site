@@ -699,16 +699,16 @@
     var many = (S.packIds || []).length > 1, unit = many ? unitLabel(S.packId) + ' ' : '';
     var tasks = [canon
       ? { t: '국어브레인 오늘 화면 안내대로 공부하기', m: 25, ph: [0, 1, 2, 3, 4], why: (weak && weak.rate < 1 ? unit + '준비도에서 \u2018' + weak.label + '\u2019이(가) 가장 비어 있어요. ' : '') +
-          '무엇을 할지는 그날 국어브레인이 골라 줘요. 오늘 몫이 없으면 성취도 탭에서 빈 곳을 복습해요.' }
+          '무엇을 할지는 그날 국어브레인 오늘 탭의 세션 단추가 정해 줘요. 켜진 단추가 브레인덤프뿐이면 브레인덤프로 복습해요.' }
       : { t: '국어브레인 문제 탭의 배정 문제 풀기', m: 25, ph: [0, 1, 2, 3, 4], why: '이 단원은 문제로 연습해요. 틀린 문제는 다시 풀어요.' }];
     var url = /^https?:$/.test(location.protocol) ? location.origin + location.pathname.replace(/[^\/]*$/, '') : '';
     var o = {
       app: 'wb-brain-ko', v: 1, school: '', level: g.level, grade: g.grade, made: new Date().toISOString().slice(0, 10), url: url,
       subjects: [{
         kind: 'kor', name: hi1 ? '공통국어' : '국어', course: hi1 ? '공통국어' : '국어', basis: '국어브레인',
-        summary: rd ? unit + '준비도 ' + rd.score + (weak ? ' · 가장 빈 곳: ' + weak.label : '') : '',
+        summary: rd ? unit + '준비도 ' + rd.score + (weak && weak.rate < 1 ? ' · 가장 빈 곳: ' + weak.label : '') : '',
         date: (S.exam && S.exam.examDate) || '', scope: (S.packIds || []).map(unitLabel).join(', '),
-        ready: rd && !many ? rd.score : null, weak: weak && !many ? weak.label : '',
+        ready: rd && !many ? rd.score : null, weak: weak && weak.rate < 1 && !many ? weak.label : '',
         mats: {}, focus: [], conf: null, tasks: tasks, tips: []
       }]
     };
@@ -769,7 +769,10 @@
     m.push(btn('sess-apply', '구절 적용 · 8분', p.works.length === 0));
     m.push(btn('sess-essay', '서술형 ' + p.essay + '문항 · 15분', p.essay === 0));
     m.push(btn('sess-dump', '브레인덤프 · 2분', canonWorks().length === 0));
-    m.push('</div></div>');
+    m.push('</div>');
+    /* 오늘 큐가 다 비면(테이퍼링 · 다 푼 날) 할 수 있는 것을 바로 말해 준다 — 작전표 할 일 '오늘 화면 안내대로'가 여기서 이어짐 */
+    if (!n1 && !n2 && !p.works.length && !p.essay && canonWorks().length) m.push('<div class="small" style="margin-top:10px">오늘 몫은 다 했어요. <b>브레인덤프 2분</b>으로 떠올려 보며 복습해요.</div>');
+    m.push('</div>');
 
     m.push('<div class="card"><h3>오늘 볼 작품</h3>');
     if (!p.works.length) m.push('<div class="small muted">오늘 몫이 없어요. 성취도에서 진행 상황을 볼 수 있어요.</div>');
