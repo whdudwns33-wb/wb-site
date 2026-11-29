@@ -3,7 +3,8 @@
    지키는 것: 인증 없이는 아무것도 안 나간다 · 정답은 제출 전에 새지 않는다 · 채점 · 오답은 다른 날 맞혀야 지워진다 */
 import assert from 'node:assert';
 import fs from 'node:fs';
-import { handleNaesinTg, isRight, normalizeSheet, naesinTgBodyLimit } from './naesin-tg-api.mjs';
+import { handleNaesinTg, isRight, normalizeSheet, naesinTgBodyLimit, removeStudentFromTgTasks } from './naesin-tg-api.mjs';
+import worker from './worker.mjs';
 
 let passed = 0;
 const t = async (name, fn) => { await fn(); passed += 1; console.log('  ✓ ' + name); };
@@ -154,7 +155,8 @@ await t('과제 — 시험 범위 밖 문제지도 대상 학생에게만 열리
   assert.strictEqual((await call(ADMIN, 'POST', '/admin/task', { ...A, sheetIds: ['nope'] })).status, 400);
   assert.strictEqual((await call(ADMIN, 'POST', '/admin/task', { ...A, target: { kind: 'codes', codes: ['ghost'] } })).status, 404);
   assert.strictEqual((await call(ADMIN, 'POST', '/admin/task', { ...A, target: { kind: 'x' } })).status, 400);
-  const id = (await call(ADMIN, 'POST', '/admin/task', A)).body.task.id;
+  const created = (await call(ADMIN, 'POST', '/admin/task', A)).body.task;
+  const { id } = created;
 
   const h = (await call(S2, 'GET', '/sheets')).body;
   assert.deepStrictEqual(h.tasks.map((x) => x.id), [id]);
@@ -171,7 +173,13 @@ await t('과제 — 시험 범위 밖 문제지도 대상 학생에게만 열리
   assert.deepStrictEqual([st.submitted, st.missing.map((m) => m.name)], [1, ['김지우']]);
 
   /* 학생 코드 대상 · 고치기 */
-  assert.strictEqual((await call(ADMIN, 'POST', '/admin/task', { ...A, id, target: { kind: 'codes', codes: ['st-3'] } })).status, 200);
+  const edit = { ...A, id, title: '고친 숙제', due: '2026-11-21', target: { kind: 'codes', codes: ['st-3'] } };
+  const updated = await call(ADMIN, 'POST', '/admin/task', edit);
+  assert.strictEqual(updated.status, 200);
+  assert.deepStrictEqual(updated.body.task, { ...edit, createdAt: created.createdAt, updatedAt: updated.body.task.updatedAt });
+  const { status, ...storedTask } = (await call(ADMIN, 'GET', '/admin/tasks')).body.tasks[0];
+  assert.deepStrictEqual(storedTask, updated.body.task);
+  assert.strictEqual(store.getTasks().length, 1);
   assert.strictEqual((await call(S3, 'GET', '/sheets')).body.tasks.length, 1);
   assert.strictEqual((await call(S2, 'GET', '/sheets')).body.tasks.length, 0);
   assert.strictEqual((await call(ADMIN, 'POST', '/admin/task', { ...A, id: 't-none' })).status, 404);
@@ -194,6 +202,52 @@ await t('과제 — 시험 범위 밖 문제지도 대상 학생에게만 열리
   assert.ok(store._raw.states['st-2'].state.sheets['sc-2'].done);
   await call(ADMIN, 'POST', '/admin/sheet-delete', { id: 'sc-2' });
   clock = saved;
+});
+
+const codeTargets = (...codes) => ({ kind: 'codes', codes });
+const taskList = [
+  { id: 't-shared', target: codeTargets('st-2', 'st-1'), sheetIds: ['sc-1'], title: '합성 과제' },
+  { id: 't-single', target: codeTargets('st-1') },
+  { id: 't-other', target: codeTargets('st-20') },
+  { id: 't-class', target: { kind: 'cls', cls: 'st-1' } },
+  { id: 't-all', target: { kind: 'all' } },
+];
+const remainingTasks = [{ ...taskList[0], target: codeTargets('st-2') }, ...taskList.slice(2)];
+
+await t('학생 코드 정리 — 대상이 빈 과제만 삭제하고 원본은 보존', () => {
+  const original = structuredClone(taskList);
+  const next = removeStudentFromTgTasks(taskList, 'st-1');
+  assert.deepStrictEqual(next, remainingTasks);
+  assert.deepStrictEqual(taskList, original);
+  assert.strictEqual(removeStudentFromTgTasks(next, 'st-1'), next);
+  assert.strictEqual(removeStudentFromTgTasks(null, 'st-1'), null);
+  assert.deepStrictEqual(removeStudentFromTgTasks([taskList[1]], 'st-1'), []);
+});
+
+await t('워커 학생 삭제 — 탐구 과제의 개별 코드만 정리하고 변경이 없으면 다시 쓰지 않는다', async () => {
+  const rows = new Map(Object.entries({
+    'token:synthetic-admin': { code: '__admin__', admin: true },
+    'student:st-1': { code: 'st-1', name: '합성 학생' },
+    'student:st-3': { code: 'st-3', name: '합성 학생 2' },
+    'naesintg:tasks': taskList,
+    'naesin:task:st-2': { own: true },
+  }).map(([key, value]) => [key, JSON.stringify(value)]));
+  const writes = [];
+  const DB = {
+    get: async (key, type) => !rows.has(key) ? null : type === 'json' ? JSON.parse(rows.get(key)) : rows.get(key),
+    put: async (key, value) => { writes.push(key); rows.set(key, value); },
+    delete: async (key) => { rows.delete(key); },
+    list: async ({ prefix }) => ({ keys: [...rows.keys()].filter((key) => key.startsWith(prefix)).map((name) => ({ name })), list_complete: true }),
+  };
+  const drop = (code) => worker.fetch(new Request('https://synthetic.invalid/api/admin/students', {
+    method: 'DELETE', headers: { Authorization: 'Bearer synthetic-admin', 'Content-Type': 'application/json' }, body: JSON.stringify({ code }),
+  }), { DB }, {});
+  assert.strictEqual((await drop('st-1')).status, 200);
+  assert.ok(!rows.has('student:st-1'));
+  assert.deepStrictEqual(await DB.get('naesintg:tasks', 'json'), remainingTasks);
+  assert.deepStrictEqual(await DB.get('naesin:task:st-2', 'json'), { own: true });
+  assert.strictEqual((await drop('st-3')).status, 200);
+  assert.deepStrictEqual(writes, ['naesintg:tasks']);
 });
 
 await t('반별 현황 — 반 전원이 분모, 번호별 오답률은 처음 제출 기준', async () => {

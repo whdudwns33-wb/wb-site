@@ -53,6 +53,7 @@
    정답은 여기서 강사가 번호별로 넣고, 다 찬 뒤에만 학생에게 열 수 있다(서버가 같은 규칙으로 막는다). */
 let TOKEN = localStorage.getItem('wbr.admin.token') || null;
 let SHEETS = [], UP = null, MSG = '', OV = null, DETAIL = null, TASKS = [], CLASSES = [], CLS = null, CLSSHEET = null;
+let TASK_EDIT = null;
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const SUBJ = { science: '과학', social: '사회', history: '역사', ethics: '도덕' };
@@ -67,6 +68,7 @@ async function api(path, opt) {
 const post = (path, body) => api(path, { method: 'POST', body: JSON.stringify(body) });
 
 function renderLogin(msg) {
+  TASK_EDIT = null;
   $('#app').innerHTML = '<div class="card" id="loginCard"><h2>강사 로그인</h2><div id="loginHost"></div></div>';
   WBAdminLogin.mount({ host: '#loginHost', message: msg || '', classes: { btn: 'btn' }, onToken: (t) => { TOKEN = t; try { localStorage.setItem('wbr.admin.token', t); } catch (e) {} refresh(); } });
 }
@@ -102,7 +104,25 @@ function upForm() {
     + '<button class="btn" id="save">저장</button><button class="btn ghost" id="cancel">취소</button></div>';
 }
 
+const pickedSheetIds = () => [...document.querySelectorAll('.pick:checked')].map((x) => x.value);
+
+function readTaskForm() {
+  return { title: $('#k_title').value, due: $('#k_due').value, kind: $('#k_kind').value, who: $('#k_who').value, sheetIds: pickedSheetIds() };
+}
+
+function fillTaskForm({ title = '', due = '', kind = 'all', who = '', sheetIds = [] } = {}) {
+  $('#k_heading').textContent = TASK_EDIT ? '과제 고치는 중' : '과제 내기';
+  $('#task').textContent = TASK_EDIT ? '과제 저장' : '과제 내기';
+  $('#k_cancel').hidden = !TASK_EDIT;
+  $('#k_title').value = title;
+  $('#k_due').value = due;
+  $('#k_kind').value = kind;
+  $('#k_who').value = who;
+  for (const pick of document.querySelectorAll('.pick')) pick.checked = sheetIds.includes(pick.value);
+}
+
 function render() {
+  const taskDraft = TASK_EDIT ? readTaskForm() : null;
   const cell = (st, id) => { const p = st.sheets[id]; return p ? '<button class="btn sm ghost" data-code="' + esc(st.code) + '" data-id="' + esc(id) + '">' + p.score + '/' + p.total + (p.wrongOpen ? ' · 오답 ' + p.wrongOpen : '') + (p.essayHold ? ' · 서술 ' + p.essayHold : '') + '</button>' : '<span class="muted">–</span>'; };
   const tests = SHEETS.filter((s) => s.kind === 'test');
   $('#app').innerHTML = (MSG ? '<div class="msg' + (MSG.startsWith('!') ? ' bad' : '') + '" role="status">' + esc(MSG.replace(/^!/, '')) + '</div>' : '')
@@ -114,21 +134,23 @@ function render() {
     + '</tbody></table>'
     + '<h2 style="margin-top:16px">시험 배정</h2><p class="muted">위에서 고른 자료를 시험 범위로 줍니다. 대상을 비우면 반 공통입니다. 저장하면 이전 배정을 바꿉니다.</p>'
     + '<div class="grid"><label>대상(학생 코드, 비우면 반 공통)<input id="x_scope"></label><label>시험 이름<input id="x_title" placeholder="2학기 기말"></label><label>시험일<input id="x_date" type="date"></label><button class="btn" id="assign" style="align-self:end">배정 저장</button></div>'
-    + '<h2 style="margin-top:16px">과제 내기</h2><p class="muted">위에서 고른 문제지(읽기 자료 제외, 10개까지)를 시험 범위와 따로 숙제로 줍니다. 과제는 여러 건 동시에 걸 수 있고, 학생 화면에서는 마감 7일 뒤에 숨습니다.</p>'
+    + '<h2 id="k_heading" style="margin-top:16px">과제 내기</h2><p class="muted">위에서 고른 문제지(읽기 자료 제외, 10개까지)를 시험 범위와 따로 숙제로 줍니다. 과제는 여러 건 동시에 걸 수 있고, 학생 화면에서는 마감 7일 뒤에 숨습니다.</p>'
     + '<div class="grid"><label>과제 이름<input id="k_title" placeholder="7-2 단원 숙제"></label><label>마감일<input id="k_due" type="date"></label>'
     + '<label>대상<select id="k_kind"><option value="all">전체</option><option value="cls">반</option><option value="codes">학생 코드</option></select></label>'
-    + '<label>반 이름 또는 학생 코드(쉼표로)<input id="k_who" placeholder="중2 A반 / st-1, st-2"></label><button class="btn" id="task" style="align-self:end">과제 내기</button></div></div>'
+    + '<label>반 이름 또는 학생 코드(쉼표로)<input id="k_who" placeholder="중2 A반 / st-1, st-2"></label>'
+    + '<div style="display:flex;gap:8px;align-self:end"><button class="btn" id="task" style="flex:1">과제 내기</button><button class="btn ghost" id="k_cancel" hidden>취소</button></div></div></div>'
     + '<div class="card"><h2>과제 ' + TASKS.length + '건</h2>' + (TASKS.length ? '<table><thead><tr><th>과제</th><th>마감</th><th>대상</th><th>제출</th><th>안 낸 학생</th><th></th></tr></thead><tbody>'
       + TASKS.map((t) => '<tr><td><b>' + esc(t.title) + '</b><br><span class="muted">' + t.sheetIds.map((id) => esc((SHEETS.find((s) => s.id === id) || { title: id }).title)).join(' · ') + '</span></td><td>' + esc(t.due) + '</td>'
         + '<td>' + (t.target.kind === 'all' ? '전체 <span class="muted">(앱을 연 학생)</span>' : t.target.kind === 'cls' ? esc(t.target.cls) : esc(t.target.codes.join(', '))) + '</td>'
         + '<td><span class="tag' + (t.status.submitted < t.status.targets ? ' warn' : '') + '">' + t.status.submitted + ' / ' + t.status.targets + '</span></td>'
         + '<td>' + (t.status.missing.map((m) => esc(m.name || m.code)).join(', ') || '<span class="muted">없음</span>') + '</td>'
-        + '<td><button class="btn sm ghost" data-tdel="' + esc(t.id) + '">지우기</button></td></tr>').join('') + '</tbody></table>'
+        + '<td><button class="btn sm ghost" data-tedit="' + esc(t.id) + '">고치기</button> <button class="btn sm ghost" data-tdel="' + esc(t.id) + '">지우기</button></td></tr>').join('') + '</tbody></table>'
       : '<p class="muted">낸 과제가 없습니다.</p>') + '</div>'
     + '<div class="card"><h2>현황</h2>' + classHtml() + '<h2 style="margin-top:16px">학생별</h2>' + (OV && OV.students.length ? '<div style="overflow-x:auto"><table><thead><tr><th>학생</th>' + tests.map((s) => '<th>' + esc(s.title) + '</th>').join('') + '</tr></thead><tbody>'
       + OV.students.map((st) => '<tr><td><b>' + esc(st.name || st.code) + '</b><br><span class="muted">' + esc(st.cls) + '</span></td>' + tests.map((s) => '<td>' + cell(st, s.id) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>'
       : '<p class="muted">아직 제출한 학생이 없습니다.</p>')
     + (DETAIL ? detailHtml() : '') + '</div>';
+  if (taskDraft) fillTaskForm(taskDraft);
 }
 
 /* 반별 현황 — 분모는 그 반 등록 학생 전원. 번호별 오답률은 처음 제출 기준이라 수업에서 다룰 번호를 고를 때 쓴다. */
@@ -221,18 +243,44 @@ document.addEventListener('click', async (e) => {
     if (b.dataset.edit) { const r = await api('/sheet?id=' + encodeURIComponent(b.dataset.edit)); UP = { id: r.sheet.id, sheet: r.sheet, pages: null, edit: true }; MSG = ''; render(); return window.scrollTo(0, 0); }
     if (b.dataset.del) { if (!confirm('문제지와 쪽 그림을 지웁니다. 학생 기록은 남습니다. 지울까요?')) return; await post('/admin/sheet-delete', { id: b.dataset.del }); MSG = '지웠습니다.'; return refresh(); }
     if (b.id === 'assign') {
-      const ids = [...document.querySelectorAll('.pick:checked')].map((x) => x.value);
+      const ids = pickedSheetIds();
       const r = await post('/admin/exam', { scope: $('#x_scope').value.trim() || 'default', title: $('#x_title').value, examDate: $('#x_date').value, sheetIds: ids });
       MSG = '배정했습니다: ' + (r.scope === 'default' ? '반 공통' : r.scope) + ' · ' + ids.length + '건'; return refresh();
     }
-    if (b.id === 'task') {
-      const ids = [...document.querySelectorAll('.pick:checked')].map((x) => x.value);
-      const kind = $('#k_kind').value, whoV = $('#k_who').value.trim();
-      const target = kind === 'all' ? { kind } : kind === 'cls' ? { kind, cls: whoV } : { kind, codes: whoV.split(/[,\s]+/).filter(Boolean) };
-      await post('/admin/task', { title: $('#k_title').value, due: $('#k_due').value, sheetIds: ids, target });
-      MSG = '과제를 냈습니다: ' + $('#k_title').value.trim() + ' · 문제지 ' + ids.length + '건'; return refresh();
+    if (b.dataset.tedit) {
+      const task = TASKS.find((t) => t.id === b.dataset.tedit);
+      if (!task) return;
+      TASK_EDIT = task;
+      const { kind, cls, codes } = task.target;
+      fillTaskForm({ ...task, kind, who: kind === 'cls' ? cls : kind === 'codes' ? codes.join(', ') : '' });
+      return $('#k_title').focus();
     }
-    if (b.dataset.tdel) { if (!confirm('과제를 지웁니다. 학생의 풀이 기록은 남습니다. 지울까요?')) return; await post('/admin/task-delete', { id: b.dataset.tdel }); MSG = '과제를 지웠습니다.'; return refresh(); }
+    if (b.id === 'k_cancel') {
+      TASK_EDIT = null;
+      fillTaskForm();
+      return $('#k_title').focus();
+    }
+    if (b.id === 'task') {
+      const editing = TASK_EDIT;
+      const { title, due, kind, who, sheetIds: picked } = readTaskForm();
+      const target = kind === 'all' ? { kind } : kind === 'cls' ? { kind, cls: who.trim() } : { kind, codes: who.split(/[,\s]+/).filter(Boolean) };
+      // 학생 화면에 표시되는 문제지 순서는 유지하고 새로 고른 것만 뒤에 붙인다.
+      const sheetIds = [...new Set([...(editing ? editing.sheetIds : []), ...picked])].filter((id) => picked.includes(id));
+      b.disabled = true;
+      try {
+        await post('/admin/task', { ...(editing ? { id: editing.id } : {}), title, due, sheetIds, target });
+        if (TASK_EDIT === editing) TASK_EDIT = null;
+        MSG = (editing ? '과제를 고쳤습니다: ' : '과제를 냈습니다: ') + title.trim() + ' · 문제지 ' + sheetIds.length + '건';
+        return await refresh();
+      } finally { b.disabled = false; }
+    }
+    if (b.dataset.tdel) {
+      if (!confirm('과제를 지웁니다. 학생의 풀이 기록은 남습니다. 지울까요?')) return;
+      await post('/admin/task-delete', { id: b.dataset.tdel });
+      if (TASK_EDIT?.id === b.dataset.tdel) TASK_EDIT = null;
+      MSG = '과제를 지웠습니다.';
+      return refresh();
+    }
     if (b.dataset.csheet) { CLSSHEET = CLSSHEET === b.dataset.csheet ? null : b.dataset.csheet; return render(); }
     if (b.dataset.code) { DETAIL = (await api('/admin/student?code=' + encodeURIComponent(b.dataset.code) + '&id=' + encodeURIComponent(b.dataset.id))).student; return render(); }
     if (b.dataset.verdict) { await post('/admin/essay', { code: DETAIL.code, id: DETAIL.id, no: Number(b.dataset.no), verdict: b.dataset.verdict }); DETAIL.essays[b.dataset.no].verdict = b.dataset.verdict; return refresh(); }

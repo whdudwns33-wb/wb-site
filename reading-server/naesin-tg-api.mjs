@@ -95,6 +95,20 @@ const examOf = async (store, code) => {
 const TASKS_MAX = 100;
 const TASK_SHEETS_MAX = 10;
 const TASK_HIDE_DAYS = 7;   // 마감 7일 뒤부터 학생 화면에서 숨긴다(지우는 것은 강사만)
+/* 같은 코드로 다시 등록해도 앞 학생의 개별 과제가 따라오지 않게 한다. */
+export function removeStudentFromTgTasks(tasks, code) {
+  if (!Array.isArray(tasks)) return tasks;
+  let changed = false;
+  const next = tasks.flatMap((task) => {
+    const target = task?.target;
+    if (target?.kind !== 'codes' || !Array.isArray(target.codes) || !target.codes.includes(code)) return [task];
+    changed = true;
+    const codes = target.codes.filter((c) => c !== code);
+    return codes.length ? [{ ...task, target: { ...target, codes } }] : [];
+  });
+  return changed ? next : tasks;
+}
+
 const taskFor = (t, code, cls) => (t.target.kind === 'all' ? true
   : t.target.kind === 'cls' ? !!cls && t.target.cls === cls : t.target.codes.includes(code));
 const myTasks = async (store, code) => {
