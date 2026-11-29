@@ -151,6 +151,23 @@ t('세 숫자가 같아야 한다 — 문항번호 · zb id · 해설 블록', (
   assert.ok(!out.review.todo.some((x) => /검산 불일치/.test(x)), out.review.todo.join(' | '));
 });
 
+t('공용 보기는 첫 독립 문항에서 끝나고 다음 독립 문항까지 따라가지 않는다', () => {
+  const shared = structuredClone(doc);
+  const rows = shared.pages[1].lines;
+  rows.find((r) => r.y === 64.3 && r.spans[0].x > 300).spans[0].text = '※ <보기>를 읽고 물음에 답하시오.';
+  rows.push(
+    ln(540, [sp(311.8, '4.', { size: 13.7, color: NUM })]),
+    ln(546, [sp(337.9, '겹문장의 예를 하나 쓰시오.')]),
+    ln(600, [sp(311.8, '5.', { size: 13.7, color: NUM })]),
+    ln(606, [sp(337.9, '㉠에 들어갈 말을 쓰시오.')]),
+  );
+  const result = buildDanwon(shared, { scope: 't1', workIds: WORKS });
+  const essays = new Map(result.review.pending.filter((p) => p.item).map((p) => [p.item.source.no, p.item]));
+  assert.strictEqual(essays.get(3).setId, 's-dj-t1-02');
+  assert.strictEqual(essays.get(4).setId, undefined);
+  assert.strictEqual(essays.get(5).setId, undefined);
+});
+
 t('읽기 순서는 기둥 우선이다 — 오른단으로 넘어간 지문이 뒤 문항에 붙으면 안 된다', () => {
   const nara = out.review.candidates.filter((c) => c.kind === 'setText' && c.title === '겨울 문장')[0];
   assert.deepStrictEqual(nara.lines, ['눈이 내려 마당을 덮고', '문장은 천천히 얼어붙는다']);

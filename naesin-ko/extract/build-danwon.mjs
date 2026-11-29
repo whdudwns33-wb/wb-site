@@ -190,7 +190,8 @@ export function buildDanwon(doc, opts) {
     if (row.setBodyAt == null) return;
     let end = row.setBodyAt;
     while (end < ps.length && !isEvent(ps[end])) end += 1;   // 기둥·쪽을 넘어 이어진다
-    regions.push({ no: regions.length + 1, at: i, works: parseRegion(ps.slice(row.setBodyAt, end)) });
+    const sharedBogi = /^\s*※\s*<\s*보기\s*>/.test(U.joinSpans(row.spans));
+    regions.push({ no: regions.length + 1, at: i, sharedBogi, works: parseRegion(ps.slice(row.setBodyAt, end)) });
   });
 
   /* ── 문항 블록 ──
@@ -202,10 +203,12 @@ export function buildDanwon(doc, opts) {
     if (row.itemNo == null) return;
     let end = i + 1;
     while (end < ps.length && !isEvent(ps[end])) end += 1;
-    blocks.push({ no: row.itemNo, set: curSet, page: row.page, col: row.col, rows: ps.slice(i, end) });
+    const parsed = U.parseChoiceRows(ps.slice(i, end));
+    /* 공용 보기는 독립 문항이 시작되면 끝난다. 단원 끝까지 같은 보기를 물려주면
+       새로 시작한 문법 문항이 관련 없는 지문에 묶인다. */
+    if (curSet?.sharedBogi && (parsed.bogi || !/<\s*보기\s*>|윗글|이\s*글|[㉠-㉭]/.test(parsed.stem))) curSet = null;
+    blocks.push({ no: row.itemNo, set: curSet, page: row.page, col: row.col, parsed });
   });
-
-  const parseItem = (b) => U.parseChoiceRows(b.rows);
 
   /* ── 정답·해설 ──
      해설은 단과 쪽을 넘어 흐른다(p8 좌단 맨 아래 → p8 우단 맨 위 → p9 좌단 맨 위).
@@ -328,7 +331,7 @@ export function buildDanwon(doc, opts) {
   let mc = 0, essay = 0, negCount = 0, bogiCount = 0, choiceCount = 0, perCount = 0;
   const missingSol = [], zbMismatch = [];
   blocks.forEach((b) => {
-    const parsed = parseItem(b);
+    const parsed = b.parsed;
     const sol = solutions[b.no] || null;
     if (!sol) missingSol.push(b.no);
     const zbId = zbById[b.no] || '';
