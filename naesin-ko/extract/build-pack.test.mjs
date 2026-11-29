@@ -226,6 +226,37 @@ t('시의 제목을 모른다고 유일한 소설에 붙이지 않는다', () =>
   assert.ok(r.stillPending.some((p) => p.setId === 's-02'));
 });
 
+t('빈칸이 없는 팩에는 소단원 머리말로 이해완성 개념을 살린다', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ko-ihae-'));
+  const addIhae = (name, heading, answerColor) => {
+    const sp = (x, text, color = '#000000') => ({ x, text, size: 9.1, color, w: text.length * 8 });
+    const doc = { pages: [
+      { no: 1, width: 595, lines: [{ y: 40, spans: [sp(40, '[이해완성]')] },
+        { y: 62, spans: [sp(40, '중2 국어 ' + heading)] }] },
+      { no: 2, width: 595, lines: [{ y: 115, spans: [sp(40, '주제'), sp(120, '경청', answerColor)] }] },
+      { no: 3, width: 595, lines: [{ y: 115, spans: [sp(40, '먼저 '), sp(78, '메모', answerColor),
+        sp(94, '하고 의견을 나눈다.')] }] },
+    ] };
+    fs.writeFileSync(path.join(dir, name + '.json'), JSON.stringify(doc));
+  };
+  try {
+    addIhae('section', '1-1. 서로의 말을 듣기', '#ffffff');
+    addIhae('no-answer', '1-2. 함께 말하기', '#000000');
+    const result = buildPack(dir);
+    assert.deepStrictEqual(result.errors, []);
+    assert.deepStrictEqual(result.pack.works.map((w) => w.title), ['서로의 말을 듣기']);
+    assert.deepStrictEqual(result.pack.works[0].blanks.map((b) => b.answers[0]), ['경청', '메모']);
+    assert.strictEqual(result.review.recoveredIhae.length, 1);
+    assert.deepStrictEqual(result.review.pending.map((p) => p.file), ['no-answer.json']);
+
+    addIhae('work', '1-3.(1) 종이배', '#ffffff');
+    const withNamedWork = buildPack(dir);
+    assert.deepStrictEqual(withNamedWork.pack.works.map((w) => w.title), ['종이배']);
+    assert.strictEqual(withNamedWork.pack.works[0].blanks.length, 2);
+    assert.deepStrictEqual(withNamedWork.review.recoveredIhae, []);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 t('여러 객관식 상품과 서술형 회차의 id를 가르고 미지원·손상 파일은 경고로 넘긴다', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ko-multi-'));
   const sp = (x, text, size = 9.1, color = '#000000') => ({ x, text, size, color, w: Math.min(text.length * 8, 200) });
