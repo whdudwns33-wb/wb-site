@@ -18,6 +18,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import PC from '../pack-check.js';
 import * as U from './spans-util.mjs';
 import { buildIhae } from './build-ihae.mjs';
 import { buildYoyak } from './build-yoyak.mjs';
@@ -207,6 +208,44 @@ export function mergeBlanks(work, opts) {
   out.sort((a, b) => pos.get(a.id) - pos.get(b.id));
   work.blanks = out;
   return { merged, log };
+}
+
+function quarantineRecords(works, sets, items, quarantined) {
+  const codesIn = (entry) => [...new Set(JSON.stringify(entry).match(/\p{Co}/gu) || [])]
+    .map((ch) => 'U+' + ch.codePointAt(0).toString(16).toUpperCase()).sort();
+  const excluded = (kind, id, entry, reason) => {
+    const codes = codesIn(entry);
+    if (!codes.length && !reason) return false;
+    quarantined.push({ kind, id, reason: codes.length ? 'private-use' : reason, codes, entry });
+    return true;
+  };
+  const removedWorks = new Set(), removedSets = new Set(), removedBlanks = new Set();
+  const cleanWorks = works.filter((w) => {
+    const blankCount = w.blanks.length;
+    w.blanks = w.blanks.filter((b) => {
+      if (!excluded('blank', b.id, b, PC.blankSlotInRange(b) ? null : 'blank-slot')) return true;
+      removedBlanks.add(b.id);
+      return false;
+    });
+    const { _workKey, ...work } = w;
+    const allBlanksRemoved = w.hasCanon && blankCount && !w.blanks.length;
+    if (!excluded('work', w.workId, work, allBlanksRemoved ? 'no-usable-blanks' : null)) return true;
+    removedWorks.add(w.workId);
+    return false;
+  });
+  const cleanSets = sets.filter((s) => {
+    const broken = s.works.concat(s.marks || []).some((ref) => removedWorks.has(ref.workId));
+    if (!excluded('set', s.setId, s, broken ? 'quarantined-work' : null)) return true;
+    removedSets.add(s.setId);
+    return false;
+  });
+  const cleanItems = items.filter((it) => {
+    const reason = removedSets.has(it.setId) ? 'quarantined-set' :
+      removedWorks.has(it.workId) ? 'quarantined-work' :
+      (it.targetRefs || []).some((ref) => ref.startsWith('b-') && removedBlanks.has(ref.slice(2))) ? 'quarantined-blank' : null;
+    return !excluded('item', it.id, it, reason);
+  });
+  return { works: cleanWorks, sets: cleanSets, items: cleanItems };
 }
 
 /* ── 지문 세트 살리기 ──
@@ -428,7 +467,7 @@ export function buildPack(dir, opts) {
   found.filter((f) => f.extractor === 'ihae').forEach(runIhae);
 
   /* 1패스 결과로 작품 정본을 세우고 id를 정한다 */
-  const works = [];
+  let works = [];
   results.filter((r) => r.extractor === 'ihae').forEach((r, i) => {
     if (!r.out.work.title) {
       r.out.review = { pending: [{ kind: 'work', reason: 'missing-title', file: path.basename(r.file),
@@ -594,7 +633,8 @@ export function buildPack(dir, opts) {
      그 세트만 검수로 내리는데, 그 세트를 가리키던 문항은 그대로 남아 팩에 실린다 —
      학생 화면에 '(라)를 …' 이라고 묻는데 (라)가 한 글자도 안 보이는 문항이 된다.
      검증기는 setId 가 **있을 때만** 참조를 보므로 이걸 못 잡는다(오류 0으로 통과한다). */
-  const sets = [], items = [], dropped = [];
+  let sets = [], items = [];
+  const dropped = [];
   const byId = {};
   works.forEach((w) => { byId[w.workId] = w; });
   results.forEach((r) => {
@@ -687,6 +727,11 @@ export function buildPack(dir, opts) {
     });
   });
 
+  /* 먼저 걸러야 잘못 뚫린 문맥이 병합 과정에서 회전 변이로 남지 않는다. */
+  const quarantined = [];
+  ({ works, sets, items } = quarantineRecords(works, sets, items, quarantined));
+  if (quarantined.length) warns.push(`미확인 글자·빈칸 위치와 연결된 항목 ${quarantined.length}개를 review.quarantined에 옮겼어요.`);
+
   /* 같은 개념을 가리키는 빈칸을 합친다 — 학습량이 개념 수에 비례하게(§2.2-2) */
   let mergedTotal = 0;
   const mergeLog = [];
@@ -743,7 +788,7 @@ export function buildPack(dir, opts) {
   }
 
   const review = {
-    packId, pending, skipped, unanchored, reanchored, dropped, mergeLog, reconstructedTexts, recoveredIhae,
+    packId, pending, skipped, unanchored, reanchored, dropped, quarantined, mergeLog, reconstructedTexts, recoveredIhae,
     files: results.map((r) => ({ file: path.basename(r.file), series: U.SERIES_LABEL[r.series], extractor: r.extractor,
       items: (r.out.items || []).length, pendingItems: ((r.out.review || {}).pending || []).filter((p) => p.kind === 'item').length,
       ...((r.out.review || {}).extraction || {}) })),

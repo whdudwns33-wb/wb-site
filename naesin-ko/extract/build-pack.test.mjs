@@ -313,6 +313,35 @@ t('여러 객관식 상품과 서술형 회차의 id를 가르고 미지원·손
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+t('반복 문맥의 초과 slot과 미확인 글자는 조립 때 검수로 옮긴다', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ko-review-'));
+  const sp = (x, text, color = '#000000') => ({ x, text, size: 9.1, color, w: text.length * 8 });
+  const ln = (y, ...spans) => ({ y, spans });
+  try {
+    const maskedRow = (y, left, right) => ln(y, sp(40, '주제'), sp(120, left, '#ffffff'),
+      sp(150, ','), sp(170, right, '#ffffff'));
+    const page = (no, lines) => ({ no, width: 595, height: 842, lines });
+    const pages = [page(1, [
+      ln(45, sp(60, '중3 국어 1-1.새벽의 정원')),
+      ln(90, sp(60, '이해 전략 핵심 내용을 파악하자!!')),
+      ln(120, sp(40, '주제'), sp(120, '들판의 '), sp(195, '평화', '#ffffff')),
+    ]), page(2, [
+      maskedRow(120, '새잎', '바람'), maskedRow(150, '돌담', '노을'),
+      ln(180, sp(40, '제재'), sp(120, '어느 별을 \uE000 살핀다'), sp(280, '샛별', '#ffffff')),
+    ])];
+    fs.writeFileSync(path.join(dir, 'concept.json'), JSON.stringify({ pages }));
+    const { pack, review } = buildPack(dir);
+    const moved = review.quarantined;
+    assert.deepStrictEqual(moved.filter((x) => x.reason === 'blank-slot').map((x) => x.id),
+      ['w-01:bl-005', 'w-01:bl-006']);
+    assert.ok(moved.some((x) => x.reason === 'private-use' && x.codes.includes('U+E000')));
+    assert.ok(pack.works[0].blanks.length > 0);
+    assert.doesNotMatch(JSON.stringify(pack), /\p{Co}/u);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 t('재실행에서 빠진 JSON은 팩에서 빼되 검수 쪽에 보존한다', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ko-rerun-'));
   try {
@@ -406,6 +435,15 @@ t('보조 상품 파일 하나의 경계 실패는 경고로 내리고 문항 �
     assert.ok(result.warns.some((w) => w.includes('문항 전용 팩')));
     const checked = PC.checkPack({ ...result.pack.meta, works: result.pack.works, sets: result.pack.sets, items: result.pack.items });
     assert.deepStrictEqual(checked.errors, []);
+
+    danwon.pages[0].lines.find((l) => l.y === 265).spans[0].text += ' \u{F0000}';
+    fs.writeFileSync(path.join(dir, 'danwon.json'), JSON.stringify(danwon));
+    const damaged = buildPack(dir);
+    assert.strictEqual(damaged.pack.items.length, 1, '지문과 무관한 단독 문항은 남는다');
+    assert.strictEqual(damaged.pack.sets.length, 0);
+    assert.ok(damaged.review.quarantined.some((r) => r.kind === 'set' && r.codes.includes('U+F0000')));
+    assert.ok(damaged.review.quarantined.some((r) => r.kind === 'item' && r.reason === 'quarantined-set'));
+    assert.doesNotMatch(JSON.stringify(damaged.pack), /\p{Co}/u);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 

@@ -74,6 +74,9 @@ node naesin-ko/extract/build-pack.mjs "~/WB 학습자료/naesin-ko/2026-2/2022-c
 
 `_build/pack/` 과 `_build/review/` 가 나온다. **둘은 절대 안 섞인다** — 검증기와 관리 웹은
 팩 루트와 `works/` 한 겹만 읽으므로 검수 부속물이 학생 기기까지 갈 길이 없다.
+확인된 PDF 사설 영역 글자는 PDF를 읽을 때 복원한다. 대응을 확인하지 못한 사설 글자나 범위를 벗어난
+빈칸 슬롯이 있으면 해당 항목을 `review/review.json`의 `quarantined`에 남긴다.
+빈칸 밖 한글이 2자 이하인 문맥은 검증 경고로 표시한다.
 
 팩에 빈칸이 없고 이해완성 머리말에는 소단원명만 있는 경우, 소단원명에 확인된 개념 빈칸을
 붙인다. 기존 문항의 지문 연결은 앞에서 확정한다. 적용한 파일은 `review.recoveredIhae`에서
@@ -300,6 +303,7 @@ node naesin-ko/extract/build-seosul.test.mjs
 node naesin-ko/extract/build-basic.test.mjs   # 실력완성·대표유형 학생/교사 비대칭, 인라인 해설
 node naesin-ko/extract/build-puri.test.mjs    # 풀이 예제·그림 선지·4선지·OX·근거 보존
 node naesin-ko/extract/build-pack.test.mjs   # 병합기(빈칸 병합·앵커 정렬·id 규약)
+python3 naesin-ko/extract/pdf-spans.test.py  # 글꼴 사설 영역 복원(Python 추출 환경)
 ```
 
 실제 지면은 저장소에 못 들어오므로 **지면의 성질만 베낀 자체 창작 fixture**로 건다.
