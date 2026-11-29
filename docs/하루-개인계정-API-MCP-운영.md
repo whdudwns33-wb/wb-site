@@ -1,5 +1,14 @@
 # 대비 앱 개인 계정·API·MCP (2026-10-27)
 
+## 2026-11-29 바뀐 것 — 앱 분리 첫 앱(대표 "다 분리해")
+
+- **로컬 모드**: 설정 JSON 에 `dataDir`(절대 경로)를 주면 `backend`·`secret` 없이 뜬다. 학생 명부·학습 기록·승인·학생 토큰이 `dataDir/haru.sqlite` 한 파일(`reading-server/local-kv.mjs`, KV 와 같은 키)에 산다. 학생 화면 `/haru/`·`/haru/parent.html` 과 학생 API(`/api/login`·`/api/login/status`·`/api/token/refresh`·`/api/haru/*`)를 이 서버가 직접 낸다 — 워커 계약 그대로라 학생 앱은 고치지 않았다. `dataDir` 이 없으면 아래 예전 동작(전용 워커로 관리 API 전달) 그대로다.
+- **학생 연동 승인**은 `/haru/staff/` 의 「학생 연동 승인」 칸(`GET /api/haru/staff/pending`, `POST /api/haru/staff/approve {nonce, approve}`) — 로컬 모드에서만. `apps` 에 `haru` 가 없는 다른 앱 학생 코드는 연동 요청부터 401.
+- **계정 규칙**(2026-11-15 대표 규칙): 아이디는 `whdudwns33` 또는 `wb`+이름(NFC). 처음 암호는 만든 때부터 3일만 통한다(`users.temp_until`, 예전 두 계정은 0 = 기한 없음). 처음 암호 바꾸기는 바깥(터널)에서도 된다 — 아래 "서버 PC에서만" 줄은 이것으로 바뀌었다.
+- 주간 익명 집계(`weeklyAgg`)는 로컬 모드에서 03:10 KST 하루 한 번 이 서버가 돈다.
+- 검사: `node reading-server/haru-local.test.mjs`, `node reading-server/local-kv.test.mjs`.
+- 운영 반영(맥 스튜디오 설정에 `dataDir` 넣기, 옛 워커 `/haru/` 안내)은 독립 검수와 대표 "반영해" 뒤에 한다. 지금 KV 의 `haru:*` 는 0개라 옮길 기록이 없다.
+
 ## 범위와 권한
 
 - 화면: `https://haru.wbcowork.com/`, 개인 로그인: `/haru/staff/`, 관리 화면: `/admin/haru-admin.html`.

@@ -28,14 +28,22 @@ try {
   equal(app.db.prepare('SELECT name FROM users WHERE id=?').get('wb테스트').name, '가상 교사');
   equal((await request('/api/haru/admin/students')).status, 401);
   equal((await request('/api/haru/staff/login', 'POST', { id: 'wb테스트', password: '틀림' })).status, 401);
-  equal((await request('/api/haru/staff/login', 'POST', { id: 'wb테스트', password: '0000' }, null, { 'CF-Connecting-IP': '198.51.100.1' })).status, 403);
-  const first = await request('/api/haru/staff/login', 'POST', { id: 'wb테스트', password: '0000' });
+  // 계정 규칙(2026-11-29 대표): 처음 암호 바꾸기는 바깥(터널)에서도 된다 — 대신 3일이 지나면 막힌다
+  const first = await request('/api/haru/staff/login', 'POST', { id: 'wb테스트', password: '0000' }, null, { 'CF-Connecting-IP': '198.51.100.1' });
+  equal(first.status, 200);
   equal(first.body.mustChange, true);
   equal((await request('/api/haru/admin/students', 'GET', null, first.body.token)).status, 403);
   equal((await request('/api/haru/staff/keys', 'POST', { label: '막아야 함' }, first.body.token)).status, 403);
   equal((await request('/api/haru/staff/password', 'POST', { currentPassword: '0000', password: '짧음' }, first.body.token)).status, 400);
-  equal((await request('/api/haru/staff/password', 'POST', { currentPassword: '0000', password: '새비밀번호1234' }, first.body.token, { 'CF-Ray': 'test-tunnel' })).status, 403);
-  equal((await request('/api/haru/staff/password', 'POST', { currentPassword: '0000', password: '새비밀번호1234' }, first.body.token)).status, 200);
+  equal((await request('/api/haru/staff/password', 'POST', { currentPassword: '0000', password: '새비밀번호1234' }, first.body.token, { 'CF-Ray': 'test-tunnel' })).status, 200);
+  app.seed('wb기한지남', '가상 교사', '0000');
+  app.db.prepare('UPDATE users SET temp_until=? WHERE id=?').run(Date.now() - 1, 'wb기한지남');
+  equal((await request('/api/haru/staff/login', 'POST', { id: 'wb기한지남', password: '0000' })).status, 403);
+  app.seed('whdudwns33', '대표', '0000');
+  equal((await request('/api/haru/staff/login', 'POST', { id: 'whdudwns33', password: '0000' })).body.mustChange, true);
+  assert.throws(() => app.seed('admin', '규칙 밖', '0000')); checks++;
+  // 한글 이름은 NFD 로 들어와도 같은 계정이다
+  equal((await request('/api/haru/staff/login', 'POST', { id: 'wb다른교사'.normalize('NFD'), password: '0000' })).body.mustChange, true);
   equal((await request('/api/haru/staff/me', 'GET', null, first.body.token)).status, 401);
   const login = await request('/api/haru/staff/login', 'POST', { id: 'wb테스트', password: '새비밀번호1234' }, null, { 'CF-Connecting-IP': '198.51.100.1' });
   const session = login.body.token;
