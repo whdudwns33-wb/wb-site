@@ -66,14 +66,22 @@ export function buildPuri(doc, opts = {}) {
   const setOf = new Map();
 
   halves.student.forEach((p, pi) => {
-    const rows = U.splitColumns(p).flatMap((col) => {
+    const passageSpans = (row) => row.spans.filter((s) => s.size >= 8.5 && s.size <= 9.3 && isBodyInk(s.color));
+    const beforeExample = (lines, y) => lines.filter((r) => r.y >= U.MAST_BAND && r.y < y);
+    const firstY = Math.min(...student.filter((ex) => ex.page === p.no).map((ex) => ex.rows[0].y));
+    const upper = Number.isFinite(firstY) ? beforeExample(p.lines, firstY) : [];
+    /* 지문 한 단 아래에 예제만 두 단으로 놓이기도 한다. 넓은 본문 span이 중앙선을
+       가로지르면 위쪽은 행 순서로 읽어 같은 행의 오른쪽 구절과 기호를 보존한다. */
+    const wide = upper.some((r) => passageSpans(r).some((s) => s.w > p.width * 0.4 &&
+      s.x < p.width / 2 && s.x + s.w > p.width / 2 + 12));
+    const passageRows = wide ? upper : U.splitColumns(p).flatMap((col) => {
       const first = U.exampleStarts(col)[0];
-      if (!first) return [];
-      return col.filter((r) => r.y >= U.MAST_BAND && r.y < first.y).map((r) => {
-        const spans = r.spans.filter((s) => s.size >= 8.5 && s.size <= 9.2 && isBodyInk(s.color));
-        return { text: U.joinSpans(spans), width: spans.length ? Math.max(...spans.map((s) => s.x + s.w)) - Math.min(...spans.map((s) => s.x)) : 0 };
-      }).filter((r) => r.text.trim());
+      return first ? beforeExample(col, first.y) : [];
     });
+    const rows = passageRows.map((r) => passageSpans(r)).filter((spans) => spans.length).map((spans) => ({
+      text: U.joinSpans(spans),
+      width: Math.max(...spans.map((s) => s.x + s.w)) - Math.min(...spans.map((s) => s.x)),
+    })).filter((r) => r.text.trim());
     const setId = 's-ps-' + scope + '-' + String(pi + 1).padStart(2, '0');
     const prose = rows.length && rows.filter((r) => r.width >= p.width * 0.3).length / rows.length >= 0.35;
     const text = prose ? { paragraphs: U.paragraphsFromRows(rows) } : { stanzas: [{ no: 1, lines: rows.map((r) => U.stripChrome(r.text)) }] };

@@ -69,9 +69,20 @@ function readStream(pages, sizes) {
   pages.forEach((page) => {
     const cols = U.splitColumns(page);          // 기본값 width/2 — 실측 경계 310.0과 여유 12pt
     ['L', 'R'].forEach((col, ci) => {
-      cols[ci].slice().sort((a, b) => a.y - b.y).forEach((line) => {
-        out.push({ page: page.no, col, y: line.y, spans: line.spans,
-          text: bodyText(line.spans, sizes) });
+      const rows = cols[ci].slice().sort((a, b) => a.y - b.y).map((line) => ({
+        page: page.no, col, y: line.y, spans: line.spans, text: bodyText(line.spans, sizes),
+      }));
+      let noticeEnd = -1;
+      rows.forEach((row, i) => {
+        if (i <= noticeEnd) return;
+        /* 우단 상단에도 권리 고지가 실려 좌단 지문 뒤에 따라온다. 지문에 인용된
+           법 이름은 보존하고, 한 단 안에서 시작과 끝을 모두 확인한 고지만 뺀다. */
+        if (/^\s*◇\s*「콘텐츠산업\s*진흥법」\s*외에도\s*「저작권법」/.test(row.text)) {
+          noticeEnd = rows.findIndex((end, j) => j >= i && end.y - row.y <= 55 &&
+            /법적\s*책임을\s*질\s*수\s*있습니다\.?\s*$/.test(end.text));
+          if (noticeEnd >= i) return;
+        }
+        out.push(row);
       });
     });
   });
@@ -103,13 +114,16 @@ export function buildDanwon(doc, opts) {
 
   /* ── 문항쪽 스트림에 표지 달기 ── */
   const ps = readStream(problemPages, sizes);
-  ps.forEach((row) => {
+  ps.forEach((row, i) => {
     const one = [{ y: row.y, spans: row.spans }];
     const m = U.itemMarkers(one);
     if (m.length) row.itemNo = m[0].no;
-    if (U.passageStarts(one).length) row.setStart = true;
+    const next = ps[i + 1];
+    const lines = next && next.page === row.page && next.col === row.col ? [row, next] : [row];
+    const start = U.passageStarts(lines)[0];
+    if (start && start.y === row.y) row.setBodyAt = i + (start.endY == null ? 1 : 2);
   });
-  const isEvent = (r) => r.itemNo != null || r.setStart;
+  const isEvent = (r) => r.itemNo != null || r.setBodyAt != null;
 
   /* zb 고유번호 — **색이 아니라 크기로** 잡는다. 23개 중 21개는 흰색이지만 22·23번은 검정이다.
      색으로 잡으면 21개만 잡히고 1쪽 흰 머리말 '중/2/국어' 3개가 쓰레기로 섞인다. */
@@ -173,10 +187,11 @@ export function buildDanwon(doc, opts) {
 
   const regions = [];
   ps.forEach((row, i) => {
-    if (!row.setStart) return;
-    let end = i + 1;
+    if (row.setBodyAt == null) return;
+    let end = row.setBodyAt;
     while (end < ps.length && !isEvent(ps[end])) end += 1;   // 기둥·쪽을 넘어 이어진다
-    regions.push({ no: regions.length + 1, at: i, works: parseRegion(ps.slice(i + 1, end)) });
+    const sharedBogi = /^\s*※\s*<\s*보기\s*>/.test(U.joinSpans(row.spans));
+    regions.push({ no: regions.length + 1, at: i, sharedBogi, works: parseRegion(ps.slice(row.setBodyAt, end)) });
   });
 
   /* ── 문항 블록 ──
@@ -184,14 +199,16 @@ export function buildDanwon(doc, opts) {
   const blocks = [];
   let curSet = null;
   ps.forEach((row, i) => {
-    if (row.setStart) { curSet = regions.filter((g) => g.at === i)[0] || curSet; return; }
+    if (row.setBodyAt != null) { curSet = regions.filter((g) => g.at === i)[0] || curSet; return; }
     if (row.itemNo == null) return;
     let end = i + 1;
     while (end < ps.length && !isEvent(ps[end])) end += 1;
-    blocks.push({ no: row.itemNo, set: curSet, page: row.page, col: row.col, rows: ps.slice(i, end) });
+    const parsed = U.parseChoiceRows(ps.slice(i, end));
+    /* 공용 보기는 독립 문항이 시작되면 끝난다. 단원 끝까지 같은 보기를 물려주면
+       새로 시작한 문법 문항이 관련 없는 지문에 묶인다. */
+    if (curSet?.sharedBogi && (parsed.bogi || !/<\s*보기\s*>|윗글|이\s*글|[㉠-㉭]/.test(parsed.stem))) curSet = null;
+    blocks.push({ no: row.itemNo, set: curSet, page: row.page, col: row.col, parsed });
   });
-
-  const parseItem = (b) => U.parseChoiceRows(b.rows);
 
   /* ── 정답·해설 ──
      해설은 단과 쪽을 넘어 흐른다(p8 좌단 맨 아래 → p8 우단 맨 위 → p9 좌단 맨 위).
@@ -314,7 +331,7 @@ export function buildDanwon(doc, opts) {
   let mc = 0, essay = 0, negCount = 0, bogiCount = 0, choiceCount = 0, perCount = 0;
   const missingSol = [], zbMismatch = [];
   blocks.forEach((b) => {
-    const parsed = parseItem(b);
+    const parsed = b.parsed;
     const sol = solutions[b.no] || null;
     if (!sol) missingSol.push(b.no);
     const zbId = zbById[b.no] || '';

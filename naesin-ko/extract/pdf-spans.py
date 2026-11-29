@@ -21,6 +21,7 @@
     여기서 버리지 않는다 — 원문 보존).
 """
 import json
+import re
 import sys
 
 try:
@@ -32,6 +33,79 @@ except ImportError:  # 옛 이름
         sys.exit("PyMuPDF가 필요합니다:  pip install pymupdf")
 
 ROW_TOL = 3.0   # 같은 행으로 볼 y 오차(pt). 첨자·괄호가 미세하게 어긋난다.
+PRIVATE_USE = re.compile(r"[\uE000-\uF8FF\U000F0000-\U000FFFFD\U00100000-\U0010FFFD]")
+HCR_FONTS = {"HCRBatang", "HCRBatang-Bold", "HCRDotum", "HCRDotum-Bold"}
+
+# 지면에서 확인한 HCR 글꼴의 미등록 CID. 네모 속 숫자·영문은 대괄호로 표시한다.
+CID_SYMBOLS = {
+    0xE056: "↳", 0xE057: "↴", 0xE5A4: "↳", 0xE760: "↳", 0xE761: "↴",
+    0xE05F: "↓", 0xE5A8: "↓", 0xE5AD: "↓", 0xE769: "↓",
+    0xE313: "◆", 0xE38A: "◆", 0xE85F: "◇", 0xE861: "◆",
+    0xE0FE: "[예]", 0xE64C: "[예]", 0xE696: "(예)", 0xE808: "[예]", 0xE852: "(예)",
+    0xEC3E: "『", 0xEC3F: "』",
+    **{start + i: f"[{i + 1}]" for start, count in [(0xE2D5, 9), (0xE823, 9), (0xE9DF, 4)]
+       for i in range(count)},
+    0xE9E5: "[7]", 0xE9E6: "[8]", 0xE9E7: "[9]",
+    **dict(zip(range(0xE2F2, 0xE2F7), "❶❷❸❹❺")),
+    **dict(zip(range(0xE19F, 0xE1A3), "㉠㉡㉢㉣")),
+    **dict(zip(range(0xE6ED, 0xE6F1), "㉠㉡㉢㉣")),
+    0xE724: "[A]", 0xE725: "[B]", 0xE8E0: "[A]", 0xE8E1: "[B]",
+}
+
+# 지면에서 확인한 옛한글을 KTUG의 공개 대응표에서 첫가끝 자모로 대조했다.
+# 옛한글 PUA와 미등록 CID의 숫자가 겹치므로 서로 대체해서는 안 된다.
+# https://github.com/mete0r/hypua2jamo/blob/master/data/hypua2jamocomposed.txt
+HANYANG_JAMO = {
+    0xE1A7: "\u1100\u119E", 0xE1AA: "\u1100\u119E\u11AB", 0xE283: "\u1102\u119E",
+    0xE38A: "\u1103\u119E", 0xE3A8: "\u1103\u11A1", 0xE46C: "\u1105\u119E",
+    0xE470: "\u1105\u119E\u11AF", 0xE560: "\u1106\u119E", 0xE566: "\u1106\u119E\u11AF",
+    0xE64A: "\u1107\u119E", 0xE6D7: "\u1120\u1173", 0xE75D: "\u1121\u116E",
+    0xE904: "\u1109\u1167\u11F0", 0xE97D: "\u1109\u119E", 0xE999: "\u1109\u11A1",
+    0xEBE1: "\u110A\u11A1", 0xEF1B: "\u1145\u1165\u11AB", 0xF152: "\u114C\u1174",
+    0xF258: "\u110D\u119E\u11BC", 0xF341: "\u110E\u119E", 0xF537: "\u1112\u119E",
+    0xF544: "\u1112\u119E\u11D9",
+    0xF5EA: "\u1159\u1161\u11AB",
+}
+
+
+def glyph_at(font, origin):
+    return font, round(origin[0], 1), round(origin[1], 1)
+
+
+def restore_private_char(char, glyphs):
+    if len(glyphs) != 1:
+        return char
+    unicode_point, glyph_id = next(iter(glyphs))
+    point = ord(char)
+    if unicode_point == 0xFFFD and glyph_id == point:
+        return CID_SYMBOLS.get(point, char)
+    if unicode_point == point and glyph_id > 0:
+        return HANYANG_JAMO.get(point, char)
+    return char
+
+
+def private_text(page, blocks):
+    """PUA가 있는 쪽만 좌표로 실제 글리프의 코드·글꼴을 대조한다."""
+    if not any(PRIVATE_USE.search(s["text"])
+               for b in blocks for line in b.get("lines", []) for s in line["spans"]):
+        return blocks
+    glyphs = {}
+    for trace in page.get_texttrace():
+        if trace["font"] not in HCR_FONTS or trace["type"] == 3:
+            continue
+        for unicode_point, glyph_id, origin, _ in trace["chars"]:
+            key = glyph_at(trace["font"], origin)
+            glyphs.setdefault(key, set()).add((unicode_point, glyph_id))
+    raw = page.get_text("rawdict")["blocks"]
+    for b in raw:
+        for line in b.get("lines", []):
+            for span in line["spans"]:
+                font = span["font"]
+                span["text"] = "".join(
+                    restore_private_char(c["c"], glyphs.get(glyph_at(font, c["origin"]), ()))
+                    if PRIVATE_USE.fullmatch(c["c"]) else c["c"] for c in span["chars"]
+                )
+    return raw
 
 
 def extract(path):
@@ -39,7 +113,7 @@ def extract(path):
     pages = []
     for pno, page in enumerate(doc, start=1):
         raw = []
-        for block in page.get_text("dict")["blocks"]:
+        for block in private_text(page, page.get_text("dict")["blocks"]):
             for line in block.get("lines", []):
                 for s in line["spans"]:
                     text = s["text"]

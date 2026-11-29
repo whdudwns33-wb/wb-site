@@ -84,6 +84,32 @@ t('세트 없는 문항은 정본 시·산문을 그린다', () => {
   assert.strictEqual(R.passageHtml(pack, { workId: 'w-two' }), '<div class="poem"><p><span class="sym">㉣</span><mark>바람</mark>이 멈춘다.</p></div>');
 });
 
+t('읽기에서 같은 구절의 같은 기호를 한 번만 그리며 다른 기호와 구절은 남긴다', () => {
+  const work = { text: { paragraphs: ['달빛을 싣는다. 물결이 편지를 펼친다.'] }, marks: [
+    { symbol: '㉠', anchorText: '달빛을' },
+    { symbol: '㉠', anchorText: '달빛을 싣는다' },
+    { symbol: '㉡', anchorText: '달빛을 싣는다' },
+    { symbol: '㉠', anchorText: '물결이 편지를 펼친다' }
+  ] };
+  const html = R.poemHtml(work, true);
+  assert.strictEqual(html, '<p><span class="sym">㉠</span><span class="sym">㉡</span><mark>달빛을 싣는다</mark>. ' +
+    '<span class="sym">㉠</span><mark>물결이 편지를 펼친다</mark>.</p>');
+});
+
+t('문항은 자기 세트의 구절에 기호를 붙이고 발췌에 이미 인쇄된 기호는 한 번만 보인다', () => {
+  const work = { workId: 'w-one', title: '달빛 편지', marks: [{ symbol: '㉠', anchorText: '물결이 편지를 펼친다' }] };
+  const ref = { workId: 'w-one', text: { paragraphs: ['㉠ ㉡ 달빛을 싣는다. 물결이 편지를 펼친다.'] } };
+  const one = { setId: 's-one', works: [ref], marks: [
+    { workId: 'w-one', symbol: '㉠', anchorText: '달빛을 싣는다' },
+    { workId: 'w-one', symbol: '㉡', anchorText: '달빛을 싣는다' }
+  ] };
+  const two = { setId: 's-two', works: [ref], marks: [{ workId: 'w-one', symbol: '㉠', anchorText: '물결이 편지를 펼친다' }] };
+  const p = { works: [work], sets: [one, two] };
+  const html = R.passageHtml(p, { setId: 's-one' });
+  assert.ok(html.includes('<p>㉠ ㉡ <mark>달빛을 싣는다</mark>. 물결이 편지를 펼친다.</p>'));
+  assert.ok(R.passageHtml(p, { setId: 's-two' }).includes('<span class="sym">㉠</span><mark>물결이 편지를 펼친다</mark>'));
+});
+
 t('메타데이터·구조도도 이스케이프하고 원본 객체는 바꾸지 않는다', () => {
   const hostile = { works: [{ workId: 'w', title: '<img>', author: '"작가"' }], sets: [{ setId: 's', works: [{ workId: 'w', label: '<가>', prefaceSummary: '<script>' }] }] };
   const before = JSON.stringify(pack);

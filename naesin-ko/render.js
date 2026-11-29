@@ -8,15 +8,36 @@ var WBKORENDER = (function () {
   }
 
   function markUp(line, marks) {
-    var html = esc(line);
+    var starts = new Map();
     (marks || []).forEach(function (mk) {
-      if (mk.anchorText && line.indexOf(mk.anchorText) >= 0) {
-        html = html.replace(esc(mk.anchorText), function () {
-          return '<span class="sym">' + esc(mk.symbol) + '</span><mark>' + esc(mk.anchorText) + '</mark>';
-        });
-      }
+      if (!mk.anchorText) return;
+      var at = line.indexOf(mk.anchorText);
+      if (at < 0) return;
+      /* 발췌에는 기호가 인쇄돼 있을 수 있고, 다른 회차는 같은 자리의 기호를 다시 넘긴다. */
+      var printed = line.slice(0, at).match(/(?:[㉠-㉭]\s*)+$/);
+      var start = starts.get(at) || { end: at, symbols: new Set() };
+      start.end = Math.max(start.end, at + mk.anchorText.length);
+      if (!printed || !printed[0].includes(mk.symbol)) start.symbols.add(mk.symbol);
+      starts.set(at, start);
     });
-    return html;
+    if (!starts.size) return esc(line);
+
+    /* 겹치는 구절도 원문 위치를 기준으로 그려야 앞서 넣은 태그에 다음 기호가 걸리지 않는다. */
+    var html = '', cursor = 0, end = 0;
+    Array.from(starts.keys()).sort(function (a, b) { return a - b; }).forEach(function (at) {
+      if (end > cursor && end <= at) {
+        html += esc(line.slice(cursor, end)) + '</mark>';
+        cursor = end;
+      }
+      html += esc(line.slice(cursor, at));
+      var start = starts.get(at);
+      start.symbols.forEach(function (symbol) { html += '<span class="sym">' + esc(symbol) + '</span>'; });
+      if (end <= at) html += '<mark>';
+      cursor = at;
+      end = Math.max(end, start.end);
+    });
+    if (end > cursor) html += esc(line.slice(cursor, end)) + '</mark>';
+    return html + esc(line.slice(end));
   }
 
   /* 날개풀이 기본값은 꺼짐 — 구절 적용·주석 복원에서 정답이 보이면 인출이 성립하지 않는다. */

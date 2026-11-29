@@ -61,6 +61,31 @@ t('빈칸 정답이 비면 오류', () => {
   assert.ok(hasErr(C.checkPack(p), 'answers가 비었'));
 });
 
+t('대표와 변이의 slot은 각 문맥의 □ 묶음 안에 있어야 한다', () => {
+  const p = clone(sample);
+  const b = p.works[0].blanks[0];
+  b.text = '작은 □□에서 □을 찾는다';
+  b.slot = 1;
+  b.alts = [{ text: '□□, □', slot: 0 }];
+  assert.strictEqual(C.checkPack(p).ok, true);
+  assert.ok(hasWarn(C.checkPack(p), '문맥 부족'));
+  b.slot = 2;
+  b.alts[0].slot = 2;
+  const errors = C.checkPack(p).errors.filter((e) => e.includes('slot'));
+  assert.strictEqual(errors.length, 2);
+  assert.ok(errors.some((e) => e.includes('.alts[0]')));
+  for (const bad of [-1, 0.5, '0']) {
+    b.slot = bad;
+    assert.ok(hasErr(C.checkPack(p), 'slot'));
+  }
+  delete b.slot;
+  b.text = '문장 끝에 입력하는 기존 문항';
+  b.alts = [];
+  assert.strictEqual(C.checkPack(p).ok, true);
+  b.slot = 0;
+  assert.ok(hasErr(C.checkPack(p), 'slot'));
+});
+
 t('같은 핵심어 빈칸 중복은 병합 경고(§2.2-2)', () => {
   const p = clone(sample);
   const b = clone(p.works[0].blanks[0]); b.id = 'bl-dup';

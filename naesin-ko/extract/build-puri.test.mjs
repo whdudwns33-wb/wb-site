@@ -33,6 +33,17 @@ t('원문에 명시된 OX가 여러 개 참이면 각 설명을 독립 OX로 변
   assert.equal(ox[0].stem, '창작 설명 1이다.');
 });
 
+t('예제 위 한 단짜리 9.3pt 지문에서 중앙선을 넘는 기호도 행 순서대로 읽는다', () => {
+  const doc = puriFixture('concept2');
+  doc.pages[1].lines.find((l) => l.y === 100).spans = [
+    { x: 70, w: 257, size: 9.3, color: '#000000', text: '㉠ 작은 등불이 다리를 비춘다. ' },
+    { x: 332, w: 192, size: 9.3, color: '#000000', text: '㉡ 길을 걷던 사람이 멈췄다.' },
+  ];
+  const result = run('concept2', doc);
+  const ref = result.sets.find((s) => s.setId === 's-ps-f01-02').works[0];
+  assert.deepEqual(ref.text.paragraphs, ['㉠ 작은 등불이 다리를 비춘다. ㉡ 길을 걷던 사람이 멈췄다.']);
+});
+
 t('근거 기호·첨삭·하단 안내를 검수에 남기며 학생 본문에 교사용 정답을 섞지 않는다', () => {
   const out = run('concept2');
   const evidence = out.review.candidates.find((c) => c.kind === 'choiceEvidence');
