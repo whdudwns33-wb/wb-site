@@ -199,6 +199,39 @@ t('본문이 없는 발췌는 못 살린다 — 지문 없는 지문 세트를 �
   assert.ok(r.stillPending.some((p) => p.setId === 's-01'));
 });
 
+t('빈 배열만 있는 발췌는 제목·정본이 있어도 검수에 남긴다', () => {
+  const work = { workId: 'w-lamp', title: '등불의 약속', hasCanon: true, text: { paragraphs: ['정본의 다른 본문.'] } };
+  const results = res('puri', { sets: [], review: { pending: [
+    pendSet('s-01', [{ title: work.title, kind: 'excerpt', text: { stanzas: [{ no: 1, lines: [' '] }] } }]),
+  ] } });
+  const r = resolveSets(results, [work]);
+  assert.deepStrictEqual(results[0].out.sets, []);
+  assert.strictEqual(r.stillPending[0].setId, 's-01');
+});
+
+t('문항의 지문을 확인하고 범위 중 빠진 기호나 비어 있는 발췌를 검수로 보낸다', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ko-passage-'));
+  try {
+    const doc = puriFixture('concept2');
+    const row = doc.pages[0].lines.find((l) => l.y === 100);
+    row.spans[0].text = '㉠ 등불을 밝혔다.';
+    row.spans[1].text = '㉢ 그 빛이 강에 비쳤다.';
+    const first = doc.pages[0].lines.filter((l) => l.y === 220).map((l) => l.spans[0]);
+    first[0].text = 'Q1. ㉠~㉢에 대한 설명은?';
+    first[1].text = 'Q2. ㉣에 대한 설명은?㉣ 멀리서 불빛이 깜빡였다.';
+    doc.pages[1].lines = doc.pages[1].lines.filter((l) => l.y !== 100);
+    fs.writeFileSync(path.join(dir, 'puri.json'), JSON.stringify(doc));
+    const result = buildPack(dir);
+    assert.deepStrictEqual(result.errors, []);
+    assert.deepStrictEqual(result.pack.items.map((i) => i.source.no), [2]);
+    assert.strictEqual(result.pack.sets.length, 1);
+    const missing = result.review.dropped.find((d) => d.no === 1);
+    assert.strictEqual(missing.reason, 'missing-passage-mark');
+    assert.deepStrictEqual(missing.missingMarks, ['㉡']);
+    assert.ok(result.review.dropped.some((d) => d.no === 3 && d.reason === 'empty-passage' && d.item.choices.length === 4));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 t('제목 생략 본문은 다른 파일의 본문과 유일하게 일치할 때만 잇는다', () => {
   const lines = ['창문을 열자 파란 종이배가 하늘로 날아갔다', '나는 그 배에 오늘의 약속을 하나씩 적었다'];
   const results = [{ series: 'danwon', out: { sets: [], review: {
@@ -215,6 +248,29 @@ t('제목 생략 본문은 다른 파일의 본문과 유일하게 일치할 때
   ambiguous[0].out.review.pending = [pendSet('s-01', [{ label: '(가)', title: '' }])];
   ambiguous[1].out.review.candidates.push({ kind: 'setText', title: '다른 제목', body: lines });
   assert.strictEqual(resolveSets(ambiguous, []).inferred.length, 0, '같은 본문에 제목이 둘이면 추측하면 안 된다');
+});
+
+t('문제지의 출처를 우선하고, 풀이 예제의 본문과 머리말이 같은 소단원일 때만 대조에 쓴다', () => {
+  const lines = ['종이배를 띄우던 아이가 높이 떠오른 달을 내려다보았다', '조용해진 강물은 맑은 달빛을 싣고 멀리 흘러갔다'];
+  const unmatched = ['산 너머 밝은 빛을 본 동생이 낯선 종소리에 귀를 기울였다', '기러기 떼가 새벽 하늘의 붉은 구름 속으로 날아갔다'];
+  const results = [
+    { series: 'danwon', out: { sets: [], review: {
+      pending: [pendSet('s-01', [{ label: '', title: '' }]), pendSet('s-02', [{ label: '', title: '' }])],
+      candidates: [{ kind: 'setText', setId: 's-01', lines }, { kind: 'setText', setId: 's-02', lines: unmatched }],
+    } } },
+    { series: 'danwon', out: { meta: { roundTitle: '비유와 운율 익히기(1회)' }, sets: [], review: {
+      pending: [pendSet('s-03', [{ label: '', title: '' }])],
+      candidates: [{ kind: 'setText', setId: 's-03', lines: unmatched }],
+    } } },
+    { series: 'seosul', out: { review: { candidates: [{ kind: 'setText', title: '강과 종이배', body: lines }] } } },
+    { series: 'concept2', extractor: 'puri', out: { review: {
+      candidates: [{ kind: 'setText', title: '비유와 운율 익히기', body: lines.concat(unmatched) }],
+    } } },
+  ];
+  const result = resolveSets(results, [{ workId: 'w-known', title: '꼭대기 교실', hasCanon: true }]);
+  assert.strictEqual(result.inferred[0].title, '강과 종이배');
+  assert.strictEqual(result.inferred.find((s) => s.setId === 's-03').title, '비유와 운율 익히기');
+  assert.deepStrictEqual(result.stillPending.map((p) => p.setId), ['s-02']);
 });
 
 t('시의 제목을 모른다고 유일한 소설에 붙이지 않는다', () => {
