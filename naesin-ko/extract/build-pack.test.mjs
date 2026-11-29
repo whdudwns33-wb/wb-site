@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { basicFixture, puriFixture } from './practice-fixtures.mjs';
+import { basicFixture, puriFixture, ln, pg, sp } from './practice-fixtures.mjs';
 import PC from '../pack-check.js';
 import { mergeBlanks, reanchor, reanchorSetMark, workIdFor, resolveSets, buildPack, writePack } from './build-pack.mjs';
 
@@ -310,6 +310,58 @@ t('빈칸이 없는 팩에는 소단원 머리말로 이해완성 개념을 살�
     assert.deepStrictEqual(withNamedWork.pack.works.map((w) => w.title), ['종이배']);
     assert.strictEqual(withNamedWork.pack.works[0].blanks.length, 2);
     assert.deepStrictEqual(withNamedWork.review.recoveredIhae, []);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+t('소단원 복원 빈칸이 모두 격리돼도 기존 지문 전용 작품과 세트·문항은 남는다', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ko-ihae-quarantine-'));
+  const title = '별빛 우체통';
+  const write = (file, pages) => fs.writeFileSync(path.join(dir, file + '.json'), JSON.stringify({ pages }));
+  const addIhae = (answer) => write('ihae', [
+    pg(1, [ln(40, sp(40, '[이해완성]')), ln(62, sp(40, '중2 국어 1-1. ' + title))]),
+    pg(2, [ln(115, sp(40, '주제'), sp(120, answer, 9.1, '#ffffff'))]),
+  ]);
+  try {
+    for (const count of [3, 4]) {
+      const questions = Array.from({ length: count }, (_, i) => i + 1);
+      write('danwon-' + count, [pg(1, [
+        ln(45, sp(60, '[단원집중]')),
+        ln(100, sp(60, '※ 다음 글을 읽고 물음에 답하시오.', 7.9)),
+        ln(125, sp(150, title)), ln(145, sp(253, '윤여름')),
+        ln(170, sp(70, '나는 빈 우체통에 밤하늘을 그려 넣었다.')),
+        ...questions.flatMap((n) => {
+          const y = 230 + (n - 1) * 130;
+          return [ln(y, sp(60, n + '.', 13.7, '#191919')),
+            ln(y + 6, sp(86, '윗글의 내용과 어울리는 것은?')),
+            ...['① 지붕', '② 구름', '③ 우체통', '④ 골목', '⑤ 창문']
+              .map((c, i) => ln(y + 25 + i * 16, sp(70, c)))];
+        }),
+      ]), pg(2, questions.flatMap((n) => [
+        ln(80 + n * 70, sp(66, n + ') [정답] ③', 7.9)),
+        ln(100 + n * 70, sp(66, '[해설] 우체통에 그림을 그렸다.', 7.9)),
+      ]))]);
+    }
+    const { pack: baseline } = buildPack(dir);
+    assert.deepStrictEqual(baseline.works.map((w) => [w.title, w.hasCanon]), [[title, false]]);
+    assert.strictEqual(baseline.sets.length, 2);
+    assert.strictEqual(baseline.items.length, 7);
+    assert.ok(baseline.items.every((item) => baseline.sets.some((set) => set.setId === item.setId)));
+
+    addIhae('상상');
+    const { pack: recovered } = buildPack(dir);
+    assert.strictEqual(recovered.works[0].hasCanon, true);
+    assert.deepStrictEqual(recovered.works[0].blanks.map((blank) => blank.answers), [['상상']]);
+
+    addIhae('\uE000');
+    const { pack, review, errors } = buildPack(dir);
+    assert.deepStrictEqual([pack.sets.length, pack.items.length], [2, 7]);
+    assert.deepStrictEqual(pack.works, baseline.works);
+    assert.deepStrictEqual(pack.sets, baseline.sets);
+    assert.deepStrictEqual(pack.items, baseline.items);
+    assert.deepStrictEqual(errors, []);
+    assert.deepStrictEqual(PC.checkPack({ ...pack.meta, works: pack.works, sets: pack.sets, items: pack.items }).errors, []);
+    assert.deepStrictEqual(review.quarantined.map(({ kind, reason, codes, entry }) =>
+      [kind, reason, codes, entry.answers]), [['blank', 'private-use', ['U+E000'], ['\uE000']]]);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 

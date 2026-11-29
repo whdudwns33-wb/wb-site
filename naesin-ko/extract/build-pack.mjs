@@ -246,6 +246,8 @@ function quarantineRecords(works, sets, items, quarantined) {
       removedBlanks.add(b.id);
       return false;
     });
+    // 지문 전용 작품은 소단원 복원 빈칸이 격리 검사를 통과했을 때만 승격한다.
+    if (!w.hasCanon && w.blanks.length) w.hasCanon = true;
     const { _workKey, ...work } = w;
     const allBlanksRemoved = w.hasCanon && blankCount && !w.blanks.length;
     if (!excluded('work', w.workId, work, allBlanksRemoved ? 'no-usable-blanks' : null)) return true;
@@ -734,7 +736,6 @@ export function buildPack(dir, opts) {
       }
       const offset = work.blanks.length;
       draft.blanks.forEach((b, n) => work.blanks.push({ ...b, id: U.blankId(work.workId, 'ihae', offset + n + 1) }));
-      work.hasCanon = true;
       r.out.review.pending = [];
       recoveredIhae.push({ workId: work.workId, title, file: path.basename(r.file), blanks: draft.blanks.length });
     });
