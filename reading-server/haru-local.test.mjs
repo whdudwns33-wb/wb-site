@@ -121,9 +121,36 @@ try {
   assert.ok(!adminPage.body.includes('진로독서 관리 화면(/admin/)에서 승인하세요'));
   // 7: 서비스 워커의 오프라인 대체는 학생 홈 탐색에만
   assert.match((await request('/haru/sw.js')).body, /url\.pathname !== '\/haru\/' && url\.pathname !== '\/haru\/index\.html'\) return;/);
+  // ── 재검수(REVIEW-codex-pr583-2) 새 발견 ──
+  // 새 2: 첫 세션의 만료는 계정 기한을 1ms 도 넘지 않는다
+  app.reset('wb기한', '가상 교사', '0000');
+  const soon = Date.now() + 60000;
+  app.db.prepare('UPDATE users SET temp_until=? WHERE id=?').run(soon, 'wb기한');
+  assert.ok((await request('/api/haru/staff/login', 'POST', { id: 'wb기한', password: '0000' })).body.expires <= soon);
+  // 새 3: 로그인이 받지 못하는 256바이트 넘는 암호로는 다시 내지 않는다(세션·키를 끊기 전에 막는다)
+  assert.throws(() => app.reset('wb기한', '가상 교사', '가'.repeat(86)));
+  // 새 4: /haru/ 로 시작하지 않는 주소는 허용 목록과 같은 길이라도 내주지 않는다
+  assert.equal((await request('/xxxxx/index.html')).status, 404);
   console.log('haru-local: ok');
 } finally {
   await new Promise(resolve => app.server.close(resolve));
   app.db.close();
   await rm(dir, { recursive: true, force: true });
+}
+
+// 새 1: 기한 칸이 이미 있는 DB 에서도, 처음 암호를 안 바꾼 무기한(0) 행은 다시 열 때 기한이 걸린다
+{
+  const d2 = await mkdtemp(path.join(os.tmpdir(), 'haru-local-db-'));
+  const c2 = { privateDir: path.join(d2, 'private'), dataDir: path.join(d2, 'data'), port: 0, publicOrigin: 'https://haru.example.test' };
+  const a = await createStaffServer(c2);
+  a.seed('wb옛계정', '가상', '0000'); a.seed('wb바꾼계정', '가상', '0000');
+  a.db.prepare("UPDATE users SET temp_until=0").run();
+  a.db.prepare("UPDATE users SET must_change=0 WHERE id='wb바꾼계정'").run();
+  a.server.close(); a.db.close();
+  const b = await createStaffServer(c2);
+  const rows = Object.fromEntries(b.db.prepare('SELECT id,temp_until FROM users').all().map(r => [r.id, r.temp_until]));
+  assert.ok(rows['wb옛계정'] > Date.now());
+  assert.equal(rows['wb바꾼계정'], 0);
+  b.server.close(); b.db.close();
+  await rm(d2, { recursive: true, force: true });
 }

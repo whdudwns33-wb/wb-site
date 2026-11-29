@@ -49,13 +49,14 @@ export async function createStaffServer(config) {
      처음 암호 바꾸기가 바깥(터널)에도 열리므로, 칸을 처음 만들 때 그런 계정에도 오늘부터 3일 기한을 건다. */
   if (!db.prepare('PRAGMA table_info(users)').all().some(c => c.name === 'temp_until')) {
     db.exec('ALTER TABLE users ADD COLUMN temp_until INTEGER NOT NULL DEFAULT 0');
-    db.prepare('UPDATE users SET temp_until=? WHERE must_change=1').run(Date.now() + TEMP_TTL);
   }
+  // 칸이 이미 있어도(앞 커밋이 만든 DB) 처음 암호를 안 바꾼 무기한 행은 매번 기동 때 기한을 건다 — 한 번 걸리면 0 이 아니라 다시 안 바뀐다
+  db.prepare('UPDATE users SET temp_until=? WHERE must_change=1 AND temp_until=0').run(Date.now() + TEMP_TTL);
   const audit = (id, action, status) => db.prepare('INSERT INTO audit VALUES(?,?,?,?)').run(new Date().toISOString(), id, action, status);
   const checkSeed = (id, name, password) => {
     id = typeof id === 'string' ? id.normalize('NFC') : id;
     // 처음 암호 0000 은 대표 규칙(2026-11-15)이라 허용하되, 빈 값·4자 미만은 막는다 — 3일 기한·짧은 첫 세션이 나머지를 맡는다
-    if (!ACCOUNT_ID.test(id) || typeof name !== 'string' || !name.trim() || typeof password !== 'string' || password.length < 4 || password.length > 256) throw new Error('계정 입력을 확인해 주세요.');
+    if (!ACCOUNT_ID.test(id) || typeof name !== 'string' || !name.trim() || typeof password !== 'string' || password.length < 4 || Buffer.byteLength(password) > 256) throw new Error('계정 입력을 확인해 주세요.');
     return id;
   };
   /* 돌려주는 값: 'created' | 'kept'(이미 있어 그대로) */
@@ -75,8 +76,8 @@ export async function createStaffServer(config) {
     return 'reset';
   };
   const tempExpired = u => !!(u.must_change && u.temp_until && Date.now() > u.temp_until);
-  const issue = (user, kind, label, duration) => {
-    const value = token(), expires = Date.now() + duration;
+  const issue = (user, kind, label, duration, until) => {
+    const value = token(), expires = until ?? Date.now() + duration;
     db.prepare('DELETE FROM credentials WHERE expires<?').run(Date.now());
     db.prepare('INSERT INTO credentials VALUES(?,?,?,?,?,?)').run(digest(value), user.id, kind, label, user.revision, expires);
     return { token: value, expires };
@@ -148,8 +149,9 @@ export async function createStaffServer(config) {
         db.prepare('UPDATE users SET failures=0,locked_until=0 WHERE id=?').run(u.id);
         audit(u.id, '로그인', 200);
         // 처음 암호로 받은 세션은 암호 바꾸기 한 번 몫 — 15분, 그리고 3일 기한을 넘지 않는다
-        const ttl = u.must_change ? Math.min(15 * 60000, u.temp_until ? u.temp_until - now : 15 * 60000) : 12 * 3600000;
-        return send(200, { ...issue(u, 'session', '웹 로그인', ttl), mustChange: !!u.must_change, id: u.id, name: u.name, role: 'haru-admin' });
+        // 절대 시각으로 계산 — 처리 시간만큼 계정 기한을 넘지 않게
+        const t0 = Date.now(), until = u.must_change ? Math.min(t0 + 15 * 60000, u.temp_until || Infinity) : t0 + 12 * 3600000;
+        return send(200, { ...issue(u, 'session', '웹 로그인', 0, until), mustChange: !!u.must_change, id: u.id, name: u.name, role: 'haru-admin' });
       }
       if (local && isStudentPath(p)) { const out = await student(req, url, p, m); return send(out.status, out.body); }
       if (p.startsWith('/api/') || p === '/mcp') {
@@ -162,6 +164,9 @@ export async function createStaffServer(config) {
           const record = db.prepare('SELECT * FROM users WHERE id=?').get(u.id);
           if (typeof b.currentPassword !== 'string' || Buffer.byteLength(b.currentPassword) > 256 || !validPassword(b.password)) fail(400, '새 비밀번호는 8자 이상 256바이트 이내로 입력해 주세요.');
           if (b.currentPassword === b.password || !timingSafeEqual(Buffer.from(hashPassword(b.currentPassword, record.salt), 'hex'), Buffer.from(record.hash, 'hex'))) fail(400, '현재 비밀번호와 새 비밀번호를 확인해 주세요.');
+          // 본문을 받는 사이 기한·세션이 끝났을 수 있다 — 저장 바로 앞에서 다시 본다
+          if (Date.now() >= u.expires) fail(401, '로그인이 만료됐습니다.');
+          if (tempExpired(record)) fail(403, '처음 암호 기한(3일)이 지났습니다. 대표에게 다시 받아 주세요.');
           const salt = token();
           db.prepare('UPDATE users SET salt=?,hash=?,must_change=0,temp_until=0,revision=revision+1 WHERE id=?').run(salt, hashPassword(b.password, salt), u.id);
           db.prepare('DELETE FROM credentials WHERE user_id=?').run(u.id);
@@ -239,15 +244,15 @@ export async function createStaffServer(config) {
       else if (p === '/haru/plan.js' || p === '/haru/icon.svg') file = p.slice(1);
       else if (p.startsWith('/haru/v2/') && !p.includes('%') && /\.(html|css|js|json|svg|png|jpg)$/.test(p.endsWith('/') ? p + 'index.html' : p)) file = (p.endsWith('/') ? p + 'index.html' : p).slice(1);
       else if (local && p === '/haru') { res.writeHead(302, { Location: '/haru/' }); return res.end(); }
-      else if (local && HARU_FILES.includes(p === '/haru/' ? 'index.html' : p.slice('/haru/'.length))) file = 'haru/' + (p === '/haru/' ? 'index.html' : p.slice('/haru/'.length));
+      else if (local && p.startsWith('/haru/') && HARU_FILES.includes(p === '/haru/' ? 'index.html' : p.slice('/haru/'.length))) file = 'haru/' + (p === '/haru/' ? 'index.html' : p.slice('/haru/'.length));
       else if (local && p.startsWith('/haru/')) fail(404, '없는 주소입니다.');
       else if (p.startsWith('/haru/')) { res.writeHead(302, { Location: 'https://wb-reading.whdudwns33.workers.dev' + p + url.search }); return res.end(); }
       else fail(404, '없는 주소입니다.');
       const full = path.resolve(ROOT, file);
       if (!full.startsWith(ROOT + path.sep)) fail(403, '허용되지 않은 파일입니다.');
       let content;
-      // 실제 경로로 한 번 더 — 허용 자리에 심볼릭 링크가 놓여도 저장소 밖 파일을 내주지 않게
-      try { if (!(await realpath(full)).startsWith(await realpath(ROOT) + path.sep)) fail(403, '허용되지 않은 파일입니다.'); content = await readFile(full); }
+      // 실제 경로가 허용한 그 파일 자체여야 한다 — 허용 자리에 심볼릭 링크가 놓이면(저장소 안 다른 파일이라도) 내주지 않는다
+      try { if ((await realpath(full)) !== path.join(await realpath(ROOT), file)) fail(403, '허용되지 않은 파일입니다.'); content = await readFile(full); }
       catch (e) { if (e.status) throw e; fail(404, '파일이 없습니다.'); }
       if (p === '/admin/haru-admin.html') {
         content = content.toString().replace("function renderLogin(msg){", "function renderLogin(msg){location.replace('/haru/staff/');return;");
