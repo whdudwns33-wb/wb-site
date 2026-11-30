@@ -15,6 +15,20 @@ var WBKOCHECK = (function () {
 
   function nonEmpty(s) { return typeof s === 'string' && s.trim().length > 0; }
 
+  function blankSlotInRange(context) {
+    if (context.slot == null) return true;  // 슬롯 없이 문장 끝에 입력하는 기존 팩
+    var groups = (String(context.text || '').match(/□+/g) || []).length;
+    return Number.isInteger(context.slot) && context.slot >= 0 && context.slot < groups;
+  }
+
+  function checkBlankContext(context, at, err, warn) {
+    if (!blankSlotInRange(context)) err(at + ' slot이 문맥의 □ 묶음 범위를 벗어났어요.');
+    if (!nonEmpty(context.text)) warn(at + ' text(문맥)가 없어요 — 학생이 무엇을 채우는지 알 수 없어요.');
+    else if ((context.text.match(/\p{Script=Hangul}/gu) || []).length <= 2) {
+      warn(at + ' 문맥 부족 — 빈칸 밖의 한글이 2자 이하예요.');
+    }
+  }
+
   function checkPack(pack, opts) {
     opts = opts || {};
     var errors = [], warns = [], summary = [];
@@ -86,7 +100,11 @@ var WBKOCHECK = (function () {
         else blankIds[b.id] = true;
         var ans = b.answers || [];
         if (!ans.length || !ans.every(nonEmpty)) err(bat + '(' + (b.id || '?') + ') answers가 비었어요.');
-        if (!nonEmpty(b.text)) warn(bat + ' text(문맥)가 없어요 — 학생이 무엇을 채우는지 알 수 없어요.');
+        var contextAt = bat + '(' + (b.id || '?') + ')';
+        checkBlankContext(b, contextAt, err, warn);
+        (b.alts || []).forEach(function (alt, n) {
+          checkBlankContext(alt, contextAt + '.alts[' + n + ']', err, warn);
+        });
         /* 이해완성·요약노트가 같은 핵심어를 두 번 뚫는다 — 하나로 병합해야 한다(§2.2-2) */
         var sig = (b.path || '') + '|' + ans.join('/');
         if (seenAnswer[sig]) warn(bat + ' 같은 핵심어 빈칸이 중복이에요(병합 대상): ' + ans.join('/'));
@@ -287,7 +305,7 @@ var WBKOCHECK = (function () {
   }
 
   return { PACK_ID_RE: PACK_ID_RE, KINDS: KINDS, COND_KINDS: COND_KINDS, ITEM_FORMATS: ITEM_FORMATS,
-    checkPack: checkPack, assemble: assemble };
+    checkPack: checkPack, assemble: assemble, blankSlotInRange: blankSlotInRange };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = WBKOCHECK;

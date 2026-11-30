@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { basicFixture, puriFixture } from './practice-fixtures.mjs';
+import { basicFixture, puriFixture, ln, pg, sp } from './practice-fixtures.mjs';
 import PC from '../pack-check.js';
 import { mergeBlanks, reanchor, reanchorSetMark, workIdFor, resolveSets, buildPack, writePack } from './build-pack.mjs';
 
@@ -199,6 +199,39 @@ t('본문이 없는 발췌는 못 살린다 — 지문 없는 지문 세트를 �
   assert.ok(r.stillPending.some((p) => p.setId === 's-01'));
 });
 
+t('빈 배열만 있는 발췌는 제목·정본이 있어도 검수에 남긴다', () => {
+  const work = { workId: 'w-lamp', title: '등불의 약속', hasCanon: true, text: { paragraphs: ['정본의 다른 본문.'] } };
+  const results = res('puri', { sets: [], review: { pending: [
+    pendSet('s-01', [{ title: work.title, kind: 'excerpt', text: { stanzas: [{ no: 1, lines: [' '] }] } }]),
+  ] } });
+  const r = resolveSets(results, [work]);
+  assert.deepStrictEqual(results[0].out.sets, []);
+  assert.strictEqual(r.stillPending[0].setId, 's-01');
+});
+
+t('문항의 지문을 확인하고 범위 중 빠진 기호나 비어 있는 발췌를 검수로 보낸다', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ko-passage-'));
+  try {
+    const doc = puriFixture('concept2');
+    const row = doc.pages[0].lines.find((l) => l.y === 100);
+    row.spans[0].text = '㉠ 등불을 밝혔다.';
+    row.spans[1].text = '㉢ 그 빛이 강에 비쳤다.';
+    const first = doc.pages[0].lines.filter((l) => l.y === 220).map((l) => l.spans[0]);
+    first[0].text = 'Q1. ㉠~㉢에 대한 설명은?';
+    first[1].text = 'Q2. ㉣에 대한 설명은?㉣ 멀리서 불빛이 깜빡였다.';
+    doc.pages[1].lines = doc.pages[1].lines.filter((l) => l.y !== 100);
+    fs.writeFileSync(path.join(dir, 'puri.json'), JSON.stringify(doc));
+    const result = buildPack(dir);
+    assert.deepStrictEqual(result.errors, []);
+    assert.deepStrictEqual(result.pack.items.map((i) => i.source.no), [2]);
+    assert.strictEqual(result.pack.sets.length, 1);
+    const missing = result.review.dropped.find((d) => d.no === 1);
+    assert.strictEqual(missing.reason, 'missing-passage-mark');
+    assert.deepStrictEqual(missing.missingMarks, ['㉡']);
+    assert.ok(result.review.dropped.some((d) => d.no === 3 && d.reason === 'empty-passage' && d.item.choices.length === 4));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 t('제목 생략 본문은 다른 파일의 본문과 유일하게 일치할 때만 잇는다', () => {
   const lines = ['창문을 열자 파란 종이배가 하늘로 날아갔다', '나는 그 배에 오늘의 약속을 하나씩 적었다'];
   const results = [{ series: 'danwon', out: { sets: [], review: {
@@ -217,6 +250,29 @@ t('제목 생략 본문은 다른 파일의 본문과 유일하게 일치할 때
   assert.strictEqual(resolveSets(ambiguous, []).inferred.length, 0, '같은 본문에 제목이 둘이면 추측하면 안 된다');
 });
 
+t('문제지의 출처를 우선하고, 풀이 예제의 본문과 머리말이 같은 소단원일 때만 대조에 쓴다', () => {
+  const lines = ['종이배를 띄우던 아이가 높이 떠오른 달을 내려다보았다', '조용해진 강물은 맑은 달빛을 싣고 멀리 흘러갔다'];
+  const unmatched = ['산 너머 밝은 빛을 본 동생이 낯선 종소리에 귀를 기울였다', '기러기 떼가 새벽 하늘의 붉은 구름 속으로 날아갔다'];
+  const results = [
+    { series: 'danwon', out: { sets: [], review: {
+      pending: [pendSet('s-01', [{ label: '', title: '' }]), pendSet('s-02', [{ label: '', title: '' }])],
+      candidates: [{ kind: 'setText', setId: 's-01', lines }, { kind: 'setText', setId: 's-02', lines: unmatched }],
+    } } },
+    { series: 'danwon', out: { meta: { roundTitle: '비유와 운율 익히기(1회)' }, sets: [], review: {
+      pending: [pendSet('s-03', [{ label: '', title: '' }])],
+      candidates: [{ kind: 'setText', setId: 's-03', lines: unmatched }],
+    } } },
+    { series: 'seosul', out: { review: { candidates: [{ kind: 'setText', title: '강과 종이배', body: lines }] } } },
+    { series: 'concept2', extractor: 'puri', out: { review: {
+      candidates: [{ kind: 'setText', title: '비유와 운율 익히기', body: lines.concat(unmatched) }],
+    } } },
+  ];
+  const result = resolveSets(results, [{ workId: 'w-known', title: '꼭대기 교실', hasCanon: true }]);
+  assert.strictEqual(result.inferred[0].title, '강과 종이배');
+  assert.strictEqual(result.inferred.find((s) => s.setId === 's-03').title, '비유와 운율 익히기');
+  assert.deepStrictEqual(result.stillPending.map((p) => p.setId), ['s-02']);
+});
+
 t('시의 제목을 모른다고 유일한 소설에 붙이지 않는다', () => {
   const results = res('danwon', { sets: [], review: {
     pending: [pendSet('s-01', [{ title: '창작 소설', kind: 'excerpt', text: { paragraphs: ['소설 본문'] } }]),
@@ -224,6 +280,89 @@ t('시의 제목을 모른다고 유일한 소설에 붙이지 않는다', () =>
     candidates: [{ kind: 'setText', setId: 's-02', lines: ['짧은 시의 행'] }] } });
   const r = resolveSets(results, []);
   assert.ok(r.stillPending.some((p) => p.setId === 's-02'));
+});
+
+t('빈칸이 없는 팩에는 소단원 머리말로 이해완성 개념을 살린다', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ko-ihae-'));
+  const addIhae = (name, heading, answerColor) => {
+    const sp = (x, text, color = '#000000') => ({ x, text, size: 9.1, color, w: text.length * 8 });
+    const doc = { pages: [
+      { no: 1, width: 595, lines: [{ y: 40, spans: [sp(40, '[이해완성]')] },
+        { y: 62, spans: [sp(40, '중2 국어 ' + heading)] }] },
+      { no: 2, width: 595, lines: [{ y: 115, spans: [sp(40, '주제'), sp(120, '경청', answerColor)] }] },
+      { no: 3, width: 595, lines: [{ y: 115, spans: [sp(40, '먼저 '), sp(78, '메모', answerColor),
+        sp(94, '하고 의견을 나눈다.')] }] },
+    ] };
+    fs.writeFileSync(path.join(dir, name + '.json'), JSON.stringify(doc));
+  };
+  try {
+    addIhae('section', '1-1. 서로의 말을 듣기', '#ffffff');
+    addIhae('no-answer', '1-2. 함께 말하기', '#000000');
+    const result = buildPack(dir);
+    assert.deepStrictEqual(result.errors, []);
+    assert.deepStrictEqual(result.pack.works.map((w) => w.title), ['서로의 말을 듣기']);
+    assert.deepStrictEqual(result.pack.works[0].blanks.map((b) => b.answers[0]), ['경청', '메모']);
+    assert.strictEqual(result.review.recoveredIhae.length, 1);
+    assert.deepStrictEqual(result.review.pending.map((p) => p.file), ['no-answer.json']);
+
+    addIhae('work', '1-3.(1) 종이배', '#ffffff');
+    const withNamedWork = buildPack(dir);
+    assert.deepStrictEqual(withNamedWork.pack.works.map((w) => w.title), ['종이배']);
+    assert.strictEqual(withNamedWork.pack.works[0].blanks.length, 2);
+    assert.deepStrictEqual(withNamedWork.review.recoveredIhae, []);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+t('소단원 복원 빈칸이 모두 격리돼도 기존 지문 전용 작품과 세트·문항은 남는다', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ko-ihae-quarantine-'));
+  const title = '별빛 우체통';
+  const write = (file, pages) => fs.writeFileSync(path.join(dir, file + '.json'), JSON.stringify({ pages }));
+  const addIhae = (answer) => write('ihae', [
+    pg(1, [ln(40, sp(40, '[이해완성]')), ln(62, sp(40, '중2 국어 1-1. ' + title))]),
+    pg(2, [ln(115, sp(40, '주제'), sp(120, answer, 9.1, '#ffffff'))]),
+  ]);
+  try {
+    for (const count of [3, 4]) {
+      const questions = Array.from({ length: count }, (_, i) => i + 1);
+      write('danwon-' + count, [pg(1, [
+        ln(45, sp(60, '[단원집중]')),
+        ln(100, sp(60, '※ 다음 글을 읽고 물음에 답하시오.', 7.9)),
+        ln(125, sp(150, title)), ln(145, sp(253, '윤여름')),
+        ln(170, sp(70, '나는 빈 우체통에 밤하늘을 그려 넣었다.')),
+        ...questions.flatMap((n) => {
+          const y = 230 + (n - 1) * 130;
+          return [ln(y, sp(60, n + '.', 13.7, '#191919')),
+            ln(y + 6, sp(86, '윗글의 내용과 어울리는 것은?')),
+            ...['① 지붕', '② 구름', '③ 우체통', '④ 골목', '⑤ 창문']
+              .map((c, i) => ln(y + 25 + i * 16, sp(70, c)))];
+        }),
+      ]), pg(2, questions.flatMap((n) => [
+        ln(80 + n * 70, sp(66, n + ') [정답] ③', 7.9)),
+        ln(100 + n * 70, sp(66, '[해설] 우체통에 그림을 그렸다.', 7.9)),
+      ]))]);
+    }
+    const { pack: baseline } = buildPack(dir);
+    assert.deepStrictEqual(baseline.works.map((w) => [w.title, w.hasCanon]), [[title, false]]);
+    assert.strictEqual(baseline.sets.length, 2);
+    assert.strictEqual(baseline.items.length, 7);
+    assert.ok(baseline.items.every((item) => baseline.sets.some((set) => set.setId === item.setId)));
+
+    addIhae('상상');
+    const { pack: recovered } = buildPack(dir);
+    assert.strictEqual(recovered.works[0].hasCanon, true);
+    assert.deepStrictEqual(recovered.works[0].blanks.map((blank) => blank.answers), [['상상']]);
+
+    addIhae('\uE000');
+    const { pack, review, errors } = buildPack(dir);
+    assert.deepStrictEqual([pack.sets.length, pack.items.length], [2, 7]);
+    assert.deepStrictEqual(pack.works, baseline.works);
+    assert.deepStrictEqual(pack.sets, baseline.sets);
+    assert.deepStrictEqual(pack.items, baseline.items);
+    assert.deepStrictEqual(errors, []);
+    assert.deepStrictEqual(PC.checkPack({ ...pack.meta, works: pack.works, sets: pack.sets, items: pack.items }).errors, []);
+    assert.deepStrictEqual(review.quarantined.map(({ kind, reason, codes, entry }) =>
+      [kind, reason, codes, entry.answers]), [['blank', 'private-use', ['U+E000'], ['\uE000']]]);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 t('여러 객관식 상품과 서술형 회차의 id를 가르고 미지원·손상 파일은 경고로 넘긴다', () => {
@@ -280,6 +419,35 @@ t('여러 객관식 상품과 서술형 회차의 id를 가르고 미지원·손
     assert.strictEqual(JSON.parse(mcCli.stdout).items[0].source.series, '최다빈출 공략');
 
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+t('반복 문맥의 초과 slot과 미확인 글자는 조립 때 검수로 옮긴다', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ko-review-'));
+  const sp = (x, text, color = '#000000') => ({ x, text, size: 9.1, color, w: text.length * 8 });
+  const ln = (y, ...spans) => ({ y, spans });
+  try {
+    const maskedRow = (y, left, right) => ln(y, sp(40, '주제'), sp(120, left, '#ffffff'),
+      sp(150, ','), sp(170, right, '#ffffff'));
+    const page = (no, lines) => ({ no, width: 595, height: 842, lines });
+    const pages = [page(1, [
+      ln(45, sp(60, '중3 국어 1-1.새벽의 정원')),
+      ln(90, sp(60, '이해 전략 핵심 내용을 파악하자!!')),
+      ln(120, sp(40, '주제'), sp(120, '들판의 '), sp(195, '평화', '#ffffff')),
+    ]), page(2, [
+      maskedRow(120, '새잎', '바람'), maskedRow(150, '돌담', '노을'),
+      ln(180, sp(40, '제재'), sp(120, '어느 별을 \uE000 살핀다'), sp(280, '샛별', '#ffffff')),
+    ])];
+    fs.writeFileSync(path.join(dir, 'concept.json'), JSON.stringify({ pages }));
+    const { pack, review } = buildPack(dir);
+    const moved = review.quarantined;
+    assert.deepStrictEqual(moved.filter((x) => x.reason === 'blank-slot').map((x) => x.id),
+      ['w-01:bl-005', 'w-01:bl-006']);
+    assert.ok(moved.some((x) => x.reason === 'private-use' && x.codes.includes('U+E000')));
+    assert.ok(pack.works[0].blanks.length > 0);
+    assert.doesNotMatch(JSON.stringify(pack), /\p{Co}/u);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 t('재실행에서 빠진 JSON은 팩에서 빼되 검수 쪽에 보존한다', () => {
@@ -375,6 +543,15 @@ t('보조 상품 파일 하나의 경계 실패는 경고로 내리고 문항 �
     assert.ok(result.warns.some((w) => w.includes('문항 전용 팩')));
     const checked = PC.checkPack({ ...result.pack.meta, works: result.pack.works, sets: result.pack.sets, items: result.pack.items });
     assert.deepStrictEqual(checked.errors, []);
+
+    danwon.pages[0].lines.find((l) => l.y === 265).spans[0].text += ' \u{F0000}';
+    fs.writeFileSync(path.join(dir, 'danwon.json'), JSON.stringify(danwon));
+    const damaged = buildPack(dir);
+    assert.strictEqual(damaged.pack.items.length, 1, '지문과 무관한 단독 문항은 남는다');
+    assert.strictEqual(damaged.pack.sets.length, 0);
+    assert.ok(damaged.review.quarantined.some((r) => r.kind === 'set' && r.codes.includes('U+F0000')));
+    assert.ok(damaged.review.quarantined.some((r) => r.kind === 'item' && r.reason === 'quarantined-set'));
+    assert.doesNotMatch(JSON.stringify(damaged.pack), /\p{Co}/u);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 

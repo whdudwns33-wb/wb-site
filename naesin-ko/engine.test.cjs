@@ -172,6 +172,11 @@ t('테이퍼링(D-1)은 새 학습을 내지 않는다', () => {
 t('서술형은 D-14부터 매일 배정된다', () => {
   const pack = mkPack(5, 5, 1);
   assert.strictEqual(E.planDay(pack, {}, { examDate: '2026-09-20' }, d1, {}).essay, 0); // D-18
+  /* 팩에 서술형 문항이 없으면 시험 창 안이어도 서술형 몫 0 — 요약(note)도 0 */
+  const noEssay = Object.assign({}, pack, { items: [{ format: 'mcq' }] }), d2 = new Date('2026-09-19T09:00:00+09:00');
+  const pe = E.planDay(noEssay, {}, { examDate: '2026-09-20' }, d2, {});
+  assert.strictEqual(pe.essay, 0); assert.ok(/서술형 0$/.test(pe.note));
+  assert.ok(E.planDay(Object.assign({}, pack, { items: [{ format: 'essay' }] }), {}, { examDate: '2026-09-20' }, d2, {}).essay >= 1);
   assert.ok(E.planDay(pack, {}, { examDate: '2026-09-15' }, d1, {}).essay >= 1);        // D-13
 });
 t('서술형 배점이 높은 시험은 D-21부터 배정한다', () => {
