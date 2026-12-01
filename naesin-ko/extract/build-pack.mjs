@@ -379,9 +379,11 @@ export function resolveSets(results, works, opts) {
         let byInference = false;
         let match = null;
         let bySection = false;
-        if (!title) match = matchedTitle(cand, sectionTitle);
+        if (!title && r.series !== 'mock') match = matchedTitle(cand, sectionTitle);
         const isExcerpt = w.kind === 'excerpt' || cand.kind2 === 'excerpt' || cand.prose;
-        if (!title && (match || isExcerpt && soleExcerpt)) { title = match || soleExcerpt; byInference = true; }
+        if (!title && r.series !== 'mock' && (match || isExcerpt && soleExcerpt)) { title = match || soleExcerpt; byInference = true; }
+        // 여러 단원을 섞은 시험지는 작품명을 추정하지 않고 지면의 제시문대로 담는다.
+        if (!title && r.series === 'mock') title = '제시문 ' + (exN + 1);
         if (!title && sectionFallback) { title = sectionFallback; byInference = true; bySection = true; }
         if (!title) { ok = false; return; }
 
@@ -441,6 +443,7 @@ export function resolveSets(results, works, opts) {
 export function buildPack(dir, opts) {
   opts = opts || {};
   const packId = opts.packId || path.basename(dir.replace(/\/+$/, ''));
+  const mockId = packId.match(/^(\d{4})-[a-z0-9-]+-m[1-3]-[12]-MOCK$/);
   const errors = [], warns = [], report = [], todo = [];
   if (!PACK_ID_RE.test(packId)) {
     errors.push(`폴더 이름이 팩 id 형식이 아니에요: '${packId}' — 영문 소문자·숫자·하이픈 3~60자.` +
@@ -522,7 +525,9 @@ export function buildPack(dir, opts) {
     const o = { workIds, sourceSeries: U.SERIES_LABEL[f.series], sourceFile: base };
     if (scope) o.scope = scope;
     /* 같은 시리즈 파일이 여럿이면(단원집중 1~5회, 서술형 01~03) 문항·세트 번호가 겹친다 — 파일마다 scope 를 가른다 */
-    if (perSeries[f.extractor] > 1) {
+    if (f.series === 'mock') {
+      o.scope = U.mockHeading(f.doc).scope;
+    } else if (perSeries[f.extractor] > 1) {
       seen[f.extractor] = (seen[f.extractor] || 0) + 1;
       o.scope = (scope ? scope + '-' : '') + 'f' + String(seen[f.extractor]).padStart(2, '0');
     }
@@ -546,7 +551,8 @@ export function buildPack(dir, opts) {
   });
 
   const meta = mergeMeta(results.map((r) => r.out.meta).concat([metaTxt]));
-  if (!metaTxt.revision) {
+  const revision = metaTxt.revision || mockId?.[1];
+  if (!revision) {
     todo.push('개정 연도(revision)가 자료 어디에도 인쇄돼 있지 않아요 — _meta.txt 에 `revision: 2022` 처럼 적어 주세요.');
   }
 
@@ -779,11 +785,11 @@ export function buildPack(dir, opts) {
   const pack = {
     meta: {
       packId,
-      revision: metaTxt.revision ? Number(metaTxt.revision) : null,
+      revision: mockId ? revision : revision ? Number(revision) : null,
       publisher: metaTxt.publisher || (meta.publisher ? `${meta.publisher}(${meta.publisherAuthor})` : ''),
       grade: metaTxt.grade || meta.grade || '',
       semester: metaTxt.semester || meta.semester || '',
-      unit: metaTxt.unit || (meta.unit ? `${meta.unit}. ${meta.unitTitle || ''}`.trim() : ''),
+      unit: metaTxt.unit || (mockId ? '시험 대비 모의고사' : meta.unit ? `${meta.unit}. ${meta.unitTitle || ''}`.trim() : ''),
       source: {
         provider: '족보닷컴(교육지대㈜)',
         producedAt: meta.madeAt || '',
@@ -865,16 +871,17 @@ export function writePack(out, pack, review) {
 const invokedDirectly = process.argv[1] && /build-pack\.mjs$/.test(process.argv[1]);
 if (invokedDirectly) {
   const argv = process.argv.slice(2);
-  const dir = argv.find((a) => !a.startsWith('--'));
   const opt = (n) => { const i = argv.indexOf('--' + n); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : undefined; };
-  if (!dir) {
-    console.error('사용법: node naesin-ko/extract/build-pack.mjs <단원 폴더> [--out <내보낼 곳>]\n' +
+  const dir = argv.find((a, i) => !a.startsWith('--') && !['--id', '--out'].includes(argv[i - 1]));
+  const packId = opt('id'), outDir = opt('out');
+  if (!dir || (argv.includes('--id') && (!packId || !outDir))) {
+    console.error('사용법: node naesin-ko/extract/build-pack.mjs <자료 폴더> [--out <내보낼 곳>] [--id <팩 id>]\n' +
       '폴더 규칙은 docs/자료-폴더-표준.md 를 보세요.');
     process.exit(1);
   }
   if (!fs.existsSync(dir)) { console.error(`폴더가 없어요: ${dir}`); process.exit(1); }
 
-  const r = buildPack(dir, opt('out') ? { spansDir: path.join(opt('out'), '_spans') } : undefined);
+  const r = buildPack(dir, { packId, spansDir: outDir && path.join(outDir, '_spans') });
   const say = (s) => process.stderr.write(s + '\n');
   say('\n[단원 팩 초안]');
   r.report.forEach((x) => say('  ' + x));
@@ -888,7 +895,7 @@ if (invokedDirectly) {
 
   /* 팩과 검수 부속물을 **다른 디렉터리**에 쓴다. pack-validate 는 팩 루트의 *.json 과
      works/ 한 겹만 읽으므로 review/ 는 검증에도 업로드에도 절대 섞이지 않는다. */
-  const out = opt('out') || path.join(dir, '_build');
+  const out = outDir || path.join(dir, '_build');
   const packDir = path.join(out, 'pack'), reviewDir = path.join(out, 'review');
   writePack(out, r.pack, r.review);
 
