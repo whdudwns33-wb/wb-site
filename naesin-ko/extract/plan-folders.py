@@ -34,8 +34,13 @@ def place_high(parts):
     if (grade == '고1') != subject.startswith('공통국어'):
         return None
     unit = re.match(r'^\[[^]]+\]\s*(\d+)[-.]', name)
-    filename_subject = name.rsplit(')', 1)[-1].lstrip(' _')
-    if not unit or filename_subject != (('고1 공통국어' if grade == '고1' else subject) + '.pdf'):
+    imprint = re.search(r'_([^_()]+\([^()]+\))[ _]+(.+)\.pdf$', name)
+    if not unit or not imprint or imprint[2] != ('고1 공통국어' if grade == '고1' else subject):
+        return None
+    # 문학 풀이완성의 저자 오기는 지면 머리말과 같은 좌표의 이해·실력완성 자료로 확인했다.
+    known_typo = (publisher == '미래엔(방민호)' and subject == '문학' and
+                  imprint[1] == '미래엔(신유식)' and name.startswith('[풀이완성] '))
+    if imprint[1] != publisher and not known_typo:
         return None
     year = '2015' if subject in ('독서', '화법과 작문', '언어와 매체') else '2022'
     if grade == '고1':
@@ -87,6 +92,7 @@ def selftest():
     assert place('./고2·3/미래엔 방민호/개념완성/독서와 작문/[실력완성] 3-2.가상_미래엔(방민호) 독서와 작문.pdf') == '고2·3 미래엔(방민호) 독서와 작문 학기 미지정/2022-mirae-bangminho-h23-reading-writing-U3'
     assert place('./고2·3/비상 이관규/개념완성/독서/[이해완성] 1-1.가상_비상(이관규) 독서.pdf') == '고2·3 비상(이관규) 독서 학기 미지정/2015-bisang-leegwangyu-h23-reading-U1'
     assert place('./고2·3/미래엔 방민호/개념완성/문학/[이해완성] 1-1.가상_미래엔(방민호) 독서.pdf') is None
+    assert place('./고2·3/미래엔 방민호/개념완성/문학/[이해완성] 1-1.가상_미래엔(신유식) 문학.pdf') is None
     print('plan-folders 자체 점검 통과')
 
 

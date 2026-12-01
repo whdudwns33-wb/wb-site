@@ -189,6 +189,13 @@ t('zb 문항번호는 색이 아니라 크기로 잡는다 — 검정 1pt 인 �
   assert.strictEqual(U.stripItemIds('zb7) 이 시의 화자는?'), '이 시의 화자는?');
 });
 
+t('고등 실력완성의 13.8pt 문항 번호로 반복 표지 없는 교사용 절을 찾는다', () => {
+  const number = (n) => ln(110, [sp(60, n + '.', { size: 13.8, color: '#191919' })]);
+  const doc = { pages: [pg(1, [number(1)]), pg(2, [number(2)]), pg(3, [number(1)])] };
+  assert.deepStrictEqual(U.itemMarkers(doc.pages[1].lines).map((m) => m.no), [2]);
+  assert.deepStrictEqual(U.practiceHalves(doc).teacher.map((p) => p.no), [3]);
+});
+
 t('해설 마커 N) 은 저작권 고지의 1) 과 크기로 갈린다', () => {
   const lines = [
     ln(120, [sp(66.7, '1)', { size: 7.9 }), sp(77.5, '[정답] ⑤')]),

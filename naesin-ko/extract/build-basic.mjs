@@ -85,8 +85,11 @@ export function buildBasic(doc, opts = {}) {
     })).replace(/^\[정답\]\s*[①-⑤]\s*/, '');
     if (body) solutions[b.no].body = body;
   });
+  const bodySizes = [7.9, 8.8, 9.0, 9.1];
+  // 고등 실력완성은 같은 크기의 선지 위에 발문을 9.2pt 또는 9.6pt로 인쇄한다.
+  if (series === '실력완성' && meta.subject && meta.subject !== '국어') bodySizes.push(9.2, 9.6);
   const out = buildDanwon({ ...doc, pages: halves.student }, { ...opts, sourceSeries: series,
-    scope: 'bs-' + (opts.scope || meta.subUnit || 'u'), bodySizes: [7.9, 8.8, 9.0, 9.1], solutions });
+    scope: 'bs-' + (opts.scope || meta.subUnit || 'u'), bodySizes, solutions });
   out.series = 'basic';
   out.review.extraction = { recognized: U.columnRows(halves.student).filter((r) => U.itemMarkers([r]).length).length,
     teacherQuestions: blocks.length, studentPages: halves.student.length, teacherPages: halves.teacher.length };

@@ -430,13 +430,13 @@ export function mastheadHalves(doc) {
 
 /* ── 문제집 계열 마커 ── */
 
-/* 문항 번호 'N.' — #191919 size 13.7. 이 색·크기 조합은 두 문제집에만, 이 용도로만 쓰인다. */
+/* 문항 번호 'N.' — #191919. 고등 실력완성에는 13.8pt로 조판한 자료도 있다. */
 export function itemMarkers(lines) {
   const out = [];
   for (const l of lines) {
     for (const s of l.spans) {
       const t = (s.text || '').trim();
-      if (s.color === '#191919' && s.size === 13.7 && /^\d{1,3}\.$/.test(t)) {
+      if (s.color === '#191919' && (s.size === 13.7 || s.size === 13.8) && /^\d{1,3}\.$/.test(t)) {
         out.push({ no: parseInt(t, 10), x: s.x, y: l.y });
       }
     }
