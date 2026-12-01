@@ -284,6 +284,20 @@ t('고등 과목 배지와 오른쪽 단원 제목을 함께 읽고 속쪽 반�
   assert.strictEqual(U.readLine(badge, { decoy: U.makeDecoy(doc.pages[0], 'ihae') }).answers.length, 0);
 });
 
+t('겹쳐 찍힌 고등 표지 제목은 단독으로 인쇄된 쪽과 대조한다', () => {
+  const badge = sp(78, '공통국어', { color: '#ffffff', size: 9.6 });
+  const otherBadge = sp(75, '공통국어1', { color: '#ffffff', size: 9.6 });
+  const title = sp(195, '1-2. 별의 움직임을 관찰하고 기록하기', { w: 155, size: 11 });
+  const overprint = sp(188, '2-1. 이전 단원 제목', { w: 100, size: 11 });
+  const doc = { pages: [
+    pg(1, [ln(56, [otherBadge, badge]), ln(65, [overprint, title])]), pg(2, []),
+    pg(3, [ln(56, [badge]), ln(65, [title])]), pg(4, []),
+  ] };
+  assert.deepStrictEqual(U.sectionStarts(doc), [1, 3]);
+  assert.strictEqual(U.headerMeta(doc).subUnit, '1-2');
+  assert.strictEqual(U.headerMeta(doc).roundTitle, '별의 움직임을 관찰하고 기록하기');
+});
+
 t('머리말 메타는 마스트헤드와 단원 코드가 한 줄에 와도 둘 다 읽는다', () => {
   const doc = { pages: [
     pg(1, [ln(46.5, [sp(194, '천재(노미숙)2-1')]), ln(65.4, [sp(102, '중2 국어 1.문학을 펼치면(01)')])]),

@@ -378,16 +378,28 @@ export function colLeft(lines) {
 const MASTHEAD = /((중|고)\s*\d\s*\|?\s*국어|국어\s*\|?\s*(중|고)\s*\d)/;
 const HIGH_SUBJECT = /^(?:공통국어(?:[12])?|문학|독서(?:와 작문)?|화법과 (?:언어|작문)|언어와 매체)$/;
 const UNIT_HEADING = /^(\d+)(?:-(\d+))?(?:\.|\s+)\s*(?:\((\d+)\))?\s*(.+)$/;
+const compactHeading = (s) => s.replace(/\s+/g, '');
 function highMasthead(page) {
   const top = page.lines.filter((l) => l.y >= HEAD_BAND && l.y < MAST_BAND);
   const width = page.width || 595;
-  const badge = top.find((l) => l.spans.length && l.spans.every((s) => s.x < width * 0.3 && isPale(s)) &&
-    HIGH_SUBJECT.test(joinSpans(l.spans).replace(/\s+/g, ' ').trim()));
-  /* 고등 표지에는 왼쪽 흰색 과목 배지와 오른쪽 단원 제목이 같은 띠에 있다.
-     속쪽에도 단원 제목이 반복되므로 과목 배지까지 있어야 표지다. */
-  if (badge && top.some((l) => l.y >= badge.y && l.spans.some((s) => s.x > width * 0.35) &&
-      UNIT_HEADING.test(joinSpans(l.spans)))) {
-    return { badge, subject: joinSpans(badge.spans).replace(/\s+/g, ' ').trim() };
+  for (const badge of top) {
+    if (!badge.spans.length || !badge.spans.every((s) => s.x < width * 0.3 && isPale(s))) continue;
+    let subject = joinSpans(badge.spans).replace(/\s+/g, ' ').trim();
+    // 공통국어 표지의 겹쳐 찍힌 배지는 권호를 결정하는 근거로 쓰지 않는다.
+    if (badge.spans.every((s) => /^공통국어[12]?$/.test(s.text.trim()))) subject = '공통국어';
+    if (!HIGH_SUBJECT.test(subject)) continue;
+    for (const heading of top) {
+      if (heading === badge || heading.y < badge.y || heading.spans[0]?.x < width * 0.25) continue;
+      const groups = [];
+      for (const span of heading.spans) {
+        const last = groups.at(-1)?.at(-1);
+        if (!last || (/^\d+(?:-|\.)/.test(span.text.trim()) && span.x < last.x + last.w)) groups.push([]);
+        groups.at(-1).push(span);
+      }
+      const titles = groups.map(([first, ...rest]) => /^\d+-\d+\.?$/.test(first.text.trim())
+        ? first.text.trim() + ' ' + joinSpans(rest) : joinSpans([first, ...rest])).filter((t) => UNIT_HEADING.test(t));
+      if (titles.length) return { badge, subject, heading, titles };
+    }
   }
   return null;
 }
@@ -590,17 +602,23 @@ export function headerMeta(doc) {
      괄호 표기가 출판사로 잡힌다 — 실제로 그렇게 잡혔다. 메타는 지면 맨 위에만 있다.
      표지 쪽은 마스트헤드까지(80), 속쪽은 러닝헤더까지(55)만 본다. */
   const starts = sectionStarts(doc);
-  for (const p of doc.pages || []) {
+  const pages = doc.pages || [];
+  const covers = new Map(pages.map((p) => [p.no, highMasthead(p)]));
+  const single = [...covers.values()].find((h) => h && h.titles.length === 1)?.titles[0];
+  for (const p of pages) {
     const band = starts.includes(p.no) ? MAST_BAND : HEAD_BAND;
-    const high = highMasthead(p);
+    const high = covers.get(p.no);
     if (high && !meta.subject) meta.subject = high.subject;
     const splitGrade = mastGrade(p);
     if (splitGrade && !meta.grade) meta.grade = splitGrade;
     for (const l of p.lines) {
       if (l.y >= band) continue;
       /* zb 문항번호(1pt)는 지면에 없는 글자다 — 머리말에 섞이면 출판사로 오인된다 */
-      const t = stripChrome(joinSpans(l.spans.filter((s) => (s.size || 9) > TINY &&
+      let t = stripChrome(joinSpans(l.spans.filter((s) => (s.size || 9) > TINY &&
         !(splitGrade && [splitGrade[0], splitGrade[1]].includes(s.text.trim())))));
+      // 표지 제목이 두 겹이면 단독으로 찍힌 쪽에서도 같은 제목을 확인해야 한다.
+      if (l === high?.heading) t = high.titles.length === 1 ? high.titles[0] :
+        high.titles.find((title) => single && compactHeading(title) === compactHeading(single)) || '';
       if (!t || l === high?.badge || (!high && t.length > 40)) continue;
       /* 출판사(교과서 저자)와 학년-학기: '천재(노미숙)2-1' 또는 '천재(노미숙)' */
       const pub = t.match(/^(.{1,8}?)\(([^)]{1,12})\)(?:(\d)-(\d))?$/);
