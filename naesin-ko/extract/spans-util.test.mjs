@@ -298,15 +298,17 @@ t('겹쳐 찍힌 고등 표지 제목은 단독으로 인쇄된 쪽과 대조한
   assert.strictEqual(U.headerMeta(doc).roundTitle, '별의 움직임을 관찰하고 기록하기');
 });
 
-t('고등 이해완성의 하이픈 작품 코드를 소단원·작품명으로 읽는다', () => {
-  const doc = { pages: [pg(1, [
-    ln(56, [sp(78, '독서와 작문', { color: '#ffffff', size: 9.6 })]),
-    ln(65, [sp(262, '3-2-(1). 하루를 기록하기', { size: 11 })]),
-  ])] };
-  assert.deepStrictEqual(U.sectionStarts(doc), [1]);
-  const meta = U.headerMeta(doc);
-  assert.strictEqual(meta.subUnit, '3-2');
-  assert.strictEqual(meta.workTitle, '하루를 기록하기');
+t('고등 표지의 괄호 뒤 마침표를 소단원·작품 코드로 읽는다', () => {
+  for (const heading of ['3-2-(1). 하루를 기록하기', '3-2(1). 하루를 기록하기']) {
+    const doc = { pages: [pg(1, [
+      ln(56, [sp(78, '독서와 작문', { color: '#ffffff', size: 9.6 })]),
+      ln(65, [sp(262, heading, { size: 11 })]),
+    ])] };
+    assert.deepStrictEqual(U.sectionStarts(doc), [1]);
+    const meta = U.headerMeta(doc);
+    assert.strictEqual(meta.subUnit, '3-2');
+    assert.strictEqual(meta.workTitle, '하루를 기록하기');
+  }
 });
 
 t('머리말 메타는 마스트헤드와 단원 코드가 한 줄에 와도 둘 다 읽는다', () => {
