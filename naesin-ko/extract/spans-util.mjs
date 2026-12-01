@@ -397,7 +397,9 @@ function highMasthead(page) {
         groups.at(-1).push(span);
       }
       const titles = groups.map(([first, ...rest]) => /^\d+-\d+\.?$/.test(first.text.trim())
-        ? first.text.trim() + ' ' + joinSpans(rest) : joinSpans([first, ...rest])).filter((t) => UNIT_HEADING.test(t));
+        ? first.text.trim() + ' ' + joinSpans(rest) : joinSpans([first, ...rest]))
+        .map((t) => t.replace(/^(\d+-\d+)-(\(\d+\))\./, '$1.$2'))
+        .filter((t) => UNIT_HEADING.test(t));
       if (titles.length) return { badge, subject, heading, titles };
     }
   }

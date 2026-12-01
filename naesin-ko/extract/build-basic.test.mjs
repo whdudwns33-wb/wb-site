@@ -37,6 +37,9 @@ t('고등 실력완성의 큰 발문과 기존 크기 선지를 함께 읽는다
     }
     const stem = doc.pages[0].lines.flatMap((line) => line.spans).find((span) => span.text.endsWith('옳은 것은?'));
     stem.size = size;
+    for (const line of doc.pages[2].lines) {
+      for (const span of line.spans.filter((s) => s.color === '#ff0000')) span.color = '#d30000';
+    }
     const out = buildBasic(doc, { sourceSeries: '실력완성', workIds: { '등불의 약속': 'w-lamp' } });
     assert.equal(out.items[0].stem, stem.text);
     assert.equal(out.items[0].answer, 3);

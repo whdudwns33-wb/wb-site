@@ -4,6 +4,7 @@ import * as U from './spans-util.mjs';
 import { buildDanwon } from './build-danwon.mjs';
 
 const CIRCLED = '①②③④⑤';
+const CORRECTION_RED = ['#ff0000', '#d30000'];
 const textOf = (row, sizes = [7.9, 9.1]) => U.joinSpans(row.spans.filter((s) => sizes.includes(s.size)));
 const join = (rows) => U.stripChrome(rows.map((r) => r.text).join(''));
 
@@ -28,14 +29,14 @@ function inlineSolution(block) {
     if (symbol && CIRCLED.indexOf(symbol.text.trim()[0]) === parts.length) {
       current = { no: parts.length + 1, rows: [] }; parts.push(current);
     }
-    const right = row.spans.find((s) => s.color === '#ff0000' && s.size >= 8.5 && s.size <= 9.2 && /^[①-⑤]/.test(s.text.trim()));
+    const right = row.spans.find((s) => CORRECTION_RED.includes(s.color) && s.size >= 8.5 && s.size <= 9.2 && /^[①-⑤]/.test(s.text.trim()));
     if (right) answers.add(right.text.trim()[0]);
     if (current) current.rows.push(row);
   }
   const perChoice = {};
   parts.forEach((part) => {
     const rows = part.rows.map((r) => ({ text: U.joinSpans(r.spans.filter((s) => s.size >= 6.5 && s.size <= 7.5 &&
-      ['#ff0000', '#0000ff'].includes(s.color))) }));
+      (CORRECTION_RED.includes(s.color) || s.color === '#0000ff'))) }));
     const text = join(rows).replace(/^\s*[→↳]\s*/, '');
     if (text) perChoice[part.no] = text;
   });
