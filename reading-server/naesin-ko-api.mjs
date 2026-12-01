@@ -461,8 +461,8 @@ export async function handleNaesinKo(ctx) {
         essayWeight: Number.isFinite(w) && w >= 0 && w <= 1 ? w : null,
       };
     } else if (b.keepProfile === true && scope !== 'default') {
-      // 학생 탭에서는 시험일과 범위만 편집하므로 이전 개인 배점 설정을 보존한다.
-      const previous = await store.getExam(scope);
+      // 학생 탭에서는 시험일과 범위만 편집하므로 현재 적용되는 시험의 배점을 보존한다.
+      const previous = (await store.getExam(scope)) || (await store.getExam('default'));
       if (previous && previous.profile) rec.profile = previous.profile;
     }
     await store.putExam(scope, rec);
