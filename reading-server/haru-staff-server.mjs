@@ -164,7 +164,7 @@ export async function createStaffServer(config) {
           const record = db.prepare('SELECT * FROM users WHERE id=?').get(u.id);
           if (typeof b.currentPassword !== 'string' || Buffer.byteLength(b.currentPassword) > 256 || !validPassword(b.password)) fail(400, '새 비밀번호는 8자 이상 256바이트 이내로 입력해 주세요.');
           if (b.currentPassword === b.password || !timingSafeEqual(Buffer.from(hashPassword(b.currentPassword, record.salt), 'hex'), Buffer.from(record.hash, 'hex'))) fail(400, '현재 비밀번호와 새 비밀번호를 확인해 주세요.');
-          // 해시(scrypt, 수십 ms)를 먼저 계산한 뒤, 기한·세션·버전을 저장하는 그 UPDATE 의 조건으로 건다 — 확인과 저장 사이에 틈이 없게
+          // 해시(scrypt, 수십 ms)를 먼저 계산한 뒤 세션 만료를 보고, 계정 버전·처음 암호 기한은 저장하는 그 UPDATE 의 조건으로 건다 — 확인과 저장 사이에 틈이 없게
           const salt = token(), hash = hashPassword(b.password, salt), now2 = Date.now();
           if (now2 >= u.expires) fail(401, '로그인이 만료됐습니다.');
           const saved = db.prepare('UPDATE users SET salt=?,hash=?,must_change=0,temp_until=0,revision=revision+1 WHERE id=? AND revision=? AND (must_change=0 OR temp_until=0 OR temp_until>?)')
