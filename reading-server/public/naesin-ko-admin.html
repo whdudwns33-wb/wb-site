@@ -558,7 +558,7 @@ function bindStudents() {
       students = (await api('/admin/overview')).students || [];
       const schools = [...new Set(students.filter((s) => s.name && s.cls).map((s) => s.cls))].sort((a, b) => a.localeCompare(b, 'ko'));
       const selected = school.value;
-      school.innerHTML = '<option value="">전체 학교</option>' + schools.map((s) => `<option>${esc(s)}</option>`).join('');
+      school.innerHTML = '<option value="">전체 학교</option>' + schools.map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
       school.value = schools.includes(selected) ? selected : '';
       school.disabled = !schools.length;
       renderRoster();

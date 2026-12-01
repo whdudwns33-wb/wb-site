@@ -124,7 +124,7 @@ const overlay = {
   });
 
   await t('학생 명부·학교 QR·개인 시험과 공용 연동 처리가 각자의 대상만 사용한다', async () => {
-    const a = { code: 'OWN-A', name: '자체 <학생>', cls: '자체학교', grade: '중2' };
+    const a = { code: 'OWN-A', name: '자체 <학생>', cls: '자체  학교', grade: '중2' };
     const b = { code: 'OWN-B', name: '다른 학생', cls: '다른학교', grade: '중3' };
     const roster = [a, b], pending = [{ ...a, nonce: 'own-approve' }, { ...b, nonce: 'own-deny' }];
     const p = page({ '/api/admin/overview': { students: roster }, '/api/admin/pending': { pending } });
@@ -132,6 +132,7 @@ const overlay = {
     const event = { preventDefault() {} };
     await settle();
     assert.match(p.el('studentRows').innerHTML, /자체 &lt;학생&gt;.*중2/s);
+    assert.match(p.el('studentSchool').innerHTML, /<option value="자체  학교">/);
     p.el('studentSchool').value = a.cls; p.el('studentSchool').onchange();
     assert.doesNotMatch(p.el('studentRows').innerHTML, /OWN-B/);
     p.el('schoolQr').onclick();
