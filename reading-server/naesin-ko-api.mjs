@@ -460,6 +460,10 @@ export async function handleNaesinKo(ctx) {
         essayCount: Number.isFinite(es) && es >= 0 ? Math.min(100, Math.round(es)) : null,
         essayWeight: Number.isFinite(w) && w >= 0 && w <= 1 ? w : null,
       };
+    } else if (b.keepProfile === true && scope !== 'default') {
+      // 학생 탭에서는 시험일과 범위만 편집하므로 이전 개인 배점 설정을 보존한다.
+      const previous = await store.getExam(scope);
+      if (previous && previous.profile) rec.profile = previous.profile;
     }
     await store.putExam(scope, rec);
     return j(200, { ok: true, scope, exam: rec });

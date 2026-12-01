@@ -379,6 +379,9 @@
 
   /* ── 부팅 ── */
   function boot() {
+    // 학생 QR은 국어 주소로 열고, 승인과 계정 전환은 공용 연동 화면에 맡긴다.
+    var code = new URLSearchParams(location.search).get('c');
+    if (code) { location.replace('/?app=naesin-ko&c=' + encodeURIComponent(code)); return; }
     S.data = load();
     /* 인쇄물 QR — ?paper=<작품id>. 종이로 푼 주석 복원을 ○△× 로 들이는 화면으로 바로 간다(§4.4).
        주소는 지우지 않는다 — 새로고침해도 같은 화면이라야 학생이 헤매지 않는다. */

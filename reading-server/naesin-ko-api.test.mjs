@@ -130,6 +130,26 @@ await t('시험 프로파일은 범위를 벗어나면 null로 떨군다', async
   assert.strictEqual(r.body.exam.profile.mcCount, 21);
 });
 
+await t('학생 탭에서 시험일·범위를 저장해도 기존 개인 프로파일과 반 공통 시험은 유지된다', async () => {
+  const s = memStore(), profile = { mcCount: 20, essayCount: 4, essayWeight: 0.35 };
+  const common = { examDate: '2026-12-12', packIds: ['other-own-pack'] };
+  await s.putPack(PACK.packId, { pack: PACK });
+  await s.putExam('default', common);
+  await s.putExam('st-1', { ...common, profile });
+  const body = { scope: 'st-1', examDate: '2026-12-15', packIds: [PACK.packId], keepProfile: true };
+  const save = (data) => call(s, { path: '/api/naesin-ko/admin/exam', method: 'POST', who: ADMIN, getBody: async () => data });
+  assert.equal((await save(body)).status, 200);
+  const { exam, scope } = (await call(s, { path: '/api/naesin-ko/exam' })).body;
+  assert.equal(scope, 'student');
+  assert.equal(exam.examDate, body.examDate);
+  assert.deepEqual(exam.packIds, body.packIds);
+  assert.deepEqual(exam.profile, profile);
+  assert.deepEqual(await s.getExam('default'), common);
+  assert.equal((await save({ ...body, scope: 'st-2' })).body.exam.profile, undefined);
+  assert.deepEqual((await save({ ...body, profile: { ...profile, essayWeight: 0.4 } })).body.exam.profile, { ...profile, essayWeight: 0.4 });
+  assert.equal((await save({ ...body, keepProfile: false })).body.exam.profile, undefined);
+});
+
 await t('요약은 state와 별도 키에 저장되고, overview는 요약만 읽는다(§8 저장 예산)', async () => {
   const s = memStore();
   await call(s, { path: '/api/naesin-ko/state', method: 'PUT',

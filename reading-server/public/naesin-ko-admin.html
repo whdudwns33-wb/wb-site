@@ -30,6 +30,41 @@
     .stat b{display:block;font-size:22px;color:var(--green)}
     .stat span{font-size:12px;color:var(--muted);font-weight:800}
     .tbl{overflow-x:auto}
+    .admin-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-bottom:16px;padding:4px;border:1px solid var(--line);border-radius:12px;background:var(--soft)}
+    .admin-tabs button{min-height:44px;padding:5px;border:0;border-radius:8px;background:transparent;color:var(--green);font-size:14px;font-weight:800}
+    .admin-tabs button[aria-selected="true"]{background:var(--green);color:#fff}
+    .admin-tabs button:focus-visible,#studentPanel :focus-visible,dialog :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+    .student-bar{justify-content:space-between;gap:10px}
+    .student-bar h2,.student-bar p{margin:0}
+    .student-school{margin:12px 0}
+    .student-school select{width:auto;max-width:100%}
+    #studentPanel [role="status"]:empty{margin:0}
+    .student-table{table-layout:fixed;overflow-wrap:anywhere}
+    .student-table th:last-child{width:164px}
+    .student-table .row{gap:4px}
+    .pending-row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+    .student-form{margin-top:12px}
+    .student-form .row{margin-top:10px}
+    .student-form [role="status"]:empty{display:none}
+    .student-dialog{width:min(640px,calc(100% - 28px));max-height:calc(100% - 28px);padding:18px;border:1px solid var(--line);border-radius:14px;color:var(--ink);overflow:auto;overflow-wrap:anywhere}
+    .student-dialog::backdrop{background:#19291cb3}
+    .student-dialog fieldset{margin:12px 0;padding:8px 12px;border:1px solid var(--line);border-radius:10px}
+    .student-packs{max-height:230px;overflow:auto}
+    .student-packs .ck{display:flex;margin:3px 0}
+    .qr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(143px,1fr));gap:8px;margin:10px 0}
+    .qr-card{display:grid;justify-items:center;padding:8px;border:1px solid var(--line);border-radius:10px;text-align:center;break-inside:avoid;overflow-wrap:anywhere}
+    .qr-card svg{max-width:100%;height:auto}
+    #studentQrPrint{display:none}
+    @media(max-width:540px){
+      header{display:grid;grid-template-columns:repeat(3,max-content);gap:6px;padding:12px 14px}
+      header b,header small{grid-column:1/-1}
+      header .sp{display:none}
+      .hbtn{padding:6px 9px;font-size:13px}
+      .student-table th,.student-table td{padding:7px 4px;font-size:12px}
+      .student-table th:nth-child(2){width:36px}
+      .student-table th:last-child{width:71px}
+      .student-table .btn{width:100%;min-height:42px;padding:4px}
+    }
     /* 준비도 — 반 그림은 평균 하나가 아니라 분포와 '누가 위험한가'다 */
     .rdbar{display:flex;height:10px;border-radius:999px;overflow:hidden;background:#eef2ee;margin:8px 0 4px}
     .rdbar i{display:block}
@@ -72,6 +107,9 @@
     @media print{
       body>*{display:none!important}
       #sheet{display:block!important;margin:0;padding:0}
+      body:has(#studentQrDialog[open]) #sheet{display:none!important}
+      body:has(#studentQrDialog[open]) #studentQrPrint{display:block!important}
+      #studentQrPrint .qr-grid{grid-template-columns:repeat(3,1fr)}
       @page{margin:14mm}
     }
     .chk b.ok{color:var(--ok)}.chk b.no{color:var(--bad)}.chk b.hold{color:var(--warn)}
@@ -106,13 +144,14 @@
   </style>
 </head>
 <body>
-<header><b>WB 국어브레인 · 관리</b><small>팩 업로드 · 시험 등록 · 오버레이 · 서술형 검토</small><span class="sp"></span>
+<header><b>WB 국어브레인 · 관리</b><small>학생 연동 · 시험 배정 · 수업 관리</small><span class="sp"></span>
   <button class="hbtn" onclick="location.href='/admin/naesin-admin.html'">내신브레인(영어)</button>
   <button class="hbtn" onclick="location.href='/admin/'">진로독서 관리</button>
   <button class="hbtn" id="btnLogout">로그아웃</button>
 </header>
 <main id="app"></main>
 <div id="sheet"></div>
+<div id="studentQrPrint"></div>
 
 <script src="/naesin-ko/pack-check.js"></script>
 <script src="/naesin-ko/readiness.js"></script>
@@ -131,6 +170,8 @@ let PACKS = [], OVERVIEW = [], REVIEWS = [], ASSEMBLED = null, CONCEPTS = null;
 let PENDING_UP = null;
 let ADMIN_EPOCH = 0, SCRUB = null, BOARD_LOAD = 0;
 let BOARD = { pack: null, overlay: null, scope: '' };
+let ADMIN_TAB = 'studentPanel';
+const ADMIN_TABS = [['studentPanel', '학생'], ['packPanel', '팩·시험'], ['essayPanel', '서술형'], ['classPanel', '수업']];
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -151,6 +192,8 @@ async function api(path, opt) {
 
 function renderLogin(msg){
   resetAdminCards();
+  ADMIN_TAB = 'studentPanel';
+  $('#studentQrPrint').replaceChildren();
   
   /* 로그인 폼은 공용 모듈이 그린다(아이디·비밀번호 기본, PIN 갈래로 전환) — reading-server/public/admin-login.js */
   $('#app').innerHTML='<div class="card" id="loginCard"><h2>강사 로그인</h2><div id="loginHost"></div></div>';
@@ -209,52 +252,17 @@ function render() {
      확정 전까지 큐에 남는다. 카운트만 다른 기준이면 숫자와 목록이 어긋나 보인다. */
   const hold = REVIEWS.filter((r) => !r.teacher);
   $('#app').innerHTML = `
-  <div class="card">
-    <h2>반 성취도</h2>
-    <div class="stats">
-      <div class="stat"><b>${CLS.avg == null ? '-' : CLS.avg + '%'}</b><span>평균 준비도</span></div>
-      <div class="stat"><b>${linked.length}</b><span>학습 중</span></div>
-      <div class="stat"><b>${CLS.risk.length}</b><span>위험</span></div>
-      <div class="stat"><b>${hold.length}</b><span>서술형 미확정</span></div>
-    </div>
-    ${renderClass()}
-    <div class="tbl"><table><thead><tr>
-      <th>학생</th><th>반</th><th>준비도</th><th>비어 있는 축</th><th>작품 완료</th><th>개념 안정화</th><th>오답</th><th>서술형</th><th>최근</th>
-    </tr></thead><tbody>${linked.length ? linked.slice().sort(byReady).map(rowStudent).join('') :
-      '<tr><td colspan="9" class="muted">아직 학습 기록이 없어요.</td></tr>'}</tbody></table></div>
+  <div class="admin-tabs" role="tablist" aria-label="국어브레인 관리">
+    ${ADMIN_TABS.map(([id, label]) => `<button type="button" role="tab" id="tab-${id}" aria-controls="${id}">${label}</button>`).join('')}
   </div>
-
-  <div class="card">
-    <h2>서술형 검토 큐</h2>
-    <p class="muted">규칙 채점(1층)이 <b>보류</b>로 남긴 답안입니다. 읽고 원터치로 확정하세요 —
-      학생 화면에는 “연습 판정”으로 표시됩니다(§10-8).</p>
-    <div id="reviewList">${renderReviews()}</div>
-  </div>
-
-  <div class="card">
-    <h2>서술형 루브릭 저작</h2>
-    <p class="muted">추출기가 <b>채점 요소를 못 만든</b> 서술형입니다. 자료에 ‘핵심 단어’가 없거나,
-      있어도 모범답안이 그 요소를 다 채우지 못하는 문항이에요. 요소를 쓰고
-      <b>모범답안으로 검산</b>해서 통과하면 팩에 넣습니다 — 빈 루브릭은 배포가 막히고,
-      통과 못 하는 루브릭은 학생이 무엇을 써도 영영 보류가 됩니다.</p>
-    <div class="row">
-      <select id="rbPack">${PACKS.map((p) => `<option>${esc(p)}</option>`).join('')}</select>
-      <button class="btn ghost sm" id="btnRbLoad">불러오기</button>
-      <button class="btn ghost sm" id="btnRbSave" disabled>저작한 것 내려받기</button>
-      <span class="muted" id="rbMsg"></span>
-    </div>
-    <p class="muted" style="margin-top:6px">내려받은 파일에는 <b>교재에서 온 채점 기준</b>이 섞입니다 —
-      자료를 두는 그 컴퓨터(금고)에만 두세요. 휴대폰·다른 노트북에서 받으면 사본이 금고 밖에 생깁니다.
-      브라우저에 남는 저작 초안은 <b>2주 뒤 저절로 지워집니다</b>.</p>
-    <div id="rbList" class="muted" style="margin-top:10px">팩을 고르고 불러오기를 누르세요.</div>
-  </div>
-
+  <div role="tabpanel" id="studentPanel" aria-labelledby="tab-studentPanel">${studentCards()}</div>
+  <div role="tabpanel" id="packPanel" aria-labelledby="tab-packPanel">
   <div class="card">
     <h2>단원 팩 업로드</h2>
     <p class="muted">분리 JSON을 모두 고르면 브라우저에서 합쳐 검증합니다.
       규칙은 <code>naesin-ko/pack-check.js</code> 하나 — CLI 검증기와 같은 파일입니다.
       <b><code>_build/review/review.json</code>도 함께 고르세요</b> — 팩에는 안 들어가고
-      위 ‘서술형 루브릭 저작’ 목록으로 갑니다.</p>
+      서술형 탭의 ‘서술형 루브릭 저작’ 목록으로 갑니다.</p>
     <input type="file" id="files" multiple accept="application/json,.json">
     <div id="checkOut"></div>
     <div class="row" style="margin-top:10px">
@@ -279,6 +287,62 @@ function render() {
     <h3>범위 팩</h3>
     <div id="exPacks">${PACKS.length ? PACKS.map((p) => `<label class="ck"><input type="checkbox" value="${esc(p)}"> ${esc(p)}</label>`).join('') : '<span class="muted">먼저 팩을 올려 주세요.</span>'}</div>
     <div class="row" style="margin-top:10px"><button class="btn" id="btnExam">등록</button><span class="muted" id="exMsg"></span></div>
+  </div>
+
+  <div class="card" id="scrubCard">
+    <h2>옛 오답 발문 청소</h2>
+    <p class="muted">오답 기록에 남은 교재 발문만 지웁니다. <b>지우기는 되돌릴 수 없습니다.</b>
+      먼저 세어 보기로 대상 규모를 확인하세요. 학습 진도와 기록 시각은 유지됩니다.</p>
+    <div class="row">
+      <button class="btn ghost" id="btnScrubCount">먼저 세어 보기</button>
+      <button class="btn danger" id="btnScrubRun" disabled>발문 지우기 — 되돌릴 수 없음</button>
+    </div>
+    <p class="muted" id="scrubMsg" role="status" aria-live="polite">세어 본 뒤에만 지울 수 있어요.</p>
+  </div>
+
+  </div>
+
+  <div role="tabpanel" id="essayPanel" aria-labelledby="tab-essayPanel">
+  <div class="card">
+    <h2>서술형 검토 큐</h2>
+    <p class="muted">규칙 채점(1층)이 <b>보류</b>로 남긴 답안입니다. 읽고 원터치로 확정하세요 —
+      학생 화면에는 “연습 판정”으로 표시됩니다(§10-8).</p>
+    <div id="reviewList">${renderReviews()}</div>
+  </div>
+
+  <div class="card">
+    <h2>서술형 루브릭 저작</h2>
+    <p class="muted">추출기가 <b>채점 요소를 못 만든</b> 서술형입니다. 자료에 ‘핵심 단어’가 없거나,
+      있어도 모범답안이 그 요소를 다 채우지 못하는 문항이에요. 요소를 쓰고
+      <b>모범답안으로 검산</b>해서 통과하면 팩에 넣습니다 — 빈 루브릭은 배포가 막히고,
+      통과 못 하는 루브릭은 학생이 무엇을 써도 영영 보류가 됩니다.</p>
+    <div class="row">
+      <select id="rbPack">${PACKS.map((p) => `<option>${esc(p)}</option>`).join('')}</select>
+      <button class="btn ghost sm" id="btnRbLoad">불러오기</button>
+      <button class="btn ghost sm" id="btnRbSave" disabled>저작한 것 내려받기</button>
+      <span class="muted" id="rbMsg"></span>
+    </div>
+    <p class="muted" style="margin-top:6px">내려받은 파일에는 <b>교재에서 온 채점 기준</b>이 섞입니다 —
+      자료를 두는 그 컴퓨터(금고)에만 두세요. 휴대폰·다른 노트북에서 받으면 사본이 금고 밖에 생깁니다.
+      브라우저에 남는 저작 초안은 <b>2주 뒤 저절로 지워집니다</b>.</p>
+    <div id="rbList" class="muted" style="margin-top:10px">팩을 고르고 불러오기를 누르세요.</div>
+  </div>
+  </div>
+
+  <div role="tabpanel" id="classPanel" aria-labelledby="tab-classPanel">
+  <div class="card">
+    <h2>반 성취도</h2>
+    <div class="stats">
+      <div class="stat"><b>${CLS.avg == null ? '-' : CLS.avg + '%'}</b><span>평균 준비도</span></div>
+      <div class="stat"><b>${linked.length}</b><span>학습 중</span></div>
+      <div class="stat"><b>${CLS.risk.length}</b><span>위험</span></div>
+      <div class="stat"><b>${hold.length}</b><span>서술형 미확정</span></div>
+    </div>
+    ${renderClass()}
+    <div class="tbl"><table><thead><tr>
+      <th>학생</th><th>반</th><th>준비도</th><th>비어 있는 축</th><th>작품 완료</th><th>개념 안정화</th><th>오답</th><th>서술형</th><th>최근</th>
+    </tr></thead><tbody>${linked.length ? linked.slice().sort(byReady).map(rowStudent).join('') :
+      '<tr><td colspan="9" class="muted">아직 학습 기록이 없어요.</td></tr>'}</tbody></table></div>
   </div>
 
   <div class="card">
@@ -334,17 +398,6 @@ function render() {
     <div id="boardOut"><p class="muted">팩을 고르고 불러오기를 누르세요.</p></div>
   </div>
 
-  <div class="card" id="scrubCard">
-    <h2>옛 오답 발문 청소</h2>
-    <p class="muted">오답 기록에 남은 교재 발문만 지웁니다. <b>지우기는 되돌릴 수 없습니다.</b>
-      먼저 세어 보기로 대상 규모를 확인하세요. 학습 진도와 기록 시각은 유지됩니다.</p>
-    <div class="row">
-      <button class="btn ghost" id="btnScrubCount">먼저 세어 보기</button>
-      <button class="btn danger" id="btnScrubRun" disabled>발문 지우기 — 되돌릴 수 없음</button>
-    </div>
-    <p class="muted" id="scrubMsg" role="status" aria-live="polite">세어 본 뒤에만 지울 수 있어요.</p>
-  </div>
-
   <div class="card">
     <h2>학교 강조점 오버레이</h2>
     <p class="muted">국어 내신의 채점 기준은 <b>학교 선생님이 수업에서 강조한 해석</b>입니다(§1.4-4).
@@ -377,9 +430,263 @@ function render() {
 
     <div class="row" style="margin-top:10px"><button class="btn" id="btnOv">저장</button>
       <button class="btn ghost sm" id="btnOvLoad">불러오기</button><span class="muted" id="ovMsg"></span></div>
+  </div>
   </div>`;
 
+  bindAdminTabs();
   bind();
+  bindStudents();
+}
+
+function bindAdminTabs() {
+  const tabs = [...$('.admin-tabs').querySelectorAll('[role="tab"]')];
+  function select(tab) {
+    ADMIN_TAB = tab.getAttribute('aria-controls');
+    for (const button of tabs) {
+      const active = button === tab;
+      button.setAttribute('aria-selected', String(active));
+      button.tabIndex = active ? 0 : -1;
+      $('#' + button.getAttribute('aria-controls')).hidden = !active;
+    }
+  }
+  tabs.forEach((tab, i) => {
+    tab.onclick = () => select(tab);
+    tab.onkeydown = (event) => {
+      const next = { ArrowLeft: (i + tabs.length - 1) % tabs.length, ArrowRight: (i + 1) % tabs.length,
+        Home: 0, End: tabs.length - 1 }[event.key];
+      if (next === undefined) return;
+      event.preventDefault();
+      select(tabs[next]);
+      tabs[next].focus();
+    };
+  });
+  select($('#tab-' + ADMIN_TAB));
+}
+
+function studentCards() {
+  return `<div class="card">
+    <div class="row student-bar"><h2>연동 승인 대기</h2><button type="button" class="btn ghost sm" id="pendingReload">새로고침</button></div>
+    <p class="muted">공용 학생 연동 요청입니다. 학생과 기기를 확인한 뒤 승인해 주세요.</p>
+    <div id="pendingRows" aria-busy="true"><p class="muted">불러오는 중…</p></div>
+    <p class="muted" id="pendingMsg" role="status"></p>
+  </div>
+  <div class="card">
+    <div class="row student-bar"><h2>학생 목록</h2><button type="button" class="btn sm" id="studentAdd" disabled>학생 등록</button></div>
+    <div class="row student-school">
+      <label class="muted" for="studentSchool">학교</label>
+      <select id="studentSchool" disabled><option value="">전체 학교</option></select>
+      <button type="button" class="btn ghost sm" id="schoolQr" disabled>학교 QR 시트</button>
+    </div>
+    <div class="tbl"><table class="student-table" aria-label="학생 목록"><thead><tr>
+      <th scope="col">이름</th><th scope="col">학년</th><th scope="col">학교</th><th scope="col">코드</th><th scope="col">관리</th>
+    </tr></thead><tbody id="studentRows"><tr><td colspan="5" class="muted">불러오는 중…</td></tr></tbody></table></div>
+    <p class="muted" id="studentMsg" role="status"></p>
+  </div>
+  <dialog class="student-dialog" id="studentAddDialog" aria-labelledby="studentAddTitle">
+    <h2 id="studentAddTitle">학생 등록</h2>
+    <form id="studentAddForm" class="student-form">
+      <div class="grid-form">
+        <label class="muted">이름<input name="name" required autofocus></label>
+        <label class="muted">학년<input name="grade" placeholder="예: 중2"></label>
+        <label class="muted">학교<input name="cls"></label>
+        <label class="muted">학생 코드<input name="code" required pattern="[A-Za-z0-9\\-]{3,20}" maxlength="20"
+          title="영문·숫자·하이픈 3~20자" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      </div>
+      <div class="row">
+        <button class="btn" type="submit">등록</button>
+        <button class="btn ghost" type="button" data-close>닫기</button>
+        <span class="err" role="status"></span>
+      </div>
+    </form>
+  </dialog>
+  <dialog class="student-dialog" id="studentExamDialog" aria-labelledby="studentExamTitle">
+    <h2 id="studentExamTitle">학생 시험 배정</h2>
+    <p id="studentExamWho"></p>
+    <form id="studentExamForm" class="student-form">
+      <label class="muted">시험일<input name="examDate" type="date" required autofocus></label>
+      <fieldset>
+        <legend>범위 팩</legend>
+        <div class="student-packs">${PACKS.length
+          ? PACKS.map((p) => `<label class="ck"><input type="checkbox" name="packIds" value="${esc(p)}"> ${esc(p)}</label>`).join('')
+          : '<p class="muted">팩·시험 탭에서 단원 팩을 먼저 올려 주세요.</p>'}</div>
+      </fieldset>
+      <p class="muted">이미 배정한 학생이라면 시험일과 범위가 새 값으로 바뀝니다.</p>
+      <div class="row">
+        <button class="btn" type="submit" ${PACKS.length ? '' : 'disabled'}>배정 저장</button>
+        <button class="btn ghost" type="button" data-close>닫기</button>
+        <span class="err" role="status"></span>
+      </div>
+    </form>
+  </dialog>
+  <dialog class="student-dialog" id="studentQrDialog" aria-labelledby="studentQrTitle">
+    <h2 id="studentQrTitle">국어브레인 연동 QR</h2>
+    <div id="studentQrCards"></div>
+    <div class="row">
+      <button type="button" class="btn" id="printStudentQr">인쇄</button>
+      <button type="button" class="btn ghost" data-close>닫기</button>
+    </div>
+  </dialog>`;
+}
+
+function studentQrLink(code) {
+  return location.origin + '/naesin-ko/?c=' + encodeURIComponent(code);
+}
+
+function bindStudents() {
+  const rows = $('#studentRows'), school = $('#studentSchool'), pending = $('#pendingRows');
+  const rosterMsg = $('#studentMsg'), pendingMsg = $('#pendingMsg');
+  const add = $('#studentAddForm'), exam = $('#studentExamForm'), qr = $('#studentQrDialog');
+  const addBtn = $('#studentAdd'), schoolQr = $('#schoolQr'), pendingReload = $('#pendingReload');
+  let students = [], target;
+  const matches = () => students.filter((s) => s.name && (!school.value || s.cls === school.value));
+  const selectable = (s) => /^[A-Za-z0-9-]{3,20}$/.test(s.code) && s.code.toLowerCase() !== 'default';
+  const post = (path, body) => api(path, { method: 'POST', body: JSON.stringify(body) });
+
+  function renderRoster() {
+    const list = matches();
+    schoolQr.disabled = !school.value || !list.some(selectable);
+    rows.innerHTML = list.map((s) => `<tr><td><b>${esc(s.name)}</b></td><td>${esc(s.grade || '—')}</td>
+      <td>${esc(s.cls || '—')}</td><td>${esc(s.code)}</td><td>${selectable(s) ? `<div class="row">
+      <button type="button" class="btn ghost sm" data-qr="${esc(s.code)}" aria-label="${esc(s.name)} QR">QR</button>
+      <button type="button" class="btn ghost sm" data-exam="${esc(s.code)}" aria-label="${esc(s.name)} 시험 배정">시험 배정</button></div>` : '—'}</td></tr>`).join('')
+      || '<tr><td colspan="5" class="muted">등록된 학생이 없어요.</td></tr>';
+  }
+
+  async function loadRoster() {
+    addBtn.disabled = true;
+    try {
+      students = (await api('/admin/overview')).students || [];
+      const schools = [...new Set(students.filter((s) => s.name && s.cls).map((s) => s.cls))].sort((a, b) => a.localeCompare(b, 'ko'));
+      const selected = school.value;
+      school.innerHTML = '<option value="">전체 학교</option>' + schools.map((s) => `<option>${esc(s)}</option>`).join('');
+      school.value = schools.includes(selected) ? selected : '';
+      school.disabled = !schools.length;
+      renderRoster();
+      addBtn.disabled = false;
+    } catch (e) {
+      if (e.message === 'auth') return;
+      rosterMsg.textContent = adminCardError(e);
+      if (!students.length) rows.innerHTML = '<tr><td colspan="5" class="muted">학생 목록을 불러오지 못했어요.</td></tr>';
+    }
+  }
+
+  async function loadPending() {
+    pendingReload.disabled = true;
+    pending.setAttribute('aria-busy', 'true');
+    try {
+      const list = (await api('/admin/pending')).pending || [];
+      pending.innerHTML = list.map((r) => `<div class="pending-row" data-nonce="${esc(r.nonce)}">
+        <div><b>${esc(r.name || r.code)}</b> <span class="muted">${[r.code, r.grade, r.cls, r.device,
+          r.at && new Date(r.at).toLocaleString('ko-KR')].filter(Boolean).map(esc).join(' · ')}</span></div>
+        <div class="row"><button type="button" class="btn ghost sm" data-action="deny">거절</button>
+          <button type="button" class="btn sm" data-action="approve">승인</button></div></div>`).join('')
+        || '<p class="muted">대기 중인 요청이 없어요.</p>';
+    } catch (e) {
+      if (e.message !== 'auth') pending.innerHTML = `<p class="err">${esc(adminCardError(e))}</p>`;
+    } finally {
+      pending.setAttribute('aria-busy', 'false');
+      pendingReload.disabled = false;
+    }
+  }
+
+  function showQr(list, heading) {
+    try {
+      const sheet = `<p><b>${esc(heading)}</b></p>
+        <p class="muted">학생 기기로 자기 QR을 찍고 선생님이 연동 요청을 승인하면 국어브레인이 열려요.</p>
+        <div class="qr-grid">${list.map((s) => `<div class="qr-card">
+          ${WBQR.svg(studentQrLink(s.code), { size: 144 })}
+          <b>${esc(s.name)}</b><span class="muted">${esc(s.code)}</span></div>`).join('')}</div>`;
+      $('#studentQrPrint').innerHTML = sheet;
+      $('#studentQrCards').innerHTML = sheet + (list.length === 1
+        ? `<label class="muted">학생 연동 링크<input readonly value="${esc(studentQrLink(list[0].code))}"></label>` : '');
+      qr.showModal();
+    } catch (e) { rosterMsg.textContent = 'QR을 만들지 못했어요. ' + e.message; }
+  }
+
+  school.onchange = renderRoster;
+  schoolQr.onclick = () => showQr(matches().filter(selectable), school.value + ' · 국어브레인 QR 시트');
+  pendingReload.onclick = () => { pendingMsg.textContent = ''; loadPending(); loadRoster(); };
+  pending.onclick = async (event) => {
+    const action = event.target.closest('[data-action]')?.dataset.action;
+    if (!action || pendingReload.disabled) return;
+    if (action === 'deny' && !confirm('이 학생의 연동 요청을 거절할까요?')) return;
+    const row = event.target.closest('[data-nonce]');
+    pendingReload.disabled = true;
+    pendingMsg.textContent = '';
+    try {
+      await post('/admin/pending', { nonce: row.dataset.nonce, action });
+      pendingMsg.textContent = action === 'approve' ? '연동을 승인했어요.' : '연동 요청을 거절했어요.';
+      await loadPending();
+    } catch (e) {
+      pendingMsg.textContent = adminCardError(e);
+      if (e.status === 404) await loadPending();
+    } finally { pendingReload.disabled = false; }
+  };
+
+  addBtn.onclick = () => add.closest('dialog').showModal();
+  add.onsubmit = async (event) => {
+    event.preventDefault();
+    const body = Object.fromEntries([...new FormData(add)].map(([key, val]) => [key, val.trim()]));
+    const msg = add.querySelector('[role="status"]'), submit = add.querySelector('[type="submit"]');
+    if (submit.disabled) return;
+    if (!body.name) { msg.textContent = '이름을 입력해 주세요.'; return; }
+    if (students.some((s) => s.code === body.code && s.name)) { msg.textContent = '이미 등록된 학생 코드예요.'; return; }
+    submit.disabled = true;
+    add.setAttribute('aria-busy', 'true');
+    msg.textContent = '';
+    try {
+      const { student } = await post('/admin/students', body);
+      students.push(student);
+      add.reset();
+      add.closest('dialog').close();
+      rosterMsg.textContent = student.name + ' 학생을 등록했어요.';
+      await loadRoster();
+    } catch (e) { msg.textContent = adminCardError(e); }
+    finally { submit.disabled = false; add.removeAttribute('aria-busy'); }
+  };
+
+  rows.onclick = (event) => {
+    const button = event.target.closest('[data-qr], [data-exam]');
+    if (!button) return;
+    const student = students.find((s) => s.code === (button.dataset.qr || button.dataset.exam));
+    if (!student || !selectable(student)) return;
+    rosterMsg.textContent = '';
+    if (button.dataset.qr) { showQr([student], '국어브레인 학생 연동'); return; }
+    target = student;
+    exam.reset();
+    exam.querySelector('[role="status"]').textContent = '';
+    $('#studentExamWho').textContent = [target.name, target.cls, target.code].filter(Boolean).join(' · ');
+    exam.closest('dialog').showModal();
+  };
+  exam.onsubmit = async (event) => {
+    event.preventDefault();
+    const student = target, data = new FormData(exam), packIds = data.getAll('packIds');
+    const msg = exam.querySelector('[role="status"]'), submit = exam.querySelector('[type="submit"]');
+    if (submit.disabled || !student) return;
+    if (!packIds.length) { msg.textContent = '범위 팩을 하나 이상 골라 주세요.'; return; }
+    submit.disabled = true;
+    exam.setAttribute('aria-busy', 'true');
+    msg.textContent = '';
+    try {
+      await post('/naesin-ko/admin/exam', {
+        scope: student.code, examDate: data.get('examDate'), packIds, keepProfile: true
+      });
+      exam.closest('dialog').close();
+      rosterMsg.textContent = student.name + ' 학생에게 시험을 배정했어요.';
+    } catch (e) { msg.textContent = adminCardError(e); }
+    finally { submit.disabled = false; exam.removeAttribute('aria-busy'); }
+  };
+
+  $('#printStudentQr').onclick = () => window.print();
+  const qrCards = $('#studentQrCards');
+  qr.onclose = () => { $('#studentQrPrint').replaceChildren(); qrCards.replaceChildren(); };
+  $('#studentPanel').querySelectorAll('dialog').forEach((dialog) => {
+    const saving = () => dialog.querySelector('form[aria-busy="true"]');
+    dialog.querySelector('[data-close]').onclick = () => { if (!saving()) dialog.close(); };
+    dialog.oncancel = (event) => { if (saving()) event.preventDefault(); };
+  });
+  loadRoster();
+  loadPending();
 }
 
 function rowStudent(s) {
