@@ -189,6 +189,13 @@ t('zb 문항번호는 색이 아니라 크기로 잡는다 — 검정 1pt 인 �
   assert.strictEqual(U.stripItemIds('zb7) 이 시의 화자는?'), '이 시의 화자는?');
 });
 
+t('고등 실력완성의 13.8pt 문항 번호로 반복 표지 없는 교사용 절을 찾는다', () => {
+  const number = (n) => ln(110, [sp(60, n + '.', { size: 13.8, color: '#191919' })]);
+  const doc = { pages: [pg(1, [number(1)]), pg(2, [number(2)]), pg(3, [number(1)])] };
+  assert.deepStrictEqual(U.itemMarkers(doc.pages[1].lines).map((m) => m.no), [2]);
+  assert.deepStrictEqual(U.practiceHalves(doc).teacher.map((p) => p.no), [3]);
+});
+
 t('해설 마커 N) 은 저작권 고지의 1) 과 크기로 갈린다', () => {
   const lines = [
     ln(120, [sp(66.7, '1)', { size: 7.9 }), sp(77.5, '[정답] ⑤')]),
@@ -262,6 +269,46 @@ t('절 경계는 마스트헤드 한 신호로 잡는다', () => {
     pg(3, [ln(69.4, [sp(102, '중2 국어 1-1.(2)돌의 노래')])]),
   ] };
   assert.deepStrictEqual(U.sectionStarts(doc), [1, 3]);
+});
+
+t('고등 과목 배지와 오른쪽 단원 제목을 함께 읽고 속쪽 반복 제목은 제외한다', () => {
+  const badge = ln(56.4, [sp(73, '독서와', { color: '#ffffff', size: 9.6 }),
+    sp(99, '\x01 작문', { color: '#ffffff', size: 9.6 })]);
+  const heading = ln(65.3, [sp(280, '2-1.가상 소단원', { size: 11 })]);
+  const doc = { pages: [pg(1, [badge, heading]), pg(2, [heading]), pg(3, [badge, heading]), pg(4, [])] };
+  assert.deepStrictEqual(U.sectionStarts(doc), [1, 3]);
+  assert.strictEqual(U.mastheadHalves(doc).teacher[0].no, 3);
+  const meta = U.headerMeta(doc);
+  assert.strictEqual(meta.subject, '독서와 작문');
+  assert.strictEqual(meta.roundTitle, '가상 소단원');
+  assert.strictEqual(U.readLine(badge, { decoy: U.makeDecoy(doc.pages[0], 'ihae') }).answers.length, 0);
+});
+
+t('겹쳐 찍힌 고등 표지 제목은 단독으로 인쇄된 쪽과 대조한다', () => {
+  const badge = sp(78, '공통국어', { color: '#ffffff', size: 9.6 });
+  const otherBadge = sp(75, '공통국어1', { color: '#ffffff', size: 9.6 });
+  const title = sp(195, '1-2. 별의 움직임을 관찰하고 기록하기', { w: 155, size: 11 });
+  const overprint = sp(188, '2-1. 이전 단원 제목', { w: 100, size: 11 });
+  const doc = { pages: [
+    pg(1, [ln(56, [otherBadge, badge]), ln(65, [overprint, title])]), pg(2, []),
+    pg(3, [ln(56, [badge]), ln(65, [title])]), pg(4, []),
+  ] };
+  assert.deepStrictEqual(U.sectionStarts(doc), [1, 3]);
+  assert.strictEqual(U.headerMeta(doc).subUnit, '1-2');
+  assert.strictEqual(U.headerMeta(doc).roundTitle, '별의 움직임을 관찰하고 기록하기');
+});
+
+t('고등 표지의 괄호 뒤 마침표를 소단원·작품 코드로 읽는다', () => {
+  for (const heading of ['3-2-(1). 하루를 기록하기', '3-2(1). 하루를 기록하기']) {
+    const doc = { pages: [pg(1, [
+      ln(56, [sp(78, '독서와 작문', { color: '#ffffff', size: 9.6 })]),
+      ln(65, [sp(262, heading, { size: 11 })]),
+    ])] };
+    assert.deepStrictEqual(U.sectionStarts(doc), [1]);
+    const meta = U.headerMeta(doc);
+    assert.strictEqual(meta.subUnit, '3-2');
+    assert.strictEqual(meta.workTitle, '하루를 기록하기');
+  }
 });
 
 t('머리말 메타는 마스트헤드와 단원 코드가 한 줄에 와도 둘 다 읽는다', () => {

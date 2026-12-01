@@ -4,6 +4,7 @@ import * as U from './spans-util.mjs';
 import { buildDanwon } from './build-danwon.mjs';
 
 const CIRCLED = '①②③④⑤';
+const CORRECTION_RED = ['#ff0000', '#d30000'];
 const textOf = (row, sizes = [7.9, 9.1]) => U.joinSpans(row.spans.filter((s) => sizes.includes(s.size)));
 const join = (rows) => U.stripChrome(rows.map((r) => r.text).join(''));
 
@@ -28,14 +29,14 @@ function inlineSolution(block) {
     if (symbol && CIRCLED.indexOf(symbol.text.trim()[0]) === parts.length) {
       current = { no: parts.length + 1, rows: [] }; parts.push(current);
     }
-    const right = row.spans.find((s) => s.color === '#ff0000' && s.size >= 8.5 && s.size <= 9.2 && /^[①-⑤]/.test(s.text.trim()));
+    const right = row.spans.find((s) => CORRECTION_RED.includes(s.color) && s.size >= 8.5 && s.size <= 9.2 && /^[①-⑤]/.test(s.text.trim()));
     if (right) answers.add(right.text.trim()[0]);
     if (current) current.rows.push(row);
   }
   const perChoice = {};
   parts.forEach((part) => {
     const rows = part.rows.map((r) => ({ text: U.joinSpans(r.spans.filter((s) => s.size >= 6.5 && s.size <= 7.5 &&
-      ['#ff0000', '#0000ff'].includes(s.color))) }));
+      (CORRECTION_RED.includes(s.color) || s.color === '#0000ff'))) }));
     const text = join(rows).replace(/^\s*[→↳]\s*/, '');
     if (text) perChoice[part.no] = text;
   });
@@ -85,8 +86,11 @@ export function buildBasic(doc, opts = {}) {
     })).replace(/^\[정답\]\s*[①-⑤]\s*/, '');
     if (body) solutions[b.no].body = body;
   });
+  const bodySizes = [7.9, 8.8, 9.0, 9.1];
+  // 고등 실력완성은 같은 크기의 선지 위에 발문을 9.2pt 또는 9.6pt로 인쇄한다.
+  if (series === '실력완성' && meta.subject && meta.subject !== '국어') bodySizes.push(9.2, 9.6);
   const out = buildDanwon({ ...doc, pages: halves.student }, { ...opts, sourceSeries: series,
-    scope: 'bs-' + (opts.scope || meta.subUnit || 'u'), bodySizes: [7.9, 8.8, 9.0, 9.1], solutions });
+    scope: 'bs-' + (opts.scope || meta.subUnit || 'u'), bodySizes, solutions });
   out.series = 'basic';
   out.review.extraction = { recognized: U.columnRows(halves.student).filter((r) => U.itemMarkers([r]).length).length,
     teacherQuestions: blocks.length, studentPages: halves.student.length, teacherPages: halves.teacher.length };

@@ -303,12 +303,14 @@ export const SERIES_LABEL = {
    빈칸이 맞게 나오던 것은 대조 덕분이 아니라 색과 이 규칙 덕분이었다. */
 export function makeDecoy(page, series) {
   const W = page.width || 595;
+  const highBadge = highMasthead(page)?.badge;
   return function decoy(span, lineY, lineText) {
     const t = (span.text || '').trim();
     if (lineY < HEAD_BAND || lineY >= FOOT_BAND) return true;       // 머리말·판권 띠
     /* 마스트헤드('중2 | 국어')는 흰 글씨로 조판돼 있다. 조각('중','2','국어')만 보면 못 거르니
        줄 전체를 본다 — 표지 쪽은 마스트헤드가 머리말 띠보다 아래에 온다. */
     if (MASTHEAD.test(String(lineText || '').replace(/\s+/g, ' '))) return true;
+    if (highBadge && lineY === highBadge.y) return true;
     if (/^(중|고)$/.test(t) || t === '국어') return true;            // 마스트헤드 조각
     /* 연 라벨 — 초록 박스 안 흰 글씨. 표기가 파일마다 다르다: '5연~6연' 과 '1~2연' 둘 다 온다 */
     if (span.size === 8 && span.x > W * 0.65 && STANZA_LABEL.test(t)) return true;
@@ -374,6 +376,35 @@ export function colLeft(lines) {
    마스트헤드('중2 | 국어')가 찍힌 쪽이 새 절의 시작이다. 이해완성의 학생/선생님 경계와
    요약노트의 작품 경계를 같은 신호 하나로 잡는다. 실측 이해완성 [1,8] · 요약노트 [1,4]. */
 const MASTHEAD = /((중|고)\s*\d\s*\|?\s*국어|국어\s*\|?\s*(중|고)\s*\d)/;
+const HIGH_SUBJECT = /^(?:공통국어(?:[12])?|문학|독서(?:와 작문)?|화법과 (?:언어|작문)|언어와 매체)$/;
+const UNIT_HEADING = /^(\d+)(?:-(\d+))?(?:\.|\s+)\s*(?:\((\d+)\))?\s*(.+)$/;
+const compactHeading = (s) => s.replace(/\s+/g, '');
+function highMasthead(page) {
+  const top = page.lines.filter((l) => l.y >= HEAD_BAND && l.y < MAST_BAND);
+  const width = page.width || 595;
+  for (const badge of top) {
+    if (!badge.spans.length || !badge.spans.every((s) => s.x < width * 0.3 && isPale(s))) continue;
+    let subject = joinSpans(badge.spans).replace(/\s+/g, ' ').trim();
+    // 공통국어 표지의 겹쳐 찍힌 배지는 권호를 결정하는 근거로 쓰지 않는다.
+    if (badge.spans.every((s) => /^공통국어[12]?$/.test(s.text.trim()))) subject = '공통국어';
+    if (!HIGH_SUBJECT.test(subject)) continue;
+    for (const heading of top) {
+      if (heading === badge || heading.y < badge.y || heading.spans[0]?.x < width * 0.25) continue;
+      const groups = [];
+      for (const span of heading.spans) {
+        const last = groups.at(-1)?.at(-1);
+        if (!last || (/^\d+(?:-|\.)/.test(span.text.trim()) && span.x < last.x + last.w)) groups.push([]);
+        groups.at(-1).push(span);
+      }
+      const titles = groups.map(([first, ...rest]) => /^\d+-\d+\.?$/.test(first.text.trim())
+        ? first.text.trim() + ' ' + joinSpans(rest) : joinSpans([first, ...rest]))
+        .map((t) => t.replace(/^(\d+-\d+)-?(\(\d+\))\./, '$1.$2'))
+        .filter((t) => UNIT_HEADING.test(t));
+      if (titles.length) return { badge, subject, heading, titles };
+    }
+  }
+  return null;
+}
 function mastGrade(page) {
   const spans = page.lines.filter((l) => l.y < MAST_BAND).flatMap((l) => l.spans);
   const level = spans.find((s) => /^(중|고)$/.test(s.text.trim()));
@@ -384,7 +415,7 @@ export function sectionStarts(doc) {
   const out = [];
   (doc.pages || []).forEach((p) => {
     const head = p.lines.filter((l) => l.y < MAST_BAND).map((l) => joinSpans(l.spans)).join(' ');
-    if (MASTHEAD.test(head.replace(/\s+/g, ' ')) || mastGrade(p)) out.push(p.no);
+    if (MASTHEAD.test(head.replace(/\s+/g, ' ')) || mastGrade(p) || highMasthead(p)) out.push(p.no);
   });
   return out;
 }
@@ -413,13 +444,13 @@ export function mastheadHalves(doc) {
 
 /* ── 문제집 계열 마커 ── */
 
-/* 문항 번호 'N.' — #191919 size 13.7. 이 색·크기 조합은 두 문제집에만, 이 용도로만 쓰인다. */
+/* 문항 번호 'N.' — #191919. 고등 실력완성에는 13.8pt로 조판한 자료도 있다. */
 export function itemMarkers(lines) {
   const out = [];
   for (const l of lines) {
     for (const s of l.spans) {
       const t = (s.text || '').trim();
-      if (s.color === '#191919' && s.size === 13.7 && /^\d{1,3}\.$/.test(t)) {
+      if (s.color === '#191919' && (s.size === 13.7 || s.size === 13.8) && /^\d{1,3}\.$/.test(t)) {
         out.push({ no: parseInt(t, 10), x: s.x, y: l.y });
       }
     }
@@ -573,16 +604,24 @@ export function headerMeta(doc) {
      괄호 표기가 출판사로 잡힌다 — 실제로 그렇게 잡혔다. 메타는 지면 맨 위에만 있다.
      표지 쪽은 마스트헤드까지(80), 속쪽은 러닝헤더까지(55)만 본다. */
   const starts = sectionStarts(doc);
-  for (const p of doc.pages || []) {
+  const pages = doc.pages || [];
+  const covers = new Map(pages.map((p) => [p.no, highMasthead(p)]));
+  const single = [...covers.values()].find((h) => h && h.titles.length === 1)?.titles[0];
+  for (const p of pages) {
     const band = starts.includes(p.no) ? MAST_BAND : HEAD_BAND;
+    const high = covers.get(p.no);
+    if (high && !meta.subject) meta.subject = high.subject;
     const splitGrade = mastGrade(p);
     if (splitGrade && !meta.grade) meta.grade = splitGrade;
     for (const l of p.lines) {
       if (l.y >= band) continue;
       /* zb 문항번호(1pt)는 지면에 없는 글자다 — 머리말에 섞이면 출판사로 오인된다 */
-      const t = stripChrome(joinSpans(l.spans.filter((s) => (s.size || 9) > TINY &&
+      let t = stripChrome(joinSpans(l.spans.filter((s) => (s.size || 9) > TINY &&
         !(splitGrade && [splitGrade[0], splitGrade[1]].includes(s.text.trim())))));
-      if (!t || t.length > 40) continue;
+      // 표지 제목이 두 겹이면 단독으로 찍힌 쪽에서도 같은 제목을 확인해야 한다.
+      if (l === high?.heading) t = high.titles.length === 1 ? high.titles[0] :
+        high.titles.find((title) => single && compactHeading(title) === compactHeading(single)) || '';
+      if (!t || l === high?.badge || (!high && t.length > 40)) continue;
       /* 출판사(교과서 저자)와 학년-학기: '천재(노미숙)2-1' 또는 '천재(노미숙)' */
       const pub = t.match(/^(.{1,8}?)\(([^)]{1,12})\)(?:(\d)-(\d))?$/);
       if (pub && !meta.publisher && !/\d/.test(pub[1]) && !/^\d+회$/.test(pub[2])) {
@@ -598,7 +637,7 @@ export function headerMeta(doc) {
         return '';
       }).trim();
       /* '1.문학을 펼치면(01)' · '1-1.시의 목소리(1회)' · '1-1.(1)저녁 항구' · '2-1 국어의 음운 체계' 모양이 온다 */
-      const code = rest.match(/^(\d+)(?:-(\d+))?(?:\.|\s+)\s*(?:\((\d+)\))?\s*(.+)$/);
+      const code = rest.match(UNIT_HEADING);
       if (code) {
         if (!meta.unit) meta.unit = code[1];
         if (code[2] && !meta.subUnit) meta.subUnit = code[1] + '-' + code[2];

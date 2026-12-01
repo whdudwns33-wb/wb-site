@@ -27,6 +27,25 @@ t('실력완성의 빨간 정답과 빨강/파랑 선지별 첨삭을 그대로 
   assert.ok(out.review.candidates.some((c) => c.kind === 'teacherSolution' && c.raw.includes('창작 근거')));
 });
 
+t('고등 실력완성의 큰 발문과 기존 크기 선지를 함께 읽는다', () => {
+  for (const size of [9.2, 9.6]) {
+    const doc = basicFixture('실력완성');
+    for (const page of [doc.pages[0], doc.pages[2]]) {
+      const before = page.lines[0].spans[0];
+      page.lines.splice(0, 2, { y: 56.4, spans: [{ ...before, size: 9.6, text: '문학', color: '#ffffff' }] },
+        { y: 65.3, spans: [{ ...before, size: 11, x: 280, text: '1-1.등불의 약속' }] });
+    }
+    const stem = doc.pages[0].lines.flatMap((line) => line.spans).find((span) => span.text.endsWith('옳은 것은?'));
+    stem.size = size;
+    for (const line of doc.pages[2].lines) {
+      for (const span of line.spans.filter((s) => s.color === '#ff0000')) span.color = '#d30000';
+    }
+    const out = buildBasic(doc, { sourceSeries: '실력완성', workIds: { '등불의 약속': 'w-lamp' } });
+    assert.equal(out.items[0].stem, stem.text);
+    assert.equal(out.items[0].answer, 3);
+  }
+});
+
 t('대표유형의 정답표와 인라인 오답 해설을 결합하고 서술형 기준은 검수로 보존한다', () => {
   const out = run('대표유형');
   assert.equal(out.items[0].answer, 3);

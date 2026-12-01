@@ -720,10 +720,12 @@ export function buildPack(dir, opts) {
       ` (번호: ${dropped.map((d) => d.no || d.id).join(', ')})`);
   }
 
-  /* 작품 번호가 없는 이해완성 머리말은 소단원명이다. 빈칸이 없던 팩에서 그 이름으로
-     개념만 살린다. 문항 지문을 확정한 뒤 붙여 기존 발췌·작품 연결에 영향을 주지 않는다. */
+  /* 작품 번호가 없는 이해완성 머리말은 소단원명이다. 고등은 같은 대단원에 작품별 자료와
+     소단원별 개념 자료가 섞인다. 중등의 기존 보강은 빈칸이 없는 팩에만 적용한다.
+     문항 지문을 확정한 뒤 붙여 기존 발췌·작품 연결에 영향을 주지 않는다. */
   const recoveredIhae = [];
-  if (!works.some((w) => w.blanks.length)) {
+  const isHigh = /^고(?:1|2·3)$/.test(metaTxt.grade || '');
+  if (isHigh || !works.some((w) => w.blanks.length)) {
     results.filter((r) => r.series === 'ihae').forEach((r, i) => {
       const draft = r.out.work;
       const title = r.out.meta.roundTitle;
