@@ -1476,7 +1476,7 @@ function blankState() {
     tasks: [],
     checks: {},
     settings: { adminPin: '', syncUrl: '', syncSecret: '', centerName: 'WB 웩슬러브레인센터',
-      dataGeneration: 0, taskRevocationCursor: 0 }
+      dataGeneration: 0, taskRevocationCursor: 0, taskSyncCursor: 0 }
   };
 }
 
@@ -2491,6 +2491,7 @@ const sync = {
           dataGeneration: Number(state.settings.dataGeneration) || 0,
           capabilities: { taskRevocations: 1 },
           taskRevocationCursor: Number(state.settings.taskRevocationCursor) || 0,
+          taskSyncCursor: Number(state.settings.pullAt) > 0 ? Number(state.settings.taskSyncCursor) || 0 : 0,
           since: Number(state.settings.pullAt) || 0,
           changes: batch
         });
@@ -2530,6 +2531,9 @@ const sync = {
         const revoked = applyTaskRevocationPage(d.taskRevocations, auth, responseAccessRole);
         applied += revoked.removed;
         state.settings.taskRevocationCursor = revoked.cursor;
+        // An older Worker can serve timestamp-based pages during a rollback.
+        // Start the task sequence from zero when a supporting Worker returns.
+        state.settings.taskSyncCursor = Number.isSafeInteger(d.taskSyncCursor) && d.taskSyncCursor >= 0 ? d.taskSyncCursor : 0;
         state.settings.pullAt = d.now;
         if (batchReconcileCount) {
           reconcileOutstanding = Math.max(0, reconcileOutstanding - batchReconcileCount);
@@ -2808,7 +2812,7 @@ async function recoverSyncConflict(auth, error, originalChanges, context) {
     const replacement = Object.assign({}, state, {
       staff: [...tables.staff.values()], tasks: [...tables.tasks.values()], checks: Object.fromEntries(tables.checks),
       settings: Object.assign({}, state.settings, {
-        pullAt: snapshotAt, pushAt: now(), taskRevocationCursor: revocationCursor,
+        pullAt: snapshotAt, pushAt: now(), taskRevocationCursor: revocationCursor, taskSyncCursor: 0,
         onboardingCasReconcileVersion: 1, syncRecoveryBaseline: []
       })
     });
