@@ -1819,6 +1819,11 @@ async function handleSync(env, app, body, origin) {
     return json({ ok: false, code: 'INVALID_TASK_REVOCATION_CURSOR',
       error: '삭제 동기 기준을 다시 확인해 주세요' }, 400, origin);
   }
+  const wantsTaskSyncOrder = app === 'task' && Object.hasOwn(body, 'taskSyncCursor');
+  const requestedTaskSyncCursor = body.taskSyncCursor;
+  if (wantsTaskSyncOrder && (!Number.isSafeInteger(requestedTaskSyncCursor) || requestedTaskSyncCursor < 0)) {
+    return json({ ok: false, code: 'INVALID_TASK_SYNC_CURSOR', error: '수업 동기화 기준을 다시 확인해 주세요' }, 400, origin);
+  }
 
   const now = Date.now();
   if (Object.prototype.hasOwnProperty.call(body, 'recoveryPull')) {
@@ -2054,8 +2059,30 @@ async function handleSync(env, app, body, origin) {
   // ── 내려받기 (since 이후)
   const out = forcedRows.slice();
   let more = false;
+  let moreTasks = false;
+  let nextTaskSyncCursor = requestedTaskSyncCursor;
   const pageCursors = [];
   for (const t of ['staff', 'tasks', 'checks']) {
+    if (t === 'tasks' && wantsTaskSyncOrder) {
+      // This cursor follows writes committed in D1, including schedule changes made outside /sync.
+      const own = auth.scope === 'own';
+      const scope = own ? ' AND v.owner=? AND t.owner=v.owner' : '';
+      const result = await env.DB.prepare(
+        "SELECT v.seq, t.id AS key, t.owner, t.data, t.updated_at, t.srv_at FROM task_sync_order v " +
+        "JOIN tasks t ON t.app='task' AND t.id=v.task_id WHERE v.seq>?" + scope +
+        ' ORDER BY v.seq LIMIT ' + (MAX_PULL + 1)
+      ).bind(requestedTaskSyncCursor, ...(own ? [auth.id] : [])).all();
+      const rows = result.results || [];
+      moreTasks = rows.length > MAX_PULL;
+      for (const row of rows.slice(0, MAX_PULL)) {
+        const { seq, data, ...entry } = row;
+        nextTaskSyncCursor = seq;
+        if (!forcedKeys.has('tasks\n' + entry.key)) {
+          out.push({ table: 'tasks', ...entry, data: JSON.parse(data) });
+        }
+      }
+      continue;
+    }
     const idCol = t === 'checks' ? 'k' : 'id';
     const managerReadGuard = consultManagerCheckReadGuard(app, auth, t, idCol);
     const scopeSql = managerReadGuard.sql + (auth.scope === 'own' ? ' AND owner=?' : '');
@@ -2103,8 +2130,9 @@ async function handleSync(env, app, body, origin) {
   // more일 때는 받은 것 중 가장 오래된 srv_at까지만 확정해야 빠지는 행이 없다
   const nextSince = more ? Math.max(since, Math.min(...pageCursors)) : now;
   const authRole = auth.role === 'manager' ? 'manager' : (auth.scope === 'all' ? 'admin' : 'staff');
-  const payload = { ok: true, now: nextSince, more: more, changes: out, authRole, dataGeneration,
+  const payload = { ok: true, now: nextSince, more: more || moreTasks, changes: out, authRole, dataGeneration,
     operationsRead: auth.operationsRead === true, peerLessonRead: isPeerLessonReader(env, app, auth) };
+  if (wantsTaskSyncOrder) payload.taskSyncCursor = nextTaskSyncCursor;
   if (wantsTaskRevocations) {
     payload.taskRevocations = await pullTaskRevocations(
       env, app, dataGeneration, auth, requestedTaskRevocationCursor
