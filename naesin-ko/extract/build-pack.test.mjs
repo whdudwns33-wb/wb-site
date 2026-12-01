@@ -310,6 +310,12 @@ t('빈칸이 없는 팩에는 소단원 머리말로 이해완성 개념을 살�
     assert.deepStrictEqual(withNamedWork.pack.works.map((w) => w.title), ['종이배']);
     assert.strictEqual(withNamedWork.pack.works[0].blanks.length, 2);
     assert.deepStrictEqual(withNamedWork.review.recoveredIhae, []);
+
+    fs.writeFileSync(path.join(dir, '_meta.txt'), 'grade: 고1\n');
+    const high = buildPack(dir);
+    assert.deepStrictEqual(high.pack.works.map((w) => w.title), ['종이배', '서로의 말을 듣기']);
+    assert.strictEqual(high.review.recoveredIhae.length, 1);
+    assert.deepStrictEqual(high.review.pending.map((p) => p.file), ['no-answer.json']);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 

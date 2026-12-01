@@ -264,6 +264,19 @@ t('절 경계는 마스트헤드 한 신호로 잡는다', () => {
   assert.deepStrictEqual(U.sectionStarts(doc), [1, 3]);
 });
 
+t('고등 과목 배지와 오른쪽 단원 제목을 함께 읽고 속쪽 반복 제목은 제외한다', () => {
+  const badge = ln(56.4, [sp(73, '독서와', { color: '#ffffff', size: 9.6 }),
+    sp(99, '\x01 작문', { color: '#ffffff', size: 9.6 })]);
+  const heading = ln(65.3, [sp(280, '2-1.가상 소단원', { size: 11 })]);
+  const doc = { pages: [pg(1, [badge, heading]), pg(2, [heading]), pg(3, [badge, heading]), pg(4, [])] };
+  assert.deepStrictEqual(U.sectionStarts(doc), [1, 3]);
+  assert.strictEqual(U.mastheadHalves(doc).teacher[0].no, 3);
+  const meta = U.headerMeta(doc);
+  assert.strictEqual(meta.subject, '독서와 작문');
+  assert.strictEqual(meta.roundTitle, '가상 소단원');
+  assert.strictEqual(U.readLine(badge, { decoy: U.makeDecoy(doc.pages[0], 'ihae') }).answers.length, 0);
+});
+
 t('머리말 메타는 마스트헤드와 단원 코드가 한 줄에 와도 둘 다 읽는다', () => {
   const doc = { pages: [
     pg(1, [ln(46.5, [sp(194, '천재(노미숙)2-1')]), ln(65.4, [sp(102, '중2 국어 1.문학을 펼치면(01)')])]),
