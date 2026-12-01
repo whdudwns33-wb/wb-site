@@ -53,7 +53,7 @@ t('시리즈는 파일명이 아니라 지면 내용으로 가른다', () => {
 });
 
 t('새 상품도 객관식 지면 구조가 확인되어야 단원집중 추출기로 보낸다', () => {
-  Object.entries(U.SERIES_LABEL).filter(([k]) => !['ihae', 'yoyak', 'danwon', 'seosul', 'concept1', 'concept2'].includes(k)).forEach(([key, label]) => {
+  Object.entries(U.SERIES_LABEL).filter(([k]) => !['ihae', 'yoyak', 'danwon', 'seosul', 'concept1', 'concept2', 'mock'].includes(k)).forEach(([key, label]) => {
     const doc = { pages: [pg(1, [ln(45, [sp(60, '[' + label + ']')]),
       ln(100, [sp(60, '1.', { size: 13.7, color: '#191919' })]), ln(120, [sp(70, '① 가상 선지')])]),
       pg(2, [ln(100, [sp(60, '1) [정답] ①', { size: 7.9 })]), ln(120, [sp(60, '[해설] 가상 근거', { size: 7.9 })])])] };

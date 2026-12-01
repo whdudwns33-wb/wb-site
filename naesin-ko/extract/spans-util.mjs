@@ -18,6 +18,7 @@ export const NOTE_COLORS = ['#2b5686', '#215ab9', '#3e88ab', '#1f4e79'];
    — 90으로 자르면 단원집중 2번 문항이 통째로 사라진다. 표지 쪽 마스트헤드만 80까지 내려온다. */
 export const HEAD_BAND = 55;      // 속쪽 러닝헤더 (모든 쪽에서 버려도 되는 띠)
 export const MAST_BAND = 80;      // 표지 쪽 마스트헤드 '중2 | 국어 | 1-1.…'
+export const MOCK_COVER_END = 98; // Final모의고사 표지 배너 아래부터 문제지 본문
 export const FOOT_BAND = 770;     // 이 아래는 판권·쪽번호 (본문 최대 y 실측 758.3)
 export const TINY = 1.2;          // 이 이하 크기는 지면에서 안 보이는 zb 문항번호
 
@@ -252,6 +253,10 @@ export function restoreChoiceImages(doc) {
 
 export function detectSeries(doc) {
   const text = plainText(doc).replace(/[\x00-\x1f]/g, ' ');
+  if (mockHeading(doc) && (doc.pages || []).some((p) => itemMarkers(p.lines).length) &&
+      /\[정답\]/.test(text) && /\[해설\]/.test(text)) {
+    return { series: 'mock', extractor: 'danwon', by: 'exam-heading', confident: true };
+  }
   if (/\[활용\s*가이드\]/.test(text) && /이해완성\s*Review/.test(text)) return { series: 'skill', extractor: 'basic', by: 'guide', confident: true };
   if (/\[이해완성\]에서/.test(text) && !/\[이해완성\]을\s*학습하기/.test(text)) return { series: 'solution', extractor: 'puri', by: 'guide', confident: true };
   /* 중3 개념완성은 머리말 상품 태그가 없고 배너로 두 단계를 가른다. */
@@ -295,6 +300,7 @@ export const SERIES_LABEL = {
   must: '꼭 나오는 문제', basic: '수준별_기본', skill: '실력완성', solution: '풀이완성',
   concept: '개념완성', typical: '대표유형',
   concept1: '개념완성 step1.이해전략', concept2: '개념완성 step2.풀이전략',
+  mock: 'Final모의고사',
 };
 
 /* ── 안 보이지만 정답이 아닌 글자 ──
@@ -413,13 +419,13 @@ export function mastheadHalves(doc) {
 
 /* ── 문제집 계열 마커 ── */
 
-/* 문항 번호 'N.' — #191919 size 13.7. 이 색·크기 조합은 두 문제집에만, 이 용도로만 쓰인다. */
+/* 문항 번호 'N.' — #191919, 단원 문제지 13.7pt·Final모의고사 13.8pt. */
 export function itemMarkers(lines) {
   const out = [];
   for (const l of lines) {
     for (const s of l.spans) {
       const t = (s.text || '').trim();
-      if (s.color === '#191919' && s.size === 13.7 && /^\d{1,3}\.$/.test(t)) {
+      if (s.color === '#191919' && (s.size === 13.7 || s.size === 13.8) && /^\d{1,3}\.$/.test(t)) {
         out.push({ no: parseInt(t, 10), x: s.x, y: l.y });
       }
     }
@@ -461,7 +467,10 @@ export function solutionEntries(lines) {
       const t = (s.text || '').trim();
       /* 마커는 기둥 왼끝에 붙어 있고 본문은 그보다 안쪽에서 시작한다 — 좌표를 고정값으로
          적지 않고 기둥 왼끝 기준으로 본다(조판이 밀려도 산다). */
-      if (s.size === 7.9 && s.color === '#000000' && /^\d{1,3}\)(?:\s*\[정답\]|$)/.test(t) && Math.abs(s.x - left) < 4) {
+      const unit = s.size === 7.9 && /^\d{1,3}\)(?:\s*\[정답\]|$)/.test(t) && Math.abs(s.x - left) < 4;
+      // 모의고사 해설은 머리표 'N)[정답]' 전체가 9pt 한 span에 있다.
+      const mock = s.size === 9 && /^\d{1,3}\)\s*\[정답\]/.test(t);
+      if (s.color === '#000000' && (unit || mock)) {
         out.push({ no: parseInt(t, 10), x: s.x, y: l.y });
       }
     }
@@ -562,6 +571,24 @@ export function groupByGap(items, factor) {
 /* ── 머리말 메타 ──
    자료마다 빠진 항목이 다르다(§2.2-7). 여러 파일에서 모으면 서로를 채운다:
    학기는 서술형 공략에만, 작가는 문제집 계열에만 인쇄돼 있다. */
+export function mockHeading(doc) {
+  const pages = doc.pages || [];
+  const front = (pages[0]?.lines || []).filter((l) => l.y < MOCK_COVER_END).map((l) => joinSpans(l.spans)).join(' ');
+  const cover = front.match(/([^\s()[\]]+)\s*\(([^)]+)\)\s*(\d+)\s*회/);
+  const grade = front.match(/(중\s*[1-3])\s*국어/);
+  if (!cover || !grade) return null;
+  for (const p of pages) for (const l of p.lines) {
+    if (l.y >= HEAD_BAND) continue;
+    const running = joinSpans(l.spans).match(/20\d{2}\s*년\s*([12])\s*학기\s*(중간|기말)(?:\s*고사)?\s*대비/);
+    if (running) return {
+      publisher: cover[1], publisherAuthor: cover[2], grade: grade[1].replace(/\s/g, ''),
+      semester: running[1], roundTitle: `${running[1]}학기 ${running[2]}고사 대비 · ${cover[3]}회`,
+      scope: (running[2] === '중간' ? 'mid' : 'final') + '-r' + cover[3].padStart(2, '0'),
+    };
+  }
+  return null;
+}
+
 export function headerMeta(doc) {
   const meta = { publisher: '', publisherAuthor: '', grade: '', semester: '', subject: '',
     unit: '', subUnit: '', unitTitle: '', workTitle: '', roundTitle: '', madeAt: '', sourceId: '' };

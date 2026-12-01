@@ -555,4 +555,44 @@ t('보조 상품 파일 하나의 경계 실패는 경고로 내리고 문항 �
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+t('모의고사는 지면의 중간·기말과 회차로 문항을 나누고 그림 지문을 검수로 보낸다', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wb-mock-test-'));
+  const make = (exam, image) => {
+    const cover = pg(1, [
+      ln(48, sp(190, '가상출판(김새봄) 1회', 9)),
+      ln(67, sp(195, '3-1.창작 범위', 8.5)), ln(83, sp(75, '중2 국어', 11)),
+      ln(112, sp(60, '※ 다음 글을 읽고 물음에 답하시오.', 9)),
+      ln(150, sp(72, '도서관 앞의 작은 등불을 켰다.', 9)),
+      ln(220, sp(60, '1.', 13.8, '#191919')), ln(228, sp(86, '윗글의 장소로 알맞은 것은?', 9)),
+      ...['책방', '도서관', '운동장', '공원', '나루'].map((choice, i) =>
+        ln(250 + i * 20, sp(72, '①②③④⑤'[i] + ' ' + choice, 9))),
+    ]);
+    if (image) cover.images = [{ x: 78, y: 163, w: 150, h: 50, digest: 'synthetic' }];
+    return { file: '상품명 없는 자료.pdf', pages: [cover, pg(2, [
+      ln(44, sp(402, `2026년 2학기 ${exam}고사 대비`, 9)),
+      ln(112, sp(63, '1)[정답] ②', 9)), ln(130, sp(67, '[해설] 장소를 첫 문장에서 확인한다.', 9)),
+    ])] };
+  };
+  try {
+    fs.writeFileSync(path.join(dir, '가.json'), JSON.stringify(make('중간', false)));
+    fs.writeFileSync(path.join(dir, '나.json'), JSON.stringify(make('기말', true)));
+    fs.writeFileSync(path.join(dir, '다.json'), JSON.stringify(make('기말', false)).replace('1회', '2회'));
+    const packId = '2022-demo-m2-2-MOCK';
+    const out = path.join(dir, 'build');
+    const result = spawnSync(process.execPath, [new URL('./build-pack.mjs', import.meta.url).pathname,
+      '--id', packId, dir, '--out', out], { encoding: 'utf8' });
+    assert.strictEqual(result.status, 0, result.stderr);
+    const meta = JSON.parse(fs.readFileSync(path.join(out, 'pack/meta.json')));
+    assert.strictEqual(meta.packId, packId);
+    assert.strictEqual(meta.publisher, '가상출판(김새봄)');
+    assert.strictEqual(meta.revision, '2022');
+    assert.strictEqual(meta.unit, '시험 대비 모의고사');
+    const { items } = JSON.parse(fs.readFileSync(path.join(out, 'pack/items.json')));
+    assert.deepStrictEqual(items.map((it) => [it.id, it.answer]), [['dj-mid-r01-001', 2], ['dj-final-r02-001', 2]]);
+    assert.ok(items.every((it) => it.setId));
+    const { pending } = JSON.parse(fs.readFileSync(path.join(out, 'review/review.json')));
+    assert.ok(pending.some((p) => p.reason === 'image-required' && p.item.id === 'dj-final-r01-001'));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 console.log(`\nOK — ${passed}개 통과. 병합기는 자료 하나만 봐서는 못 하는 것을 한다.`);
