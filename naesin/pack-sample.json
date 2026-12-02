@@ -202,5 +202,23 @@
       "stimulus": { "type": "sentence", "parts": [ { "text": "I saw a crab ______ across the sand. (run)" } ] },
       "choices": [], "answer": ["run", "running"], "explanationKo": "지각동사 saw 뒤 목적격보어로 run과 running을 모두 쓸 수 있습니다." }
   ],
+  "summary": { "version": 1, "title": "Lesson 0 내용정리 (체험)", "sections": [
+    { "id": "s1", "title": "본문 흐름", "blocks": [
+      { "t": "h", "level": 2, "text": "바닷가의 아침" },
+      { "t": "p", "parts": [ { "s": "글쓴이는 아침 일찍 " }, { "blank": "바닷가" }, { "s": "를 걸으며 " }, { "u": "갈매기와 게" }, { "s": "를 보았다." } ] },
+      { "t": "list", "items": [
+        [ { "s": "Topic", "b": true }, { "s": " 바다에서 맞은 조용한 아침" } ],
+        [ { "s": "a seagull landed on the railing", "b": true }, { "s": " — 갈매기가 난간에 내려앉았다" } ]
+      ] }
+    ] },
+    { "id": "s2", "title": "문법 — 지각동사", "blocks": [
+      { "t": "table", "head": 1, "rows": [
+        [ [ { "s": "형태" } ], [ { "s": "예문" } ] ],
+        [ [ { "s": "see + 목적어 + " }, { "blank": "동사원형" } ], [ { "s": "I saw a crab run." } ] ],
+        [ [ { "s": "see + 목적어 + " }, { "blank": "현재분사" } ], [ { "s": "I saw a crab running." } ] ]
+      ] },
+      { "t": "qa", "q": [ { "s": "괄호 안의 말을 알맞게 쓰시오. I heard the waves ______ softly. (break)" } ], "a": [ { "s": "break / breaking" } ] }
+    ] }
+  ] },
   "notes": ["이 팩은 실제 교재·이그잼포유 자료와 무관한 자체 창작 데모 콘텐츠다. 테스트 픽스처와 체험 모드에만 쓴다."]
 }
