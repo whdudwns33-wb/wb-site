@@ -2106,6 +2106,14 @@ const sync = {
     return await this.post('/exchange', body);
   },
 
+  async loginStudent(body) {
+    return await this.post('/student-login', Object.assign({ app: SYNC_APP }, body));
+  },
+
+  async studentAccount(body) {
+    return await this.post('/student-account', Object.assign({ app: SYNC_APP, auth: this.auth() }, body));
+  },
+
   async loginAdmin(loginId, password) {
     return await this.post('/admin-login', { app: SYNC_APP, loginId: loginId, password: password });
   },
@@ -2786,13 +2794,68 @@ function viewPendingAdd() {
 }
 
 /* ── 잠금 ── */
+/* ── 학생 아이디 로그인 ── */
+let studentLoginPending = null;
+function studentPasswordChangeModal(loginId, password) {
+  studentLoginPending = { loginId: loginId, password: password };
+  modal('새 비밀번호 정하기',
+    '<div class="card-sub mb14">처음 비밀번호 0000을 바꿔야 쓸 수 있습니다. 8자 이상으로 정해 주세요.</div>' +
+    '<div class="field"><label class="fl">새 비밀번호</label><input class="in" id="studentNewPassword" type="password" autocomplete="new-password" maxlength="128"></div>' +
+    '<div class="field"><label class="fl">새 비밀번호 확인</label><input class="in" id="studentNewPasswordConfirm" type="password" autocomplete="new-password" maxlength="128"></div>',
+    '<button class="btn btn-primary" data-act="studentpwchange">바꾸고 로그인</button>');
+}
+/** 학생 링크 연결(connectStudentLink)과 같은 순서: 미전송 기록 보호 → 주소에 학생 지정 → 학생 캐시로 바꾸기 → 동기화. */
+async function finishStudentLogin(d) {
+  const staffId = String(d && d.staffId || '');
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(staffId) || !d.token) throw new Error('학생 정보를 확인할 수 없습니다');
+  const same = !!staffById(staffId) && studentCacheScopedTo(staffId);
+  if (!same && sync.collect(Number(state.settings.pushAt) || 0).length) {
+    throw new Error('이 기기에 아직 보내지 않은 기록이 있습니다. 원래 화면에서 동기화한 뒤 다시 로그인해 주세요');
+  }
+  const next = new URL(location.href);
+  next.searchParams.set('u', staffId);
+  history.replaceState(null, '', next.pathname + next.search);
+  if (same) { state.settings.myToken = String(d.token); if (!save()) return; }
+  else if (!resetStudentLinkCache(d.token)) return;
+  sync.loud = true;
+  await sync.run(true);
+  if (!sync.err) await ensureCloseoutActivation(true);
+  route = 'today'; location.hash = '#/today'; render();
+  toast(sync.err ? '로그인 완료 · 데이터 동기화를 다시 시도해 주세요' : '학생 화면에 로그인했습니다');
+}
+async function openStudentLoginAccount(studentId) {
+  const student = staffById(studentId);
+  if (!student || student.deleted) return toast('학생을 다시 선택해 주세요');
+  modal(student.name + ' · 로그인 아이디', '<div class="hint">확인하고 있습니다.</div>');
+  try {
+    const d = await sync.studentAccount({ action: 'list' });
+    const row = (d.accounts || []).find(a => a.studentId === studentId);
+    modal(student.name + ' · 로그인 아이디',
+      (row
+        ? '<div class="card-sub mb8">아이디 <b>' + esc(row.loginId) + '</b> · ' + (row.locked ? '잠김(5분)' : row.mustChange
+            ? '처음 비밀번호 0000 · ' + esc(new Date(row.initialExpiresAt).toLocaleString('ko-KR')) + '까지 바꿔야 함' : '사용 중') + '</div>'
+        : '<div class="card-sub mb8">아직 아이디가 없습니다. 처음 비밀번호는 0000이고, 3일 안에 학생이 첫 로그인에서 8자 이상으로 바꿔야 합니다.</div>') +
+      '<div class="field"><label class="fl">아이디</label><input class="in" id="studentLoginId" autocapitalize="none" spellcheck="false" value="' + esc(row ? row.loginId : '') + '"></div>',
+      '<button class="btn btn-primary" data-act="studentloginset" data-id="' + esc(studentId) + '">' + (row ? '아이디 바꾸기' : '아이디 만들기') + '</button>' +
+      (row ? '<button class="btn btn-ghost" data-act="studentloginreset" data-id="' + esc(studentId) + '">비밀번호 0000으로 다시 설정</button>' : '') +
+      (row && row.locked ? '<button class="btn btn-ghost" data-act="studentloginunlock" data-id="' + esc(studentId) + '">잠금 풀기</button>' : ''));
+  } catch (e) { modal('로그인 아이디 확인 실패', '<div class="hint" role="alert">' + esc(e.message || e) + '</div>'); }
+}
+async function saveStudentLoginAccount(act, studentId) {
+  const body = { studentId: studentId, action: { studentloginset: 'set', studentloginreset: 'reset', studentloginunlock: 'unlock' }[act] };
+  if (body.action === 'set') body.loginId = (($('#studentLoginId') || {}).value || '').trim();
+  if (body.action === 'reset' && !confirm('비밀번호를 0000으로 다시 설정할까요? 학생이 3일 안에 새 비밀번호로 바꿔야 합니다.')) return;
+  try { await sync.studentAccount(body); toast('저장했습니다'); await openStudentLoginAccount(studentId); }
+  catch (e) { toast(e.message); }
+}
+
 function viewLock() {
   return (pendingAdminCode ? '<div class="card alert mt14"><div class="card-title">관리자 기기 연결이 완료되지 않았습니다</div>' +
     '<div class="card-sub mb14">인터넷 연결을 확인한 뒤 같은 연결 링크로 다시 시도할 수 있습니다.</div>' +
     '<button class="btn btn-primary btn-block" data-act="adminretry"' + (adminConnectBusy ? ' disabled' : '') + '>기기 연결 다시 시도</button></div>' : '') +
   '<div class="card mt14">' +
-    '<div class="card-title">관리자 로그인</div>' +
-    '<div class="card-sub mb14">원장 또는 관리 선생님 아이디로 로그인하세요. 처음 한 번만 로그인하면 이 기기에서 90일간 자동으로 연결됩니다.</div>' +
+    '<div class="card-title">로그인</div>' +
+    '<div class="card-sub mb14">원장 · 관리 선생님 · 학생 모두 아이디로 로그인하세요. 처음 한 번만 로그인하면 이 기기에서 90일간 자동으로 연결됩니다.</div>' +
     '<div class="field"><input class="in" id="loginId" inputmode="text" placeholder="아이디" autocomplete="username" autocapitalize="none" spellcheck="false" value="' + esc(state.settings.managerLoginId || state.settings.adminLoginId || '') + '"></div>' +
     '<div class="field"><input class="in" id="pin" type="password" inputmode="text" placeholder="비밀번호" autocomplete="current-password" autocapitalize="none" spellcheck="false"></div>' +
     '<button class="btn btn-primary btn-block" data-act="login">로그인</button>' +
@@ -11162,7 +11225,8 @@ function staffAccessPanels(student) {
     consultLinkStudentPanel(student) +
     '<div class="row wraprow mt14" style="gap:8px">' +
       '<button class="btn btn-sm btn-primary" data-act="copylink" data-id="' + student.id + '">학생용 링크 복사</button>' +
-      '<button class="btn btn-sm btn-ghost" data-act="studentqr" data-id="' + student.id + '">QR 코드 만들기</button></div>' +
+      '<button class="btn btn-sm btn-ghost" data-act="studentqr" data-id="' + student.id + '">QR 코드 만들기</button>' +
+      '<button class="btn btn-sm btn-ghost" data-act="studentloginopen" data-id="' + student.id + '">로그인 아이디</button></div>' +
     '<div class="hint mt8">새 링크는 24시간 안에 한 번만 연결됩니다. 다시 복사했다면 가장 최근 링크를 보내 주세요.</div>' +
     '<hr class="sep"><div class="card-sub mb8"><b>보호자 열람</b> · 발행 리포트와 영·수 결과지만 읽기 전용</div>' +
     '<button class="btn btn-sm btn-ghost" data-act="guardianopen" data-id="' + student.id + '">보호자 초대 링크 관리</button>' +
@@ -11991,7 +12055,7 @@ const DIRECTOR_ONLY_ACTIONS = new Set([
   'saveadminaccount', 'manageraccountsretry', 'manageraccountnew', 'manageraccountedit',
   'manageraccountsave', 'manageraccountactive', 'manageraccountrevoke',
   'adminlink', 'adminqr', 'savecfg', 'export', 'import',
-  'copylink', 'studentqr', 'alllinks', 'addstaff', 'delstaff', 'toggleowner', 'togglemanager',
+  'copylink', 'studentqr', 'studentloginopen', 'studentloginset', 'studentloginreset', 'studentloginunlock', 'alllinks', 'addstaff', 'delstaff', 'toggleowner', 'togglemanager',
   'subscriptionopen', 'subscriptionsave', 'subscriptionend', 'subscriptionpaytoggle',
   'linkcontactsretry', 'linkcontactopen', 'linkcontactsave', 'linkcontactclear', 'linksend',
   'resultupload', 'resultrefresh', 'resultview', 'resultarchive',
@@ -12095,7 +12159,16 @@ document.addEventListener('click', async ev => {
       toast('로그인 중…');
       runAuthSwitch(async () => {
         await prepareAuthSwitch();
-        const d = await sync.loginAdmin(loginId, password);
+        let d;
+        try { d = await sync.loginAdmin(loginId, password); }
+        catch (e) {
+          if (Number(e && e.status) !== 401) throw e;
+          // 원장·관리 선생님 계정이 아니면 학생 계정으로 확인한다(잠금은 계정 표마다 따로 센다).
+          const student = await sync.loginStudent({ action: 'login', loginId: loginId, password: password });
+          if (student.mustChange) { studentPasswordChangeModal(loginId, password); return; }
+          await finishStudentLogin(student);
+          return;
+        }
         if (d.authRole === 'manager') {
           if (!resetManagerDeviceCache(d)) return;
         } else {
@@ -12110,6 +12183,21 @@ document.addEventListener('click', async ev => {
       }).catch(e => toast(e.message));
       break;
     }
+    case 'studentpwchange': {
+      const pending = studentLoginPending;
+      const next = ($('#studentNewPassword') || {}).value || '';
+      if (!pending) return closeModal();
+      if (next.length < 8) return toast('새 비밀번호를 8자 이상 입력해 주세요');
+      if (next !== (($('#studentNewPasswordConfirm') || {}).value || '')) return toast('새 비밀번호 확인이 일치하지 않습니다');
+      runAuthSwitch(async () => {
+        const d = await sync.loginStudent({ action: 'change_password', loginId: pending.loginId, password: pending.password, newPassword: next });
+        studentLoginPending = null; closeModal();
+        await finishStudentLogin(d);
+      }).catch(e => toast(e.message));
+      break;
+    }
+    case 'studentloginopen': openStudentLoginAccount(id); break;
+    case 'studentloginset': case 'studentloginreset': case 'studentloginunlock': saveStudentLoginAccount(act, id); break;
     case 'recoverpin': {
       const hasSavedSecret = !!state.settings.syncSecret;
       modal('원장 로그인 계정 재설정',

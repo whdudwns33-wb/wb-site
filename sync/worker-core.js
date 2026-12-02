@@ -98,6 +98,7 @@ import { handleCenterChat } from './center-chat.js';
 import { handleTaskExport } from './task-export.js';
 import { handleTaskTowerSummary, handleTaskTowerUsage } from './task-tower-summary.js';
 import { taskDirectorSession } from './task-director.js';
+import { handleStudentLogin, handleStudentAccount } from './consult-student-login.js';
 import { handlePrivateChat } from './private-chat.js';
 import { handleSelfIdentity } from './self-identity.js';
 import { handleTaskPush, dispatchTaskPush } from './task-push.js';
@@ -115,7 +116,7 @@ import { handleGuardianOpsSend } from './guardian-ops-send.js';
 import { handleContactLog } from './contact-log.js';
 import { handleStaffAttendance, inspectOwnStaffAttendanceChanges } from './staff-attendance.js';
 import {
-  guardStaffWorkAccess, handleStaffWorkSession, handleStaffProfile, staffWorkLoginEnabled,
+  guardStaffWorkAccess, handleStaffWorkSession, handleStaffProfile, handleStaffLogin, staffWorkLoginEnabled,
   resolveManagerInspectionAuth, handleManagerInspectionSession
 } from './staff-work-login.js';
 import { handleWeekendVisit } from './weekend-visit.js';
@@ -3635,6 +3636,26 @@ export default {
       if (url.pathname === '/token')  return await handleToken(env, app, body, okOrigin);
       if (url.pathname === '/bootstrap') return await handleBootstrap(env, app, body, okOrigin);
       if (url.pathname === '/exchange') return await handleExchange(env, app, body, okOrigin);
+      if (url.pathname === '/student-login' || url.pathname === '/student-account') {
+        const deps = {
+          activeStudent: id => activeStaff(env, 'consult', String(id || '')),
+          issueDeviceToken: async staffId => {
+            const issued = await issueBootstrap(env, 'consult', staffId, 60 * 1000);
+            return handleExchange(env, 'consult', { staffId, code: issued.code }, okOrigin);
+          }
+        };
+        return url.pathname === '/student-login'
+          ? await handleStudentLogin(env, app, body, okOrigin, json, deps)
+          : await handleStudentAccount(env, app, body, okOrigin, json, await resolveAuth(env, app, body.auth), deps);
+      }
+      if (url.pathname === '/staff-login') return await handleStaffLogin(env, app, body, okOrigin, json, {
+        resolveAuth,
+        // QR 연결과 같은 길(1회용 code → 기기 토큰)을 거쳐 기기 수 제한·재연결 규칙을 그대로 쓴다.
+        issueDeviceToken: async (staffId, previousToken) => {
+          const issued = await issueBootstrap(env, 'task', staffId, 60 * 1000);
+          return handleExchange(env, 'task', { staffId, code: issued.code, previousToken }, okOrigin);
+        }
+      });
       if (url.pathname === '/handoff') return await handleHandoff(env, app, body, okOrigin);
       if (url.pathname === '/personal-devices') {
         const auth = await resolveAuth(env, app, body.auth);
