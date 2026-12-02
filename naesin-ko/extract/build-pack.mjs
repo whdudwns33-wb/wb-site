@@ -554,8 +554,10 @@ export function buildPack(dir, opts) {
   });
 
   const meta = mergeMeta(results.map((r) => r.out.meta).concat([metaTxt]));
+  let grammarWork;
   if (results.some((r) => (r.out.sets || []).some((set) => set.works.some((ref) => ref.workId === grammarWorkId)))) {
-    works.push({ workId: grammarWorkId, title: metaTxt.unit || '문법 제시문', kind: 'grammar', hasCanon: false, blanks: [] });
+    grammarWork = { workId: grammarWorkId, title: metaTxt.unit || '문법 제시문', kind: 'grammar', hasCanon: false, blanks: [] };
+    works.push(grammarWork);
   }
   const revision = metaTxt.revision || mockId?.[1];
   if (!revision) {
@@ -774,6 +776,9 @@ export function buildPack(dir, opts) {
   /* 먼저 걸러야 잘못 뚫린 문맥이 병합 과정에서 회전 변이로 남지 않는다. */
   const quarantined = [];
   ({ works, sets, items } = quarantineRecords(works, sets, items, quarantined));
+  if (grammarWork && !sets.some((set) => set.works.some((ref) => ref.workId === grammarWorkId))) {
+    works = works.filter((w) => w !== grammarWork);
+  }
   if (quarantined.length) warns.push(`미확인 글자·빈칸 위치와 연결된 항목 ${quarantined.length}개를 review.quarantined에 옮겼어요.`);
 
   /* 같은 개념을 가리키는 빈칸을 합친다 — 학습량이 개념 수에 비례하게(§2.2-2) */

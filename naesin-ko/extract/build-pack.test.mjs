@@ -648,6 +648,15 @@ t('문법은 지면 머리말·색·그림 번호로 읽고 자료가 빠진 문
     assert.deepStrictEqual(review.pending.map((r) => r.reason),
       ['multi-answer', 'image-required', 'multi-answer', 'image-required']);
     assert.deepStrictEqual(PC.checkPack({ ...pack.meta, works: pack.works, sets: pack.sets, items: pack.items }).errors, []);
+    for (const name of ['가.json', '나.json']) {
+      const file = path.join(dir, name);
+      const corrupted = fs.readFileSync(file, 'utf8').replace('작은 배가 강을 건넜다.', '\uE000');
+      fs.writeFileSync(file, corrupted);
+    }
+    const cleaned = buildPack(dir, { packId: 'gram-1-1' }).pack;
+    assert.strictEqual(cleaned.items.length, 2);
+    assert.deepStrictEqual(cleaned.works, []);
+    assert.deepStrictEqual(cleaned.sets, []);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
