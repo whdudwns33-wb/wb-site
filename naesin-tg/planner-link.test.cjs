@@ -78,15 +78,17 @@ t('학년은 서버가 확정한 examGrade 만 — 비었거나 학년 하나가
     assert.strictEqual(r.code, null, String(examGrade)); assert.ok(r.card.includes('학년이 비었거나') && !r.card.includes('data-plan'));
   }
 });
-t('고1 은 통합과학 · 통합사회 · 한국사로 보내 작전표 공통과목과 짝, 고1 도덕은 시험일을 비움', () => {
+t('고1 은 통합과학 · 통합사회 · 한국사로 보내 작전표 공통과목과 짝, 고1 도덕은 뺌', () => {
   const H = home({ examGrade: '고1', sheets: [sh('a', 'science'), sh('c', 'social'), sh('h', 'history'), sh('e', 'ethics')], examIds: ['a', 'c', 'h', 'e'], progress: { a: {}, c: {}, h: {}, e: {} } });
   const o = decode(run(H).code);
   assert.strictEqual(o.level, 'high'); assert.strictEqual(o.grade, 1);
-  assert.deepStrictEqual(o.subjects.map((s) => [s.name, s.date]), [['통합과학', '2026-12-16'], ['통합사회', '2026-12-16'], ['한국사', '2026-12-16'], ['도덕', '']]);
+  assert.deepStrictEqual(o.subjects.map((s) => [s.name, s.date]), [['통합과학', '2026-12-16'], ['통합사회', '2026-12-16'], ['한국사', '2026-12-16']]);
 });
-t('고2 · 3 은 과목 이름이 학교마다 달라 시험일을 비움(작전표가 새 과목을 만들지 않게)', () => {
-  const s = decode(run(home({ examGrade: '고2' })).code).subjects[0];
-  assert.strictEqual(s.name, '과학'); assert.strictEqual(s.date, '');
+t('고2 · 3 은 과목 이름이 학교마다 달라 코드를 만들지 않고 작전표에서 직접 넣으라고 알림', () => {
+  for (const examGrade of ['고2', '고3']) {
+    const r = run(home({ examGrade }));
+    assert.strictEqual(r.code, null); assert.ok(r.card.includes('고2 · 3은') && !r.card.includes('data-plan'));
+  }
 });
 t('바로가기 주소는 학생 화면 폴더 · 작전표가 받는 모양', () => {
   const u = decode(run(home()).code).url;
@@ -97,7 +99,7 @@ t('시험 배정이 없거나 범위가 비면 카드를 보이지 않고, 코�
   assert.strictEqual(run(home({ exam: null })).card, '');
   assert.strictEqual(run(home({ examIds: [] })).card, '');
   const card = run(home()).card;
-  assert.ok(card.includes('data-plan="1"') && !/<textarea|<input/.test(card) && card.includes('열린 시험 범위 자료가 있는 과목만'));
+  assert.ok(card.includes('data-plan="1"') && !/<textarea|<input/.test(card) && card.includes('열린 시험 범위 자료가 있는 과목만') && card.includes('시험 범위는 작전표에서 직접 적어요'));
   assert.ok(card.indexOf('plannerMsg') < card.indexOf('id="plannerCode"'), '복사 안내는 단추 바로 아래');
 });
 t('오늘 탭: 카드가 있고, 다 풀었거나 개념 자료뿐이어도(일부만 열려도) 그날 할 것을 안내', () => {
