@@ -115,7 +115,7 @@ t('오늘 화면에 카드가 있고 클릭이 코드 만들기로 이어짐', (
   const dt = body('essayDoneToday');
   assert.ok(/S\.pack && S\.pack\.items/.test(dt) && /format === 'essay' && es\[i\.id\]/.test(dt) && /toDateString\(\) === today/.test(dt));
   /* 남은 몫을 누르면 오늘 안 낸 문항부터 */
-  assert.ok(/done\.indexOf\(i\.id\) < 0/.test(body('startEssay')));
+  assert.ok(/if \(!onlyWork && plan\(\)\.essay > done\.length\) items = items\.filter\(function \(i\) \{ return done\.indexOf\(i\.id\) < 0; \}\)/.test(body('startEssay')), '남은 몫일 때만 안 낸 문항부터, 복습은 원래 순서');
   /* 화면을 열어 둔 채 날짜가 바뀌면 오늘 화면을 다시 그림(공부 · 입력 중이면 미룸) */
   const rd = body('redrawIfNewDay');
   assert.ok(/S\.tab !== 'home' \|\| busy\(true\)/.test(rd) && /setInterval\(redrawIfNewDay, 60000\)/.test(js) && /shownDay = new Date\(\)\.toDateString\(\);/.test(h));

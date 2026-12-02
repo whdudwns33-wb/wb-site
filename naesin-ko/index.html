@@ -1313,8 +1313,8 @@
     var items = ((S.pack && S.pack.items) || []).filter(function (i) {
       return i.format === 'essay' && (!onlyWork || i.workId === onlyWork);
     });
-    /* 오늘 아직 안 낸 문항부터(남은 몫을 누르면 남은 문항이 먼저 열림, 복습이면 원래 순서와 같음) */
-    items = items.filter(function (i) { return done.indexOf(i.id) < 0; }).concat(items.filter(function (i) { return done.indexOf(i.id) >= 0; }));
+    /* 오늘 화면의 남은 몫이면 오늘 안 낸 문항부터. 몫을 다 낸 '복습'(과 작품 탭)은 원래 순서 그대로(방금 낸 문항부터) */
+    if (!onlyWork && plan().essay > done.length) items = items.filter(function (i) { return done.indexOf(i.id) < 0; }).concat(items.filter(function (i) { return done.indexOf(i.id) >= 0; }));
     if (!items.length) { S.err = '서술형 문항이 없어요.'; render(); return; }
     S.session = { title: '서술형', items: items, i: 0, kind: 'essay' };
     drawEssay();
