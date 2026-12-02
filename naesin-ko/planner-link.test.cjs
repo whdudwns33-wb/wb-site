@@ -110,7 +110,15 @@ t('오늘 화면에 카드가 있고 클릭이 코드 만들기로 이어짐', (
   assert.ok(/items: \(S\.pack && S\.pack\.items\) \|\| \[\]/.test(body('planPack')));
   /* 서술형 단추: 오늘 몫에서 오늘 낸 것을 뺀 남은 몫, 다 냈으면 '서술형 복습'(남은 몫과 복습을 구분) */
   const h = body('renderHome');
-  assert.ok(/essayLeft = Math\.max\(0, p\.essay - /.test(h) && /toDateString\(\) === today/.test(h) && h.includes("'서술형 복습 · 15분'"));
+  assert.ok(/essayLeft = Math\.max\(0, p\.essay - essayDoneToday\(\)\.length\)/.test(h) && h.includes("'서술형 복습 · 15분'"));
+  /* 지금 팩의 서술형만 · 오늘 낸 것만 센다(팩에서 빠진 문항의 옛 기록은 제외) */
+  const dt = body('essayDoneToday');
+  assert.ok(/S\.pack && S\.pack\.items/.test(dt) && /format === 'essay' && es\[i\.id\]/.test(dt) && /toDateString\(\) === today/.test(dt));
+  /* 남은 몫을 누르면 오늘 안 낸 문항부터 */
+  assert.ok(/done\.indexOf\(i\.id\) < 0/.test(body('startEssay')));
+  /* 화면을 열어 둔 채 날짜가 바뀌면 오늘 화면을 다시 그림(공부 · 입력 중이면 미룸) */
+  const rd = body('redrawIfNewDay');
+  assert.ok(/S\.tab !== 'home' \|\| busy\(true\)/.test(rd) && /setInterval\(redrawIfNewDay, 60000\)/.test(js) && /shownDay = new Date\(\)\.toDateString\(\);/.test(h));
   /* 오늘 큐가 다 비면 세션 카드가 브레인덤프를 안내 — 작전표 할 일이 막히지 않게 */
   assert.ok(/!n1 && !n2 && !p\.works\.length && !essayLeft && canonWorks\(\)\.length\) m\.push\('<div class="small"[^>]*>오늘 몫은 다 했어요/.test(body('renderHome')));
 });

@@ -360,9 +360,10 @@ var WBKOENGINE = (function () {
     } else if (!exam) {
       essay = opts.practiceEssay == null ? 1 : opts.practiceEssay;
     }
-    /* 날짜로 정한 목표량이다 — 팩에 서술형 문항이 없으면 낼 것이 없다(요약 · 단추가 없는 문항을 가리키지 않게) */
-    var noEssay = !!(pack && Array.isArray(pack.items) && !pack.items.some(function (i) { return i && i.format === 'essay'; }));
-    if (noEssay) essay = 0;
+    /* 날짜로 정한 목표량이다 — 팩에 있는 서술형 문항 수를 넘지 않는다(없으면 0, 요약 · 단추가 없는 문항을 가리키지 않게) */
+    var nEssay = pack && Array.isArray(pack.items) ? pack.items.filter(function (i) { return i && i.format === 'essay'; }).length : -1;
+    var noEssay = nEssay === 0;
+    if (nEssay >= 0) essay = Math.min(essay, nEssay);
 
     var parts = [];
     if (exam && dday != null) {
