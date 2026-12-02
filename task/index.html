@@ -3816,12 +3816,11 @@ function viewPersonAccess() {
   if (pendingBootstrapCode) {
     const problem = personAccessProblem;
     if (IS_KAKAO_IN_APP) {
-      return '<div class="card link-gate"><div class="card-title">카카오톡 안에서는 아직 연결하지 않습니다</div>' +
-        '<div class="card-sub">이 링크는 아직 사용되지 않았습니다. Safari 또는 Chrome처럼 계속 사용할 브라우저에서 연결해야 합니다.</div>' +
+      // 2026-12-02 QR · 개인 링크 연결 중단: 예전 카톡 링크도 아이디 로그인으로 보낸다.
+      return '<div class="card link-gate"><div class="card-title">QR · 개인 링크 연결은 끝났습니다</div>' +
+        '<div class="card-sub">이제 아이디(wb+이름)와 출근 비밀번호 4자리로 로그인합니다. 계속 쓸 브라우저(Safari · Chrome)에서 로그인하면 그 기기가 내 기기로 연결됩니다.</div>' +
         personProblemHtml(problem) +
-        '<div class="guide"><b>안전하게 여는 방법</b>1. 아래에서 원본 개인 링크를 복사합니다.<br>2. Safari 또는 Chrome 주소창에 붙여넣습니다.<br>3. 열린 화면에서 <b>이 기기에 연결</b>을 누릅니다.</div>' +
-        '<div class="link-actions"><button class="btn btn-primary btn-block" data-act="copyentrylink">원본 개인 링크 복사</button>' +
-        (navigator.share ? '<button class="btn btn-ghost btn-block" data-act="shareentrylink">다른 브라우저로 보낼 링크 공유</button>' : '') +
+        '<div class="link-actions"><a class="btn btn-primary btn-block" href="' + esc(location.pathname) + '">아이디로 로그인</a>' +
         (hasStoredPersonToken() ? '<button class="btn btn-ghost btn-block" data-act="useexistingauth"' + (linkExchangeBusy ? ' disabled' : '') + '>새 링크를 쓰지 않고 이 기기의 기존 연결 계속 사용</button>' : '') +
         '</div><div class="hint" style="margin-top:12px">복사나 공유만으로는 코드가 사용되지 않습니다.</div></div>';
     }
@@ -25703,7 +25702,7 @@ document.addEventListener('click', async ev => {
     }
     case 'personaldeviceqr': createVerifiedHandoffLink(true); break;
     case 'personaldevicerevoke': {
-      if (!confirm('선택한 기기의 연결을 해제하시겠습니까? 해당 기기는 새 QR로 다시 연결해야 합니다. 현재 기기는 유지됩니다.')) break;
+      if (!confirm('선택한 기기의 연결을 해제하시겠습니까? 해당 기기는 아이디로 다시 로그인해야 합니다. 현재 기기는 유지됩니다.')) break;
       el.disabled = true;
       sync.post('/personal-devices',{app:SYNC_APP,auth:sync.auth(),action:'revoke',deviceId:id})
         .then(openPersonalDevices).catch(error => {el.disabled=false;toast(error.message);});

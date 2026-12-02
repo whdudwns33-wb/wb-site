@@ -105,3 +105,9 @@ test('a real personal link encodes within the supported versions', () => {
   const svg = qr.toSvg(out, { size: 268 });
   assert.ok(svg.length < 60000, 'SVG가 모달에 넣기에 과하지 않다');
 });
+
+test('old links opened inside KakaoTalk also lead to the id login', () => {
+  const view = html.slice(html.indexOf('function viewPersonAccess()'), html.indexOf('const canRetry = !problem || problem.retryable;'));
+  assert.match(view, /IS_KAKAO_IN_APP[\s\S]*QR · 개인 링크 연결은 끝났습니다[\s\S]*href="' \+ esc\(location\.pathname\) \+ '">아이디로 로그인<\/a>/);
+  assert.doesNotMatch(view, /원본 개인 링크 복사/);
+});

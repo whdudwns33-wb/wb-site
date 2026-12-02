@@ -54,12 +54,12 @@ test('bootstrap is exchanged only by an explicit final-browser connect action', 
   assert.doesNotMatch(pendingBranch, /hasStoredPersonToken|sync\.run/);
 });
 
-test('Kakao in-app preserves the original code and guides users to a final browser', () => {
+test('Kakao in-app does not consume the old code and sends users to the id login', () => {
   assert.match(html, /function isKakaoInAppBrowser/);
   assert.match(html, /KAKAOTALK/);
-  assert.match(html, /카카오톡 안에서는 아직 연결하지 않습니다/);
-  assert.match(html, /data-act="copyentrylink"/);
-  assert.match(html, /data-act="shareentrylink"/);
+  // 2026-12-02 QR · 개인 링크 연결 중단: 카톡 화면도 원본 링크 복사 대신 아이디 로그인으로 보낸다.
+  assert.doesNotMatch(html, /카카오톡 안에서는 아직 연결하지 않습니다/);
+  assert.match(html, /QR · 개인 링크 연결은 끝났습니다/);
   const absorb = html.match(/function absorbLinkParams\(\)[\s\S]*?\n}/)?.[0] || '';
   assert.match(absorb, /pendingBootstrapCode = decodeURIComponent/);
   assert.doesNotMatch(absorb, /exchangeBootstrap/);
