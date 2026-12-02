@@ -2252,7 +2252,7 @@ function loginDeviceDeps(env, app, okOrigin) {
     // QR 연결과 같은 길(1회용 code → 교환)을 거쳐 기기 수 제한·같은 기기 교체 규칙을 그대로 쓴다.
     issueDeviceToken: async (staffId, previousHash, options = {}) => handleExchange(env, app,
       { staffId, code: await issueLoginCode(env, app, staffId) }, okOrigin,
-      { previousHash, keepPrevious: !!options.keepPrevious }),
+      { previousHash, keepPrevious: !!options.keepPrevious, studentRevision: options.studentRevision }),
     revokeStoredToken: async hash => env.DB.prepare('UPDATE tokens SET revoked=1 WHERE app=? AND token=?').bind(app, String(hash || '')).run(),
     revokeDeviceToken: async token => env.DB.prepare('UPDATE tokens SET revoked=1 WHERE app=? AND token=?')
       .bind(app, tokenStorageValue(await sha256Hex(String(token || '')))).run()
@@ -2284,6 +2284,7 @@ async function handleExchange(env, app, body, origin, internal = {}) {
   // 같은 브라우저의 기존 bearer를 증명한 재연결만 기존 슬롯을 교체한다.
   const previousToken = app === 'task' && SAFE_BOOTSTRAP_CODE.test(String(body.previousToken || '')) ? String(body.previousToken) : '';
   const previousHash = String(internal.previousHash || '') || (previousToken ? tokenStorageValue(await sha256Hex(previousToken)) : '');
+  const studentRevision = app === 'consult' && Number.isSafeInteger(internal.studentRevision) ? internal.studentRevision : null;
   const consumedAt = Date.now();
   const cutoff = deviceCutoff(env, app, consumedAt);
   const markerBytes = new Uint32Array(1);
@@ -2296,8 +2297,11 @@ async function handleExchange(env, app, body, origin, internal = {}) {
       'UPDATE bootstrap_codes SET consumed_at=? ' +
       'WHERE app=? AND code_hash=? AND staff_id=? AND revoked=0 AND consumed_at IS NULL AND expires_at>=? ' +
       'AND (?<>? OR (SELECT COUNT(*) FROM tokens WHERE app=? AND staff_id=? AND revoked=0 ' +
-      'AND (created_at>=? OR substr(token,1,7)<>?) AND token<>?)<3)'
-    ).bind(consumeMarker, app, codeHash, staffId, consumedAt, app, 'task', app, staffId, cutoff, 'sha256:', previousHash),
+      'AND (created_at>=? OR substr(token,1,7)<>?) AND token<>?)<3)' +
+      // 학생 아이디 로그인: 검증한 비밀번호 버전이 그대로일 때만 같은 트랜잭션에서 연결·기기 정리를 한다.
+      (studentRevision === null ? '' : ' AND EXISTS (SELECT 1 FROM consult_student_logins WHERE student_id=? AND revision=?)')
+    ).bind(consumeMarker, app, codeHash, staffId, consumedAt, app, 'task', app, staffId, cutoff, 'sha256:', previousHash,
+      ...(studentRevision === null ? [] : [staffId, studentRevision])),
     env.DB.prepare(
       'INSERT INTO tokens(app,token,staff_id,created_at,revoked) ' +
       'SELECT ?,?,?,?,0 WHERE EXISTS (' +

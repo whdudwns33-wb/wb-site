@@ -47,16 +47,23 @@ export async function handleStudentLogin(env, app, body, origin, json, deps) {
       .bind(salt, await hashPassword(next, salt), now, row.student_id, row.revision).run();
     if (!Number(changed.meta && changed.meta.changes)) return fail(json, origin, 'LOGIN_RETRY', '계정이 변경되었습니다. 다시 로그인해 주세요', 409);
   } else if (body.action === 'change_password') return fail(json, origin, 'STUDENT_LOGIN_ACTION', '이미 비밀번호를 바꾼 계정입니다', 400);
+  // 검증한 비밀번호 버전이 그대로일 때만 교환 트랜잭션이 연결·기기 정리를 한다(재설정과 겹치면 아무것도 안 바뀜).
   // 같은 기기의 기존 연결은 아래 확인이 모두 끝난 뒤에 끊는다.
+  const expectedRevision = Number(row.revision) + (Number(row.must_change) ? 1 : 0);
+  const changedSinceCheck = async () => {
+    const latest = await env.DB.prepare('SELECT revision FROM consult_student_logins WHERE student_id=? LIMIT 1').bind(row.student_id).first();
+    return !latest || Number(latest.revision) !== expectedRevision;
+  };
   const previousHash = await deps.previousTokenHash(row.student_id, body.previousTokenHashes);
-  const exchanged = await deps.issueDeviceToken(row.student_id, previousHash, { keepPrevious: true });
-  if (!exchanged.ok) return exchanged;
+  const exchanged = await deps.issueDeviceToken(row.student_id, previousHash, { keepPrevious: true, studentRevision: expectedRevision });
+  if (!exchanged.ok) {
+    if (await changedSinceCheck()) return fail(json, origin, 'LOGIN_RETRY', '계정이 변경되었습니다. 다시 로그인해 주세요', 409);
+    return exchanged;
+  }
   const device = await exchanged.json();
   try {
-    // 검증한 뒤 원장이 비밀번호를 다시 설정했으면 방금 만든 연결만 되돌린다(기존 연결은 그대로).
-    const expectedRevision = Number(row.revision) + (Number(row.must_change) ? 1 : 0);
-    const latest = await env.DB.prepare('SELECT revision FROM consult_student_logins WHERE student_id=? LIMIT 1').bind(row.student_id).first();
-    if (!latest || Number(latest.revision) !== expectedRevision) {
+    // 교환 뒤 원장이 비밀번호를 다시 설정했으면 방금 만든 연결만 되돌린다(기존 연결은 그대로).
+    if (await changedSinceCheck()) {
       await deps.revokeDeviceToken(device.token);
       return fail(json, origin, 'LOGIN_RETRY', '계정이 변경되었습니다. 다시 로그인해 주세요', 409);
     }

@@ -62,7 +62,7 @@ export function isRequired(env, auth, profile) {
 function configured(profile) { return !!profile && /^[a-f0-9]{64}$/.test(profile.pin_hash) && /^(?:[a-f0-9]{32}|[a-f0-9]{64})$/.test(profile.pin_salt); }
 async function readLoginRow(env, staffId) {
   try { return await env.DB.prepare('SELECT * FROM staff_login_ids WHERE app=? AND staff_id=? LIMIT 1').bind('task', staffId).first(); }
-  catch { return null; } // 095 적용 전 설치에서도 기존 출근 로그인은 그대로 동작한다
+  catch { return null; } // 096 적용 전 설치에서도 기존 출근 로그인은 그대로 동작한다
 }
 async function readProfile(env, staffId) {
   return env.DB.prepare('SELECT * FROM staff_private_profiles WHERE app=? AND staff_id=? LIMIT 1').bind('task', staffId).first();
@@ -430,7 +430,7 @@ export async function handleStaffProfile(env, app, body, origin, auth, json) {
     let mustChange = Number(loginRow && loginRow.must_change || 0);
     let initialExpiresAt = Number(loginRow && loginRow.initial_expires_at || 0);
     const now = Date.now();
-    const startInitial = () => { // PIN이 없는 직원만 0000으로 시작해 3일 안에 바꾸게 한다
+    const startInitial = () => { // PIN이 없거나 지금 PIN이 0000인 직원만 0000으로 시작해 3일 안에 바꾸게 한다
       salt = randomHex(16); mustChange = 1; initialExpiresAt = now + INITIAL_TTL_MS;
       return deriveStaffPinHash(INITIAL_PIN, salt, env.WB_STAFF_PIN_PEPPER);
     };

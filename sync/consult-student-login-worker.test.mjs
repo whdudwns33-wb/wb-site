@@ -75,3 +75,22 @@ test('a student login that loses a race with a director reset keeps every existi
   assert.equal(alive(db, first.body.token), false); // 같은 기기의 예전 연결만 바뀐다
   for (const token of [again.body.token, ...others]) assert.equal(alive(db, token), true);
 });
+
+test('a new-device student login that loses a race with a reset does not evict any of the three devices', async () => {
+  const db = new TestD1();
+  const now = Date.now();
+  db.db.prepare('INSERT INTO staff VALUES(?,?,?,?,?,?)').run('consult', 'student-a', 'student-a', JSON.stringify({ id: 'student-a', name: '학생' }), now, now);
+  await post(db, '/student-account', { auth: director, action: 'set', studentId: 'student-a', loginId: 'kid' });
+  const devices = [(await post(db, '/student-login', { action: 'change_password', loginId: 'kid', password: '0000', newPassword: 'first-password' })).body.token];
+  for (let i = 0; i < 2; i++) {
+    const code = (await post(db, '/bootstrap', { auth: director, staffId: 'student-a' })).body.code;
+    devices.push((await post(db, '/exchange', { staffId: 'student-a', code })).body.token);
+  }
+  // 비밀번호 확인 뒤, 교환 전에 원장이 재설정한 상황: 교환 트랜잭션이 아무것도 바꾸지 않아야 한다.
+  const original = db.batch.bind(db);
+  db.batch = statements => { db.batch = original; db.db.prepare("UPDATE consult_student_logins SET revision=revision+1 WHERE student_id='student-a'").run(); return original(statements); };
+  const raced = await post(db, '/student-login', { action: 'login', loginId: 'kid', password: 'first-password' });
+  assert.equal(raced.body.code, 'LOGIN_RETRY');
+  for (const token of devices) assert.equal(alive(db, token), true);
+  assert.equal(db.db.prepare("SELECT COUNT(*) AS n FROM tokens WHERE staff_id='student-a' AND revoked=0").get().n, 3);
+});
