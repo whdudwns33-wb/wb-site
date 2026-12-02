@@ -3843,7 +3843,8 @@ function viewPersonAccess() {
   const problem = personAccessProblem || missingPersonLinkProblem();
   return '<div class="card link-gate"><div class="card-title">' + esc(problem.title) + '</div>' +
     '<div class="card-sub">' + esc(problem.detail) + '</div>' +
-    '<div class="guide"><b>필요한 조치</b>원장님께 가장 최근 개인 링크 1개를 요청하고, 카카오 화면이 아닌 최종 브라우저에서 <b>이 기기에 연결</b>을 눌러 주세요.</div></div>';
+    '<div class="guide"><b>필요한 조치</b>아이디와 출근 비밀번호로 로그인하거나, 원장님께 가장 최근 개인 링크 1개를 요청해 카카오 화면이 아닌 최종 브라우저에서 <b>이 기기에 연결</b>을 눌러 주세요.</div>' +
+    '<a class="btn btn-primary btn-block mt14" href="' + esc(location.pathname) + '">아이디로 로그인</a></div>';
 }
 
 /** 링크에 담겨 온 것들을 흡수한다.
@@ -3853,6 +3854,18 @@ function viewPersonAccess() {
 function absorbLinkParams() {
   const q = new URLSearchParams(location.search);
   let touched = false;
+
+  if (HAS_PERSON_SCOPE) {
+    let handed = null;
+    try { handed = JSON.parse(sessionStorage.getItem('wb_task_login_device') || 'null'); sessionStorage.removeItem('wb_task_login_device'); } catch (_) {}
+    // 아이디 로그인이 연결한 기기 토큰. QR 연결(connectPendingDevice)과 같은 방식으로 받는다.
+    if (handed && handed.staffId === SAFE_SCOPE_ID && typeof handed.token === 'string' && handed.token && state.settings.myToken !== handed.token) {
+      state.settings.myToken = handed.token;
+      state.settings.pullAt = 0;
+      state.settings.pushAt = 0;
+      save();
+    }
+  }
 
   const tk = q.get('t');
   if (tk) {
@@ -4642,18 +4655,76 @@ function directorPasswordFields() {
     '<label class="field"><span class="fl">새 비밀번호 확인</span><input class="in" id="directorConfirm" type="password" autocomplete="new-password" maxlength="128"></label>' +
     '<button class="btn btn-primary btn-block" data-act="directorpassword">비밀번호 변경</button>';
 }
+// 직원은 아이디 + 출근 PIN 4자리. 숫자 4자리면 직원 로그인을 먼저 보고, 직원 아이디가 아니면 관리자 로그인으로 넘긴다.
+let staffLoginPending = null;
+async function staffLoginPreviousTokenHashes() {
+  // 이 기기에 남은 연결의 해시만 보낸다(원문 토큰은 보내지 않음). 서버는 그 직원 것만 같은 기기 교체에 쓴다.
+  const hashes = [];
+  try {
+    for (let i = 0; i < localStorage.length && hashes.length < 10; i++) {
+      const key = localStorage.key(i) || '';
+      if (!key.startsWith('wb_taskboard_person_v1_')) continue;
+      const saved = JSON.parse(localStorage.getItem(key) || 'null');
+      const token = saved && saved.settings && saved.settings.myToken;
+      if (typeof token !== 'string' || !token) continue;
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+      hashes.push(Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join(''));
+    }
+  } catch (_) { /* 저장소를 못 읽으면 새 기기로 연결한다 */ }
+  return hashes;
+}
+async function staffLoginRequest(body) {
+  const response = await fetch(SYNC_URL + '/staff-login', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ app: SYNC_APP, previousTokenHashes: await staffLoginPreviousTokenHashes(), ...body }), signal: AbortSignal.timeout(20000)
+  });
+  const data = await response.json();
+  if (!response.ok || !data.ok) throw Object.assign(new Error(data.error || '로그인하지 못했습니다'), { code: data.code || '' });
+  return data;
+}
+function finishStaffLogin(data) {
+  // 기기 토큰과 출근 세션을 그 직원 화면(?u=)으로 넘긴다. 같은 탭이라 sessionStorage가 이어진다.
+  sessionStorage.setItem('wb_task_login_device', JSON.stringify({ staffId: data.staffId, token: data.token }));
+  if (data.workSession) sessionStorage.setItem('wb_staff_work_session_v1_' + data.staffId, data.workSession);
+  location.replace(location.pathname + '?u=' + encodeURIComponent(data.staffId));
+}
 function directorLockHtml() {
-  return '<div class="card mt14"><div class="card-title">관리자 로그인</div>' +
+  if (staffLoginPending) return '<div class="card mt14"><div class="card-title">새 비밀번호 정하기</div>' +
+    '<p class="card-sub">처음 비밀번호 0000을 숫자 4자리 새 비밀번호로 바꿔야 쓸 수 있습니다. 앞으로 출근 로그인에도 이 번호를 씁니다.</p>' +
+    '<label class="field"><span class="fl">새 비밀번호 숫자 4자리</span><input class="in" id="staffNewPin" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password"></label>' +
+    '<label class="field"><span class="fl">새 비밀번호 확인</span><input class="in" id="staffNewPinConfirm" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password"></label>' +
+    '<button class="btn btn-primary btn-block" data-act="staffchangepin">바꾸고 로그인</button>' +
+    '<p id="directorError" role="alert" class="hint"></p></div>';
+  return '<div class="card mt14"><div class="card-title">로그인</div>' +
     (directorInitialToken ? '<p class="card-sub">초기 비밀번호를 변경해야 업무 화면을 사용할 수 있습니다.</p>' + directorPasswordFields() :
-      '<label class="field"><span class="fl">아이디</span><input class="in" id="directorId" autocomplete="username" autocapitalize="none" spellcheck="false"></label>' +
+      '<label class="field"><span class="fl">아이디</span><input class="in" id="directorId" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="예: wb홍길동"></label>' +
       '<label class="field"><span class="fl">비밀번호</span><input class="in" id="directorPassword" type="password" autocomplete="current-password" maxlength="128"></label>' +
-      '<button class="btn btn-primary btn-block" data-act="directorlogin">로그인</button>') +
+      '<button class="btn btn-primary btn-block" data-act="directorlogin">로그인</button>' +
+      '<p class="hint mt8">선생님은 출근할 때 쓰는 숫자 4자리 비밀번호로 로그인합니다. 로그인하면 출근이 기록되고 이 기기가 내 기기로 연결됩니다.</p>') +
     '<p id="directorError" role="alert" class="hint"></p></div>';
 }
 async function directorAction(action, button) {
   button.disabled = true;
   try {
-    if (action === 'directorlogin') {
+    if (action === 'directorlogin' && /^\d{4}$/.test($('#directorPassword').value)) {
+      const login = { loginId: $('#directorId').value.trim(), pin: $('#directorPassword').value };
+      try {
+        const data = await staffLoginRequest({ action: 'login', ...login });
+        if (data.mustChange) { staffLoginPending = login; render(); return; }
+        finishStaffLogin(data); return;
+      } catch (error) {
+        // 직원 아이디가 아니면 아래 관리자 로그인으로 확인한다(관리자 비밀번호가 숫자 4자리여도 들어오게).
+        if (error.code !== 'STAFF_LOGIN_FAILED') throw error;
+      }
+    }
+    if (action === 'staffchangepin') {
+      const newPin = $('#staffNewPin').value;
+      if (!/^\d{4}$/.test(newPin) || newPin === '0000') throw new Error('0000이 아닌 숫자 4자리를 정해 주세요');
+      if (newPin !== $('#staffNewPinConfirm').value) throw new Error('새 비밀번호 확인이 일치하지 않습니다');
+      const data = await staffLoginRequest({ action: 'change_pin', ...staffLoginPending, newPin });
+      staffLoginPending = null;
+      finishStaffLogin(data);
+    } else if (action === 'directorlogin') {
       const data = await directorRequest({action:'login',loginId:$('#directorId').value.trim(),password:$('#directorPassword').value});
       if (data.mustChange) { directorInitialToken = data.token; render(); return; }
       sessionStorage.setItem('wb_task_director',data.token);
@@ -22225,10 +22296,20 @@ function showStaffPrivateProfileEditor(message) {
     '<label class="field"><span><input id="staffProfileLoginEnabled" type="checkbox"' + (profile.loginEnabled ? ' checked' : '') + '> 출근 로그인 사용</span></label>' +
     '<div class="hint">출퇴근 로그인 대상 관리자는 관리 기능을 사용하면서 출근·퇴근을 기록합니다. 기존 로그인 면제 관리자는 종전 방식을 유지합니다. 연락처 변경만으로 비밀번호는 바뀌지 않습니다.</div>' +
     '<button class="btn btn-primary btn-block mt14" data-act="staffprofilesave">직원 정보 저장</button>' +
+    '<hr class="sep"><div class="card-title">로그인 아이디</div>' +
+    (profile.loginId
+      ? '<div class="hint">아이디 <b>' + esc(profile.loginId) + '</b> · ' +
+        (profile.locked ? '비밀번호 5번 틀려 잠김 · 잠금 풀기를 눌러야 풀림' :
+          profile.mustChange ? '처음 비밀번호 0000 · ' + esc(new Date(profile.initialExpiresAt).toLocaleString('ko-KR')) + '까지 바꿔야 함' : '사용 중') + '</div>' +
+        (profile.locked ? '<button class="btn btn-primary btn-block mt8" data-act="staffloginunlock">잠금 풀기</button>' : '')
+      : '<label class="field"><span class="fl">아이디</span><input class="in" id="staffLoginId" autocapitalize="none" spellcheck="false" value="' + esc(profile.suggestedLoginId || '') + '"></label>' +
+        '<button class="btn btn-ghost btn-block" data-act="staffloginset">아이디 만들기</button>' +
+        '<div class="hint">' + (profile.configured ? '지금 쓰는 출근 비밀번호(숫자 4자리)로 로그인합니다.' : '처음 비밀번호는 0000이고, 3일 안에 첫 로그인에서 새 4자리로 바꿔야 합니다.') +
+        ' 아이디를 만들면 출근 로그인을 사용하게 됩니다.</div>') +
     '<hr class="sep"><div class="card-title">개인 비밀번호 ' + (profile.configured ? '재설정' : '설정') + '</div>' +
     '<label class="field mt14"><span class="fl">새 비밀번호 숫자 4자리</span><input class="in" id="staffProfileNewPin" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password" placeholder="숫자 4자리"></label>' +
     '<button class="btn btn-ghost btn-block" data-act="staffprofileresetpin">비밀번호 재설정</button>' +
-    '<div class="hint mt14">기존 비밀번호는 조회할 수 없습니다. 재설정하면 해당 선생님의 출근 로그인 세션은 잠기지만 기기 연결과 출퇴근 기록은 유지됩니다.</div>' +
+    '<div class="hint mt14">기존 비밀번호는 조회할 수 없습니다. 재설정하면 해당 선생님의 출근 로그인 세션은 잠기지만 기기 연결과 출퇴근 기록은 유지됩니다. 0000으로 재설정하면 3일 안에 본인이 새 번호로 바꿔야 합니다.</div>' +
     (message ? '<div class="hint mt14" role="status">' + esc(message) + '</div>' : ''));
 }
 async function saveStaffPrivateProfile(action, button) {
@@ -22242,6 +22323,10 @@ async function saveStaffPrivateProfile(action, button) {
     if (!staffWorkCore.validPin(payload.pin)) return toast('새 비밀번호 숫자 4자리를 입력해 주세요');
     if (!confirm(profile.staffName + ' 선생님의 비밀번호를 재설정할까요? 출퇴근 기록과 기존 기기 연결은 유지됩니다.')) return;
     if (field) field.value = '';
+  } else if (action === 'set_login') {
+    payload.loginId = String(($('#staffLoginId') || {}).value || '').trim();
+  } else if (action === 'unlock') {
+    if (!confirm(profile.staffName + ' 선생님 로그인 잠금을 풀까요?')) return;
   } else {
     payload.phone = String(($('#staffProfilePhone') || {}).value || '').trim();
     payload.loginEnabled = !!($('#staffProfileLoginEnabled') || {}).checked;
@@ -22255,7 +22340,7 @@ async function saveStaffPrivateProfile(action, button) {
     const updated = (result.profiles || []).find(row => String(row.staffId) === String(profile.staffId));
     if (!updated) throw new Error('저장 후 직원 정보를 확인하지 못했습니다');
     staffPrivateProfileEditor = { ...updated, auth: sync.auth() };
-    showStaffPrivateProfileEditor(action === 'reset_pin' ? '비밀번호를 재설정했습니다.' : '직원 정보를 저장했습니다.');
+    showStaffPrivateProfileEditor({ reset_pin: '비밀번호를 재설정했습니다.', set_login: '아이디를 만들었습니다.', unlock: '잠금을 풀었습니다.' }[action] || '직원 정보를 저장했습니다.');
   } catch (error) { toast('저장하지 못했습니다 — ' + String(error.message || error)); }
   finally { if (button && button.isConnected) button.disabled = false; }
 }
@@ -24368,6 +24453,8 @@ document.addEventListener('click', async ev => {
     case 'staffprofile': openStaffPrivateProfile(id); break;
     case 'staffprofilesave': saveStaffPrivateProfile('update', el); break;
     case 'staffprofileresetpin': saveStaffPrivateProfile('reset_pin', el); break;
+    case 'staffloginset': saveStaffPrivateProfile('set_login', el); break;
+    case 'staffloginunlock': saveStaffPrivateProfile('unlock', el); break;
 
     /* 개인 링크 기기 연결 */
     case 'connectdevice': connectPendingDevice(); break;
@@ -24385,7 +24472,7 @@ document.addEventListener('click', async ev => {
     case 'acksyncrecovery': acknowledgeSyncRecoveryArchives(); break;
 
     /* 잠금 */
-    case 'directorlogin': case 'directorpassword': case 'directorkey': case 'directorkeys': case 'directorrevoke':
+    case 'directorlogin': case 'staffchangepin': case 'directorpassword': case 'directorkey': case 'directorkeys': case 'directorrevoke':
       directorAction(act, el); break;
     case 'setpin': {
       const v = ($('#pin').value || '').trim();
