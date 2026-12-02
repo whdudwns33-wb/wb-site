@@ -32,6 +32,11 @@ class TestD1 {
     }
   }
   prepare(sql) { return new Statement(this.db, sql); }
+  batch(statements) {
+    this.db.exec('BEGIN');
+    try { const results = statements.map(statement => statement.run()); this.db.exec('COMMIT'); return results; }
+    catch (error) { this.db.exec('ROLLBACK'); throw error; }
+  }
 }
 const pepper = 'synthetic-test-pepper-never-production-0123456789';
 const pin = '4826';
@@ -349,12 +354,14 @@ async function admin(env, action, staffId, extra = {}) {
 function loginDeps(env) {
   return {
     resolveAuth: async (_env, _app, auth) => ({ scope: 'own', id: auth.id }),
+    previousTokenHash: async (staffId, hashes) => (hashes || []).includes('a'.repeat(64)) ? 'device-' + staffId : '',
     issueDeviceToken: async staffId => {
       const token = 'login-' + staffId + '-' + Math.random().toString(16).slice(2);
       env.DB.db.prepare('INSERT INTO tokens VALUES(?,?,?,?,0)').run('task', token, staffId, Date.now());
       return json({ ok: true, token, staffId, expiresAt: Date.now() + 1000 });
     },
-    revokeDeviceToken: async token => env.DB.db.prepare('UPDATE tokens SET revoked=1 WHERE token=?').run(token)
+    revokeDeviceToken: async token => env.DB.db.prepare('UPDATE tokens SET revoked=1 WHERE token=?').run(token),
+    revokeStoredToken: async token => env.DB.db.prepare('UPDATE tokens SET revoked=1 WHERE token=?').run(token)
   };
 }
 async function staffLogin(env, extra) {
@@ -458,5 +465,36 @@ test('a login whose clock-in fails undoes the new device connection', async () =
     assert.equal(result.data.ok, false);
     const live = env.DB.db.prepare("SELECT COUNT(*) AS n FROM tokens WHERE staff_id='teacher-a' AND token LIKE 'login-%' AND revoked=0").get();
     assert.equal(live.n, 0);
+  });
+});
+
+test('the fifth try with the right PIN logs in, and an old 0000 PIN still has to be changed', async () => {
+  const env = await fixture();
+  await withNow(now, async () => {
+    await admin(env, 'set_login', teacher.id);
+    for (let i = 1; i <= 4; i++) await staffLogin(env, { loginId: 'wbteacher-a', pin: '0001' });
+    assert.equal((await staffLogin(env, { loginId: 'wbteacher-a', pin })).status, 200);
+    assert.equal((await staffLogin(env, { loginId: 'wbteacher-a', pin: '0001' })).status, 401); // 잠겨 있지 않다
+    // 아이디 없이 0000으로 재설정하면 막고, 이미 PIN이 0000인 직원은 아이디를 만들 때 처음 비밀번호로 본다.
+    assert.equal((await admin(env, 'reset_pin', 'manager-a', { pin: '0000' })).data.code, 'STAFF_PROFILE_LOGIN_REQUIRED');
+    env.DB.db.prepare('INSERT INTO staff VALUES(?,?,?)').run('task', 'teacher-e', JSON.stringify({ id: 'teacher-e', name: '오선생' }));
+    const salt = 'cd'.repeat(16);
+    env.DB.db.prepare('INSERT INTO staff_private_profiles(app,staff_id,phone,login_enabled,pin_salt,pin_hash,updated_at) VALUES(?,?,?,?,?,?,?)')
+      .run('task', 'teacher-e', '', 1, salt, await deriveStaffPinHash('0000', salt, pepper), now);
+    assert.equal((await admin(env, 'set_login', 'teacher-e')).data.mustChange, true);
+  });
+});
+
+test('a failed re-login keeps the device that was already connected', async () => {
+  const env = await fixture();
+  await withNow(now, async () => {
+    await admin(env, 'set_login', teacher.id);
+    env.DB.db.exec("DELETE FROM app_data_generations");
+    const result = await staffLogin(env, { loginId: 'wbteacher-a', pin, previousTokenHashes: ['a'.repeat(64)] });
+    assert.equal(result.data.ok, false);
+    assert.equal(env.DB.db.prepare("SELECT revoked FROM tokens WHERE token='device-teacher-a'").get().revoked, 0);
+    env.DB.db.exec("INSERT INTO app_data_generations VALUES('task',2)");
+    assert.equal((await staffLogin(env, { loginId: 'wbteacher-a', pin, previousTokenHashes: ['a'.repeat(64)] })).status, 200);
+    assert.equal(env.DB.db.prepare("SELECT revoked FROM tokens WHERE token='device-teacher-a'").get().revoked, 1);
   });
 });

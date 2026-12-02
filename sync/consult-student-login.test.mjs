@@ -22,7 +22,9 @@ function fixture() {
   const issued = [];
   const deps = {
     activeStudent: async id => active.has(id),
-    issueDeviceToken: async id => { issued.push(id); return json({ ok: true, token: 'device-' + id, staffId: id, expiresAt: 1 }); }
+    previousTokenHash: async () => '',
+    issueDeviceToken: async id => { issued.push(id); if (deps.onIssue) await deps.onIssue(id); return json({ ok: true, token: 'device-' + id, staffId: id, expiresAt: 1 }); },
+    revokeDeviceToken: async token => issued.push('revoked:' + token)
   };
   return { db, env, deps, issued, active };
 }
@@ -74,4 +76,16 @@ test('097 migration is additive and mirrored in the canonical schema', () => {
   const migration = readFileSync(new URL('./migrations/097_consult_student_logins.sql', import.meta.url), 'utf8');
   assert.ok(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8').includes(migration));
   assert.doesNotMatch(migration, /\b(?:DELETE|DROP|UPDATE|ALTER)\b/i);
+});
+
+test('a director reset during login undoes the new device token', async () => {
+  const f = fixture();
+  await withNow(now, async () => {
+    await call(handleStudentAccount, f.env, 'consult', { action: 'set', studentId: 'student-a', loginId: 'kid' }, '*', json, director, f.deps);
+    await call(handleStudentLogin, f.env, 'consult', { action: 'change_password', loginId: 'kid', password: '0000', newPassword: 'first-password' }, '*', json, f.deps);
+    f.deps.onIssue = () => call(handleStudentAccount, f.env, 'consult', { action: 'reset', studentId: 'student-a' }, '*', json, director, f.deps);
+    const raced = await call(handleStudentLogin, f.env, 'consult', { action: 'login', loginId: 'kid', password: 'first-password' }, '*', json, f.deps);
+    assert.equal(raced.data.code, 'LOGIN_RETRY');
+    assert.equal(f.issued.at(-1), 'revoked:device-student-a');
+  });
 });

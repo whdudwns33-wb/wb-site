@@ -13,8 +13,9 @@ test('admin 401 falls back to the student login and 0000 asks for a new password
   assert.match(login, /sync\.loginStudent\(\{ action: 'login'/);
   assert.match(login, /student\.mustChange\) \{ studentPasswordChangeModal/);
   assert.match(html, /action: 'change_password', loginId: pending\.loginId/);
-  // 학생 경로는 사전 동기화 없이, 관리자 경로만 로그인 성공 뒤 동기화한다.
-  assert.ok(login.indexOf('prepareAuthSwitch()') > login.indexOf('finishStudentLogin(student)'));
+  // 관리자 토큰은 사전 동기화가 끝난 뒤에만 받는다. 사전 동기화가 실패하면 학생 계정만 확인하고 관리자 로그인은 하지 않는다.
+  assert.ok(login.indexOf('prepareAuthSwitch()') < login.indexOf('sync.loginAdmin(loginId, password)'));
+  assert.match(login, /if \(prepareError\) \{\s*try \{ await asStudent\(\); return; \}\s*catch \(e\) \{ if \(Number\(e && e\.status\) === 401\) throw prepareError; throw e; \}/);
   assert.match(html, /previousTokenHashes: hashes/);
 });
 

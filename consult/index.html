@@ -12165,18 +12165,26 @@ document.addEventListener('click', async ev => {
       if (!loginId || !password) return toast('아이디와 비밀번호를 입력해 주세요');
       toast('로그인 중…');
       runAuthSwitch(async () => {
+        const asStudent = async () => {
+          const student = await sync.loginStudent({ action: 'login', loginId: loginId, password: password });
+          if (student.mustChange) { studentPasswordChangeModal(loginId, password); return; }
+          await finishStudentLogin(student);
+        };
+        // 관리자 로그인은 새 토큰을 받기 전에 이 기기의 미전송 기록부터 올린다(기존 순서 유지).
+        // 사전 동기화가 안 되면(학생 연결이 끊긴 기기 등) 학생 계정만 확인한다: 같은 학생이면 새 연결로 기록을 보낸다.
+        let prepareError = null;
+        try { await prepareAuthSwitch(); } catch (e) { prepareError = e; }
+        if (prepareError) {
+          try { await asStudent(); return; }
+          catch (e) { if (Number(e && e.status) === 401) throw prepareError; throw e; }
+        }
         let d;
         try { d = await sync.loginAdmin(loginId, password); }
         catch (e) {
           if (Number(e && e.status) !== 401) throw e;
-          // 원장·관리 선생님 계정이 아니면 학생 계정으로 확인한다(잠금은 계정 표마다 따로 센다).
-          // 학생은 사전 동기화를 하지 않는다: 같은 학생의 미전송 기록은 finishStudentLogin이 새 연결로 보낸다.
-          const student = await sync.loginStudent({ action: 'login', loginId: loginId, password: password });
-          if (student.mustChange) { studentPasswordChangeModal(loginId, password); return; }
-          await finishStudentLogin(student);
+          await asStudent(); // 원장·관리 선생님 계정이 아니면 학생 계정으로 확인한다(잠금은 계정 표마다 따로 센다)
           return;
         }
-        await prepareAuthSwitch();
         if (d.authRole === 'manager') {
           if (!resetManagerDeviceCache(d)) return;
         } else {

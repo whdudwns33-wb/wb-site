@@ -2248,10 +2248,12 @@ function loginDeviceDeps(env, app, okOrigin) {
   return {
     resolveAuth,
     activeStudent: id => activeStaff(env, 'consult', String(id || '')),
+    previousTokenHash: (staffId, hashes) => previousLoginTokenHash(env, app, staffId, hashes),
     // QR 연결과 같은 길(1회용 code → 교환)을 거쳐 기기 수 제한·같은 기기 교체 규칙을 그대로 쓴다.
-    issueDeviceToken: async (staffId, hashes) => handleExchange(env, app,
+    issueDeviceToken: async (staffId, previousHash, options = {}) => handleExchange(env, app,
       { staffId, code: await issueLoginCode(env, app, staffId) }, okOrigin,
-      { previousHash: await previousLoginTokenHash(env, app, staffId, hashes) }),
+      { previousHash, keepPrevious: !!options.keepPrevious }),
+    revokeStoredToken: async hash => env.DB.prepare('UPDATE tokens SET revoked=1 WHERE app=? AND token=?').bind(app, String(hash || '')).run(),
     revokeDeviceToken: async token => env.DB.prepare('UPDATE tokens SET revoked=1 WHERE app=? AND token=?')
       .bind(app, tokenStorageValue(await sha256Hex(String(token || '')))).run()
   };
@@ -2321,7 +2323,7 @@ async function handleExchange(env, app, body, origin, internal = {}) {
     env.DB.prepare(
       'UPDATE tokens SET revoked=1 WHERE app=? AND staff_id=? AND token=? AND revoked=0 ' +
       'AND EXISTS (SELECT 1 FROM tokens WHERE app=? AND staff_id=? AND token=? AND revoked=0)'
-    ).bind(app, staffId, previousHash, app, staffId, storedHash)
+    ).bind(app, staffId, internal.keepPrevious ? '' : previousHash, app, staffId, storedHash)
   ]);
   const changed = index => Number(results[index] && results[index].meta && results[index].meta.changes || 0);
   if (changed(0) !== 1 || changed(1) !== 1 || changed(4) !== 1) {
