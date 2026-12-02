@@ -364,19 +364,25 @@ export async function handleStaffLogin(env, app, body, origin, json, deps) {
     const exchanged = await deps.issueDeviceToken(staffId, previousHash, { keepPrevious: true });
     if (!exchanged.ok) return exchanged;
     const device = await exchanged.json();
-    const personAuth = { mode: 'person', id: staffId, token: device.token };
-    const auth = await deps.resolveAuth(env, 'task', personAuth);
-    if (!auth || auth.scope !== 'own') { await deps.revokeDeviceToken(device.token); return unavailable(json, origin); }
-    // 로그인 = 출근. 출근 기록까지 끝나야 성공이고, 실패하면 방금 만든 기기 연결을 되돌린다.
-    const work = await handleStaffWorkSession(env, 'task', { action: 'login', pin: workPin, auth: personAuth }, origin, auth, json);
-    const workResult = await work.json();
-    if (!work.ok || !workResult.ok || (workResult.required && !(workResult.active && workResult.workSession))) {
-      await deps.revokeDeviceToken(device.token);
-      return json({ ok: false, code: workResult.code || 'STAFF_LOGIN_WORK_FAILED', error: workResult.error || '출근을 기록하지 못했습니다. 다시 로그인해 주세요' }, work.ok ? 409 : work.status, origin);
+    try {
+      const personAuth = { mode: 'person', id: staffId, token: device.token };
+      const auth = await deps.resolveAuth(env, 'task', personAuth);
+      if (!auth || auth.scope !== 'own') { await deps.revokeDeviceToken(device.token); return unavailable(json, origin); }
+      // 로그인 = 출근. 출근 기록까지 끝나야 성공이고, 실패하면 방금 만든 기기 연결을 되돌린다.
+      const work = await handleStaffWorkSession(env, 'task', { action: 'login', pin: workPin, auth: personAuth }, origin, auth, json);
+      const workResult = await work.json();
+      if (!work.ok || !workResult.ok || (workResult.required && !(workResult.active && workResult.workSession))) {
+        await deps.revokeDeviceToken(device.token);
+        return json({ ok: false, code: workResult.code || 'STAFF_LOGIN_WORK_FAILED', error: workResult.error || '출근을 기록하지 못했습니다. 다시 로그인해 주세요' }, work.ok ? 409 : work.status, origin);
+      }
+      if (previousHash) await deps.revokeStoredToken(previousHash);
+      return json({ ok: true, staffId, token: device.token, expiresAt: device.expiresAt, authRole: 'staff',
+        workSession: workResult.workSession || '' }, 200, origin);
+    } catch (error) {
+      // 브라우저가 받지 못할 새 토큰이 3대 한도에 남지 않게 정리한다.
+      try { await deps.revokeDeviceToken(device.token); } catch (_) { /* 정리 실패도 503으로 알린다 */ }
+      throw error;
     }
-    if (previousHash) await deps.revokeStoredToken(previousHash);
-    return json({ ok: true, staffId, token: device.token, expiresAt: device.expiresAt, authRole: 'staff',
-      workSession: workResult.workSession || '' }, 200, origin);
   } catch { return unavailable(json, origin); }
 }
 
@@ -477,14 +483,16 @@ export async function handleStaffProfile(env, app, body, origin, auth, json) {
     if (body.action === 'set_login' || (loginRow && body.action === 'reset_pin')) {
       // PIN과 처음 비밀번호 상태를 한 번에 저장한다. 위 PIN 쓰기가 성공했을 때만 반영된다.
       writes.push(env.DB.prepare('INSERT INTO staff_login_ids(app,staff_id,login_id,must_change,initial_expires_at,updated_at) ' +
-        'SELECT ?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM staff_private_profiles WHERE app=? AND staff_id=? AND credential_revision=? AND updated_at=?) ' +
+        'SELECT ?,?,?,?,?,? WHERE changes()=1 AND EXISTS (SELECT 1 FROM staff_private_profiles WHERE app=? AND staff_id=? AND credential_revision=?) ' +
         'ON CONFLICT(app,staff_id) DO UPDATE SET login_id=excluded.login_id,must_change=excluded.must_change,' +
         'initial_expires_at=excluded.initial_expires_at,updated_at=excluded.updated_at' +
         (body.action === 'reset_pin' ? ',failures=0,locked=0,attempt_revision=staff_login_ids.attempt_revision+1' : ''))
-        .bind('task', staffId, loginId, mustChange, initialExpiresAt, now, 'task', staffId, revision + 1, now));
+        .bind('task', staffId, loginId, mustChange, initialExpiresAt, now, 'task', staffId, revision + 1));
     }
-    const [result] = await env.DB.batch(writes);
+    // changes()=1: 바로 앞 PIN 쓰기가 이 배치에서 성공했을 때만 아이디 상태를 쓴다(같은 리비전 동시 요청 방지).
+    const [result, loginWrite] = await env.DB.batch(writes);
     if (!Number(result.meta && result.meta.changes)) return fail(json, origin, 'STAFF_PROFILE_CONFLICT', '다른 화면에서 직원 정보가 변경되었습니다. 다시 열어 주세요');
+    if (loginWrite && !Number(loginWrite.meta && loginWrite.meta.changes)) return unavailable(json, origin);
     return json({ ok: true, staffId, phone, loginEnabled: !!enabled, configured: !!pinHash, revision: revision + 1, loginId, mustChange: !!mustChange }, 200, origin);
   } catch { return unavailable(json, origin); }
 }

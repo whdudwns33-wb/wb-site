@@ -24,7 +24,8 @@ function fixture() {
     activeStudent: async id => active.has(id),
     previousTokenHash: async () => '',
     issueDeviceToken: async id => { issued.push(id); if (deps.onIssue) await deps.onIssue(id); return json({ ok: true, token: 'device-' + id, staffId: id, expiresAt: 1 }); },
-    revokeDeviceToken: async token => issued.push('revoked:' + token)
+    revokeDeviceToken: async token => issued.push('revoked:' + token),
+    revokeStoredToken: async hash => issued.push('revoked-old:' + hash)
   };
   return { db, env, deps, issued, active };
 }
@@ -83,9 +84,11 @@ test('a director reset during login undoes the new device token', async () => {
   await withNow(now, async () => {
     await call(handleStudentAccount, f.env, 'consult', { action: 'set', studentId: 'student-a', loginId: 'kid' }, '*', json, director, f.deps);
     await call(handleStudentLogin, f.env, 'consult', { action: 'change_password', loginId: 'kid', password: '0000', newPassword: 'first-password' }, '*', json, f.deps);
+    f.deps.previousTokenHash = async () => 'old-device-hash';
     f.deps.onIssue = () => call(handleStudentAccount, f.env, 'consult', { action: 'reset', studentId: 'student-a' }, '*', json, director, f.deps);
     const raced = await call(handleStudentLogin, f.env, 'consult', { action: 'login', loginId: 'kid', password: 'first-password' }, '*', json, f.deps);
     assert.equal(raced.data.code, 'LOGIN_RETRY');
     assert.equal(f.issued.at(-1), 'revoked:device-student-a');
+    assert.equal(f.issued.includes('revoked-old:old-device-hash'), false); // 기존 기기 연결은 남는다
   });
 });

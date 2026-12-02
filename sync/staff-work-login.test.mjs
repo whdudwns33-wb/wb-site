@@ -498,3 +498,31 @@ test('a failed re-login keeps the device that was already connected', async () =
     assert.equal(env.DB.db.prepare("SELECT revoked FROM tokens WHERE token='device-teacher-a'").get().revoked, 1);
   });
 });
+
+test('an id write never lands when the PIN write in the same batch lost a race', async () => {
+  const env = await fixture();
+  await withNow(now, async () => {
+    await admin(env, 'set_login', teacher.id, { loginId: 'wbfirst' });
+    const original = env.DB.batch.bind(env.DB);
+    env.DB.batch = statements => { // 읽은 뒤 쓰기 전에 다른 화면이 먼저 저장한 상황
+      env.DB.db.prepare("UPDATE staff_private_profiles SET credential_revision=credential_revision+1 WHERE staff_id='teacher-a'").run();
+      return original(statements);
+    };
+    const lost = await admin(env, 'set_login', teacher.id, { loginId: 'wbsecond' });
+    assert.equal(lost.data.code, 'STAFF_PROFILE_CONFLICT');
+    assert.equal(env.DB.db.prepare("SELECT login_id FROM staff_login_ids WHERE staff_id='teacher-a'").get().login_id, 'wbfirst');
+  });
+});
+
+test('a new device token is cleaned up when something fails after it was issued', async () => {
+  const env = await fixture();
+  await withNow(now, async () => {
+    await admin(env, 'set_login', teacher.id);
+    const deps = loginDeps(env);
+    deps.resolveAuth = async () => { throw new Error('boom'); };
+    const response = await handleStaffLogin(env, 'task', { app: 'task', action: 'login', loginId: 'wbteacher-a', pin }, '*', json, deps);
+    assert.equal(response.status, 503);
+    const live = env.DB.db.prepare("SELECT COUNT(*) AS n FROM tokens WHERE staff_id='teacher-a' AND token LIKE 'login-%' AND revoked=0").get();
+    assert.equal(live.n, 0);
+  });
+});
