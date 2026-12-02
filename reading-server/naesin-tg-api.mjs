@@ -169,9 +169,11 @@ export async function handleNaesinTg(ctx) {
     for (const e of sheets) progress[e.id] = progressOf(st.sheets[e.id]);
     /* 학생 화면이 시험 범위 목록과 과제 목록을 나눠 그리도록 시험 범위 id 를 따로 싣는다 */
     const examIds = ((exam && exam.sheetIds) || []).filter((id) => sheets.some((e) => e.id === id));
+    /* 시험 범위 가운데 아직 닫힌 문제지 수 — 작전표 코드가 일부만 열린 범위를 전체로 보내지 않게(제목 · 단원은 보내지 않는다) */
+    const examClosed = ((exam && exam.sheetIds) || []).filter((id) => index.some((e) => e.id === id && !e.open)).length;
     return j(200, { sheets, exam: exam ? { examDate: exam.examDate, title: exam.title || '' } : null, scope, progress, today,
       tasks: tasks.map((t) => ({ ...t, sheetIds: t.sheetIds.filter((id) => sheets.some((e) => e.id === id)) })).filter((t) => t.sheetIds.length),
-      examIds });
+      examIds, examClosed });
   }
 
   if (p === '/api/naesin-tg/sheet' && method === 'GET') {

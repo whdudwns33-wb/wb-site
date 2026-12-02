@@ -31,7 +31,7 @@ function home(o) {
     today: '2026-12-02', exam: { examDate: '2026-12-16', title: '2학기 기말고사' },
     sheets: [sh('a', 'science', '중2', 'Ⅴ 전기'), sh('b', 'science', '중2', 'Ⅵ 자기'), sh('n', 'science', '중2', 'Ⅴ 전기', 'note'),
       sh('c', 'social', '중2', 'Ⅳ 인구'), sh('x', 'history', '중2', '과제만')],
-    examIds: ['a', 'b', 'n', 'c'],
+    examIds: ['a', 'b', 'n', 'c'], examClosed: 0,
     progress: { a: { submitted: true, score: 4, total: 5, wrongOpen: 1 }, b: { drafted: 2 }, c: {}, x: {} },
     tasks: []
   }, o || {});
@@ -41,7 +41,7 @@ function run(H, loc) {
     S: { home: H }, location: loc || { protocol: 'https:', origin: 'https://wb-reading.whdudwns33.workers.dev', pathname: '/naesin-tg/' },
     btoa: (s) => Buffer.from(s, 'binary').toString('base64'), unescape, encodeURIComponent, JSON, Date
   };
-  vm.runInNewContext(PLAN_SUBJ + '\nfunction gradeOf(g) ' + body('gradeOf') + '\nfunction plannerCode() ' + body('plannerCode') +
+  vm.runInNewContext(PLAN_SUBJ + '\nfunction gradeOf(g) ' + body('gradeOf') + '\nfunction examGrade() ' + body('examGrade') + '\nfunction plannerCode() ' + body('plannerCode') +
     '\nfunction plannerCardHtml() ' + body('plannerCardHtml') + '\nout = { card: plannerCardHtml(), code: S.home.exam ? plannerCode() : null };', ctx);
   return ctx.out;
 }
@@ -51,10 +51,10 @@ function decode(code) {
   return JSON.parse(Buffer.from(b, 'base64').toString('utf8'));
 }
 
-t('코드는 작전표 약속 모양 — 앱 · 학년 · 시험 이름, 시험 범위 과목마다 하나', () => {
+t('코드는 작전표 약속 모양 — 앱 · 학년, 시험 범위 과목마다 하나', () => {
   const o = decode(run(home()).code);
   assert.strictEqual(o.app, 'wb-brain-tg'); assert.strictEqual(o.level, 'mid'); assert.strictEqual(o.grade, 2);
-  assert.strictEqual(o.title, '2학기 기말고사'); assert.strictEqual(o.made, '2026-12-02');
+  assert.strictEqual(o.title, undefined, '시험 이름은 자유 입력이라 보내지 않음'); assert.strictEqual(o.made, '2026-12-02');
   assert.deepStrictEqual(o.subjects.map((s) => [s.name, s.kind]), [['과학', 'sci'], ['사회', 'soc']], '과제로만 받은 역사는 시험 범위가 아니라 뺌');
 });
 t('과목마다 시험일 · 단원 범위 · 푼 정도, 준비도와 약점은 비움', () => {
@@ -68,7 +68,7 @@ t('할 일은 하나 — 오늘 화면 안내대로, 다 푼 뒤 할 것까지 �
   const s = decode(run(home()).code).subjects[0];
   assert.deepStrictEqual(s.tasks.map((x) => x.t), ['탐구브레인 오늘 화면 안내대로 공부하기']);
   assert.deepStrictEqual(s.tasks[0].ph, [0, 1, 2, 3, 4]); assert.ok(s.tasks[0].m >= 10 && s.tasks[0].m <= 60);
-  assert.ok(s.tasks[0].why.includes('오답 탭') && s.tasks[0].why.includes('가리고 말해'));
+  assert.ok(s.tasks[0].why.includes('제출한 문제지를 다시 열어') && !s.tasks[0].why.includes('오답 탭'), '그날 다시 풀 수 없는 오답 탭으로 보내지 않음');
 });
 t('고1 은 통합과학 · 통합사회 · 한국사로 보내 작전표 공통과목과 짝', () => {
   const H = home({ sheets: [sh('a', 'science', '고1', 'u'), sh('c', 'social', '고1', 'u'), sh('h', 'history', '고1', 'u'), sh('e', 'ethics', '고1', 'u')], examIds: ['a', 'c', 'h', 'e'], progress: { a: {}, c: {}, h: {}, e: {} } });
@@ -82,11 +82,27 @@ t('고2 · 3 은 과목 이름이 학교마다 달라 시험일을 비움(작전
   assert.strictEqual(s.name, '과학'); assert.strictEqual(s.date, '');
 });
 t('학생 코드 · 문제지 제목 · 정답은 코드에 없음, 자신감 · 약점 키는 비움', () => {
-  const H = home(); H.code = 'S123';
+  const H = home(); H.code = 'S123'; H.exam.title = 'S123 진도 시험';
   const raw = Buffer.from(run(H).code.slice(8).replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
   assert.ok(!raw.includes('S123') && !raw.includes('비밀 제목') && !raw.includes('"student"'));
   const s = decode(run(H).code).subjects[0];
   assert.deepStrictEqual(s.focus, []); assert.strictEqual(s.conf, null); assert.deepStrictEqual(s.mats, {});
+});
+t('학년이 비었거나 서로 다르면 짐작하지 않고 코드를 만들지 않음', () => {
+  const blank = home({ sheets: [sh('a', 'science', '', 'u')], examIds: ['a'], progress: { a: {} } });
+  assert.strictEqual(run(blank).code, null); assert.ok(run(blank).card.includes('학년이 비었거나') && !run(blank).card.includes('data-plan'));
+  const mixed = home({ sheets: [sh('a', 'science', '중2', 'u'), sh('b', 'history', '고2', 'u')], examIds: ['a', 'b'], progress: { a: {}, b: {} } });
+  assert.strictEqual(run(mixed).code, null);
+  /* 과제로만 받은 다른 학년 문제지는 시험 범위가 아니라 상관없음 */
+  assert.ok(run(home({ sheets: home().sheets.concat([sh('z', 'science', '고3', 'u')]), progress: Object.assign({ z: {} }, home().progress) })).code);
+});
+t('시험 범위에 아직 닫힌 문제지가 있으면(또는 모르면) 범위 · 요약을 보내지 않고 카드에 알림', () => {
+  for (const examClosed of [1, undefined]) {
+    const r = run(home({ examClosed })), s = decode(r.code).subjects[0];
+    assert.strictEqual(s.scope, ''); assert.strictEqual(s.summary, ''); assert.strictEqual(s.date, '2026-12-16');
+    assert.ok(r.card.includes('범위는 작전표에서 직접 확인'));
+  }
+  assert.ok(!run(home()).card.includes('직접 확인'));
 });
 t('바로가기 주소는 학생 화면 폴더 · 작전표가 받는 모양', () => {
   const u = decode(run(home()).code).url;
@@ -99,10 +115,13 @@ t('시험 배정이 없거나 범위가 비면 카드를 보이지 않고, 코�
   const card = run(home()).card;
   assert.ok(card.includes('data-plan="1"') && !/<textarea|<input/.test(card));
 });
-t('오늘 탭에 카드가 있고 단추가 코드 만들기로, 다 풀었을 때 복습 안내', () => {
-  assert.ok(/\+ plannerCardHtml\(\);/.test(body('render')));
+t('오늘 탭에 카드가 있고 단추가 코드 만들기로, 다 풀었거나 개념 자료뿐이어도 그날 할 것을 안내', () => {
+  const r = body('render');
+  assert.ok(/\+ plannerCardHtml\(\);/.test(r));
   assert.ok(/\[data-plan\]/.test(js) && /if \(b\.dataset\.plan\) return showPlannerCode\(\);/.test(js));
-  assert.ok(body('render').includes('시험 범위 문제지를 모두 풀었어요.</p><p class="muted small">남은 오답은 오답 탭에서'));
+  assert.ok(r.includes('시험 범위 문제지를 모두 풀었어요.</p>') && r.includes('채점 결과와 견줘요') && r.includes('data-go="test">푼 문제지 열기'));
+  assert.ok(/!examTests\.length \? '<p>시험 범위는 개념 자료예요\.<\/p>/.test(r) && r.includes('data-go="note">개념 자료 열기'));
+  assert.ok(body('plannerCardHtml').indexOf('plannerMsg') < body('plannerCardHtml').indexOf('id="plannerCode"'), '복사 안내는 단추 바로 아래');
 });
 
 console.log('\n탐구브레인 작전표 연결 ' + passed + '개 통과');
