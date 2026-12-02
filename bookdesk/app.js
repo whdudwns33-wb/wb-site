@@ -37,7 +37,7 @@ function savedDirector() {
   } catch (_) { return null; }
 }
 const session = {
-  staffId, isStaffLink: !!staffId, ready: false, role: '', name: '', expiresAt: 0,
+  staffId, isStaffLink: !!staffId, ready: false, role: '', expiresAt: 0,
   get isAdmin() { return this.ready && ['admin', 'manager'].includes(this.role); }
 };
 let director = staffId ? null : savedDirector();
@@ -130,7 +130,6 @@ function personAuth() {
 }
 function enterBooks(role, name, expiresAt) {
   session.role = role;
-  session.name = name;
   session.expiresAt = Number(expiresAt) || 0;
   session.ready = true;
   $('#account-name').textContent = name;
@@ -318,9 +317,7 @@ function loadRoster(force) {
           !Array.isArray(result.bookOrderStudents)) throw new Error('원생 데이터 형식을 확인해 주세요');
       rosterDb = { students: result.roster.students.map(student => ({
         id: student.id, name: student.name, school: student.school, grade: student.grade,
-        start: student.start, end: student.end, reason: student.reason,
-        phoneFather: String(student.phoneFather || '').replace(/\D/g, '').slice(-4),
-        phoneMother: String(student.phoneMother || '').replace(/\D/g, '').slice(-4)
+        start: student.start, end: student.end
       })) };
       privateBookStudents = result.bookStudents;
       privateBookOrderStudents = result.bookOrderStudents;
@@ -370,31 +367,11 @@ function staffStudentCompactLabel(student, fallbackName, fallbackGrade) {
   const grade = studentDisplayGradeLabel(student, fallbackGrade);
   return [name, grade].filter(Boolean).join(' ');
 }
-function rosterStudentTransition(student) {
-  const match = String(student && student.reason || '').match(/^(휴원|퇴원)\s+(\d{4}-\d{2}-\d{2})(?:\s|$)/);
-  if (!match) return null;
-  return { type: match[1] === '휴원' ? 'leave' : 'withdrawal', label: match[1], effectiveDate: match[2] };
-}
-function rosterIdentityPart(value, fallback) {
-  const normalized = String(value || '').normalize('NFKC').trim();
-  return normalized || fallback;
-}
-function rosterParentContactSuffix(student) {
-  const siblings = ((rosterDb && rosterDb.students) || []).filter(row => row && row.id !== student.id &&
-    rosterIdentityPart(row.name, '') === rosterIdentityPart(student.name, '') &&
-    rosterIdentityPart(row.school, '') === rosterIdentityPart(student.school, '') &&
-    rosterIdentityPart(row.grade, '') === rosterIdentityPart(student.grade, ''));
-  if (!siblings.length) return '';
-  const contacts = [['부', student.phoneFather], ['모', student.phoneMother]].map(item => {
-    const digits = String(item[1] || '').replace(/\D/g, '');
-    return digits ? item[0] + ' 끝 ' + digits.slice(-4) : '';
-  }).filter(Boolean);
-  return contacts.length ? ' · ' + contacts.join(' · ') : '';
-}
-function rosterStudentIdentityLabel(student) {
-  return rosterIdentityPart(student && student.name, '이름 미입력') + ' · ' +
-    rosterIdentityPart(student && student.school, '학교 미입력') + ' · ' +
-    rosterIdentityPart(student && student.grade, '학년 미입력') + rosterParentContactSuffix(student || {});
+
+function studentSchoolGradeDetailLabel(student, fallbackGrade) {
+  const school = String(student && student.school || '').trim();
+  const grade = studentDisplayGradeLabel(student, fallbackGrade);
+  return [school, grade].filter(Boolean).join(' · ');
 }
 
 const detailsState = new Map();
@@ -526,11 +503,5 @@ $('#logout').addEventListener('click', async event => {
 window.addEventListener('pageshow', event => {
   if (event.persisted) location.reload();
 });
-
-function studentSchoolGradeDetailLabel(student, fallbackGrade) {
-  const school = String(student && student.school || '').trim();
-  const grade = studentDisplayGradeLabel(student, fallbackGrade);
-  return [school, grade].filter(Boolean).join(' · ');
-}
 
 resumeLogin();
