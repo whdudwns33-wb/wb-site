@@ -257,7 +257,7 @@
     var head = '<div class="card"><h3>내신 작전표로 보내기</h3>';
     if (!examGrade()) return head + '<p class="muted small" style="margin:0">시험 범위 문제지의 학년이 비었거나 서로 달라 코드를 만들 수 없어요. 선생님께 알려 주세요.</p></div>';
     return head
-      + '<p class="muted small" style="margin:0 0 10px">시험일과 과목을 작전표 계획에 넣는 코드예요. 작전표 \u2018시험 정보 고치기\u2019 1단계의 연결 코드 칸에 붙여 넣어요. 시험 범위는 작전표에서 직접 적어요. 문제지 지면과 정답은 들어가지 않아요.</p>'
+      + '<p class="muted small" style="margin:0 0 10px">시험일과 과목을 작전표 계획에 넣는 코드예요. 작전표 \u2018시험 정보 고치기\u2019 1단계의 연결 코드 칸에 붙여 넣어요. 지금 열린 시험 범위 자료가 있는 과목만 들어가니, 시험 범위와 과목 목록은 작전표에서 확인해요. 문제지 지면과 정답은 들어가지 않아요.</p>'
       + '<button class="btn" data-plan="1">코드 만들기</button>'
       + '<p id="plannerMsg" class="small muted" role="status" style="margin:6px 0 0"></p>'
       + '<div id="plannerCode" class="small" hidden style="margin-top:6px;padding:10px;border:1px solid var(--line);border-radius:8px;word-break:break-all;user-select:all;-webkit-user-select:all;font-family:ui-monospace,monospace"></div></div>';

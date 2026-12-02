@@ -97,7 +97,7 @@ t('시험 배정이 없거나 범위가 비면 카드를 보이지 않고, 코�
   assert.strictEqual(run(home({ exam: null })).card, '');
   assert.strictEqual(run(home({ examIds: [] })).card, '');
   const card = run(home()).card;
-  assert.ok(card.includes('data-plan="1"') && !/<textarea|<input/.test(card) && card.includes('범위는 작전표에서 직접'));
+  assert.ok(card.includes('data-plan="1"') && !/<textarea|<input/.test(card) && card.includes('열린 시험 범위 자료가 있는 과목만'));
   assert.ok(card.indexOf('plannerMsg') < card.indexOf('id="plannerCode"'), '복사 안내는 단추 바로 아래');
 });
 t('오늘 탭: 카드가 있고, 다 풀었거나 개념 자료뿐이어도(일부만 열려도) 그날 할 것을 안내', () => {
