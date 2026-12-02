@@ -4644,11 +4644,19 @@ function viewPendingAdd() {
 }
 
 /* ── 잠금 ── */
+// 오래된 패드 크롬에는 AbortSignal.timeout 이 없어 로그인 요청이 보내지지도 않았다(2026-12-02). 다른 요청과 같은 방식으로 맞춘다.
+function loginTimeoutSignal(ms) {
+  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') return AbortSignal.timeout(ms);
+  if (typeof AbortController !== 'function') return undefined;
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), ms);
+  return controller.signal;
+}
 let directorInitialToken = '';
 async function directorRequest(body, token = sessionStorage.getItem('wb_task_director') || directorInitialToken) {
   const response = await fetch(SYNC_URL + '/task-account', {
     method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
-    body: JSON.stringify(body), signal: AbortSignal.timeout(20000)
+    body: JSON.stringify(body), signal: loginTimeoutSignal(20000)
   });
   const data = await response.json();
   if (!response.ok || !data.ok) throw new Error(data.error || '계정 요청에 실패했습니다');
@@ -4672,6 +4680,7 @@ async function staffLoginPreviousTokenHashes() {
       const saved = JSON.parse(localStorage.getItem(key) || 'null');
       const token = saved && saved.settings && saved.settings.myToken;
       if (typeof token !== 'string' || !token) continue;
+      if (!window.crypto || !crypto.subtle || typeof TextEncoder !== 'function') break;
       const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
       hashes.push(Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join(''));
     }
@@ -4681,7 +4690,7 @@ async function staffLoginPreviousTokenHashes() {
 async function staffLoginRequest(body) {
   const response = await fetch(SYNC_URL + '/staff-login', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ app: SYNC_APP, previousTokenHashes: await staffLoginPreviousTokenHashes(), ...body }), signal: AbortSignal.timeout(20000)
+    body: JSON.stringify({ app: SYNC_APP, previousTokenHashes: await staffLoginPreviousTokenHashes(), ...body }), signal: loginTimeoutSignal(20000)
   });
   const data = await response.json();
   if (!response.ok || !data.ok) throw Object.assign(new Error(data.error || '로그인하지 못했습니다'), { code: data.code || '' });
@@ -4694,6 +4703,11 @@ function finishStaffLogin(data) {
   location.replace(location.pathname + '?u=' + encodeURIComponent(data.staffId));
 }
 function directorLockHtml() {
+  // 카카오톡 안에서 로그인하면 카톡 화면이 '내 기기'가 된다. 기본 브라우저(Safari · Chrome)로 보낸다.
+  if (IS_KAKAO_IN_APP) return '<div class="card mt14"><div class="card-title">카카오톡 안에서는 로그인하지 않습니다</div>' +
+    '<p class="card-sub">계속 쓸 브라우저(Safari · Chrome)에서 아이디와 출근 비밀번호로 로그인해 주세요.</p>' +
+    '<div class="link-actions"><a class="btn btn-primary btn-block" href="kakaotalk://web/openExternal?url=' + encodeURIComponent(taskLoginLink()) + '">Safari · Chrome에서 로그인 화면 열기</a>' +
+    '<button class="btn btn-ghost btn-block" data-act="copyloginlink">로그인 주소 복사</button></div></div>';
   if (staffLoginPending) return '<div class="card mt14"><div class="card-title">새 비밀번호 정하기</div>' +
     '<p class="card-sub">처음 비밀번호 0000을 숫자 4자리 새 비밀번호로 바꿔야 쓸 수 있습니다. 앞으로 출근 로그인에도 이 번호를 씁니다.</p>' +
     '<label class="field"><span class="fl">새 비밀번호 숫자 4자리</span><input class="in" id="staffNewPin" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password"></label>' +
