@@ -4,6 +4,16 @@
 [`TASK_DIRECTOR_RUNBOOK.md`](TASK_DIRECTOR_RUNBOOK.md)를 따른다.
 배포 전 `node sync/build-task-assets.mjs`로 기존 parent 자산과 task 자산을 조립한다.
 
+## 아이디 로그인 — 업무지시서 직원 · 컨설팅 학생 (2026-12-02 대표, 운영 반영 전)
+
+- 업무지시서 `POST /staff-login` (`app:'task'`): 아이디(`wb`+이름) + **지금 쓰는 4자리 출근 PIN**. 맞으면 QR과 같은 길(1회용 code → `/exchange`)로 기기 토큰을 주고(직원당 3대 제한 그대로), 출근 로그인까지 한다. PIN이 없거나 지금 PIN이 0000인 직원만 0000으로 시작해 3일 안에 `change_pin`으로 새 4자리로 바꾼다. 아이디 로그인에서 5번 틀리면 관리자가 `/staff-profile` `unlock`을 누를 때까지 잠근다(기기 화면 출근 PIN은 종전 5분 잠금).
+- 관리: `/staff-profile` `set_login`(아이디 만들기, 기본 `wb`+이름) · `unlock` · `reset_pin`(0000이면 3일 안에 본인이 바꿈). 아이디는 `staff_login_ids`(096, 아이디 로그인 실패·잠금도 여기서 따로 셈), PIN은 기존 `staff_private_profiles`.
+- (2026-12-02 이번 반영은 업무지시서만. 컨설팅 학생 로그인 화면은 검수 뒤 다음 반영 — 서버 경로·097 표는 먼저 들어가지만 화면이 없어 학생 아이디가 만들어지지 않는다.)
+- 컨설팅 `POST /student-login` (`app:'consult'`): 원장이 `/student-account`(`list`·`set`·`reset`·`unlock`, 원장만)로 아이디를 만들고 처음 비밀번호 0000(3일), 첫 로그인에서 8자 이상으로 바꾼다. 5번 틀리면 5분 잠금. 개인 링크와 같은 기기 토큰을 준다(`consult_student_logins`, 097). 기기 연결은 검증한 비밀번호 버전이 그대로일 때만 한 트랜잭션으로 일어나고, 그 뒤의 재설정은 기존 기기를 끊지 않는다(관리 선생님 계정과 같은 규칙: 기기 해제는 따로). 이 브라우저에 다른 계정의 미전송 기록이 있으면 `expectStudentId`로 기기 연결 전에 거절한다.
+- 기존 개인 링크 · QR · 기기 연결 · 원장/관리 선생님 계정은 그대로 둔다(2주 함께 쓴 뒤 끌지 따로 정함).
+- 처음 비밀번호 0000(3일)은 WB 앱 계정 규칙대로 유지한다. 지금 출근 PIN이 이미 0000인 직원도 아이디를 만들 때 처음 비밀번호로 보고 3일 안에 바꾸게 한다(2026-12-02 대표 "0000 규칙 유지"). 아이디(`wb`+이름)를 아는 사람이 본인보다 먼저 바꿀 수 있는 위험을 알고 받아들인 결정이다. 지금 PIN을 쓰는 직원은 해당되지 않고, 관리자가 아이디를 만들거나 0000으로 재설정한 뒤 3일만 열린다.
+- 반영 순서: 운영 D1 보호본 → (main의 `095_task_sync_order.sql` 적용 확인) → `096_staff_login_id.sql` → `097_consult_student_logins.sql` → 전체 검사 → Worker → task·consult Pages. 마이그레이션 전에 Worker를 올리면 아이디 로그인만 실패하고 기존 출근 로그인은 그대로 동작한다.
+
 ## 컨트롤타워 숫자 요약 (개발, 운영 반영 전)
 
 - `GET /api/tower/summary`: 서버 간 전용. `Authorization: Bearer …`에 새 종류
