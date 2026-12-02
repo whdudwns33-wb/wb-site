@@ -770,11 +770,14 @@
     m.push(btn('sess-blank', '개념 빈칸 ' + n1 + '개 · 5분', n1 === 0));
     m.push(btn('sess-vocab', '어휘·개념어 ' + n2 + '개 · 5분', n2 === 0));
     m.push(btn('sess-apply', '구절 적용 · 8분', p.works.length === 0));
-    m.push(btn('sess-essay', '서술형 ' + p.essay + '문항 · 15분', p.essay === 0));
+    /* 오늘 몫(p.essay)에서 오늘 이미 낸 서술형을 뺀 것이 남은 몫 — 다 냈으면 같은 단추는 '복습'으로 */
+    var today = new Date().toDateString(), es = pk().essays || {};
+    var essayLeft = Math.max(0, p.essay - Object.keys(es).filter(function (k) { return new Date(es[k].at).toDateString() === today; }).length);
+    m.push(btn('sess-essay', essayLeft ? '서술형 ' + essayLeft + '문항 · 15분' : p.essay ? '서술형 복습 · 15분' : '서술형 0문항 · 15분', p.essay === 0));
     m.push(btn('sess-dump', '브레인덤프 · 2분', canonWorks().length === 0));
     m.push('</div>');
     /* 오늘 큐가 다 비면(테이퍼링 · 다 푼 날) 할 수 있는 것을 바로 말해 준다 — 작전표 할 일 '오늘 화면 안내대로'가 여기서 이어짐 */
-    if (!n1 && !n2 && !p.works.length && !p.essay && canonWorks().length) m.push('<div class="small" style="margin-top:10px">오늘 몫은 다 했어요. <b>브레인덤프 2분</b>으로 떠올려 보며 복습해요.</div>');
+    if (!n1 && !n2 && !p.works.length && !essayLeft && canonWorks().length) m.push('<div class="small" style="margin-top:10px">오늘 몫은 다 했어요. <b>브레인덤프 2분</b>으로 떠올려 보며 복습해요.</div>');
     m.push('</div>');
 
     m.push('<div class="card"><h3>오늘 볼 작품</h3>');

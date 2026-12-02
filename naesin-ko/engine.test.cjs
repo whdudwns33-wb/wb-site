@@ -176,6 +176,10 @@ t('서술형은 D-14부터 매일 배정된다', () => {
   const noEssay = Object.assign({}, pack, { items: [{ format: 'mcq' }] }), d2 = new Date('2026-09-19T09:00:00+09:00');
   const pe = E.planDay(noEssay, {}, { examDate: '2026-09-20' }, d2, {});
   assert.strictEqual(pe.essay, 0); assert.ok(/서술형 0$/.test(pe.note));
+  /* 서술형 착수 구간(D-14~8)에도 서술형 없는 팩이면 구간 이름에 '서술형 착수'를 쓰지 않는다 */
+  const d10 = new Date('2026-09-10T09:00:00+09:00');
+  assert.ok(/구절 적용 중심/.test(E.planDay(noEssay, {}, { examDate: '2026-09-20' }, d10, {}).note));
+  assert.ok(/서술형 착수/.test(E.planDay(Object.assign({}, pack, { items: [{ format: 'essay' }] }), {}, { examDate: '2026-09-20' }, d10, {}).note));
   assert.ok(E.planDay(Object.assign({}, pack, { items: [{ format: 'essay' }] }), {}, { examDate: '2026-09-20' }, d2, {}).essay >= 1);
   assert.ok(E.planDay(pack, {}, { examDate: '2026-09-15' }, d1, {}).essay >= 1);        // D-13
 });

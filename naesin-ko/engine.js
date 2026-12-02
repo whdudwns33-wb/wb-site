@@ -361,12 +361,13 @@ var WBKOENGINE = (function () {
       essay = opts.practiceEssay == null ? 1 : opts.practiceEssay;
     }
     /* 날짜로 정한 목표량이다 — 팩에 서술형 문항이 없으면 낼 것이 없다(요약 · 단추가 없는 문항을 가리키지 않게) */
-    if (pack && Array.isArray(pack.items) && !pack.items.some(function (i) { return i && i.format === 'essay'; })) essay = 0;
+    var noEssay = !!(pack && Array.isArray(pack.items) && !pack.items.some(function (i) { return i && i.format === 'essay'; }));
+    if (noEssay) essay = 0;
 
     var parts = [];
     if (exam && dday != null) {
       parts.push('D-' + dday);
-      parts.push(BAND_LABEL[bd]);
+      parts.push(bd === 'apply' && noEssay ? '구절 적용 중심' : BAND_LABEL[bd]);   // 서술형 없는 팩에 '서술형 착수'를 말하지 않는다
       if (dday > PLAN_START_DDAY) parts.push('시험 창 전 — 평시 진도');
     } else {
       parts.push(BAND_LABEL.practice);
