@@ -33,7 +33,7 @@ test('manager login uses the shared form and stores the returned role profile', 
   const lock = between('function viewLock() {', '\n\nfunction viewStudentLinkConnect');
   const login = html.match(/case 'login': \{[\s\S]*?\n\s*break;\n\s*}/)?.[0] || '';
 
-  assert.match(lock, /원장 · 관리 선생님 · 학생 모두 아이디/);
+  assert.match(lock, /원장 또는 관리 선생님 아이디/);
   assert.match(lock, /90일간 자동으로 연결/);
   assert.match(login, /sync\.loginAdmin\(loginId, password\)/);
   assert.match(login, /runAuthSwitch\(async \(\) => \{[\s\S]*prepareAuthSwitch\(\)[\s\S]*sync\.loginAdmin\(loginId, password\)/);
