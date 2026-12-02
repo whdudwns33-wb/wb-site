@@ -10,6 +10,7 @@
 - 관리: `/staff-profile` `set_login`(아이디 만들기, 기본 `wb`+이름) · `unlock` · `reset_pin`(0000이면 3일 안에 본인이 바꿈). 아이디는 `staff_login_ids`(096, 아이디 로그인 실패·잠금도 여기서 따로 셈), PIN은 기존 `staff_private_profiles`.
 - 컨설팅 `POST /student-login` (`app:'consult'`): 원장이 `/student-account`(`list`·`set`·`reset`·`unlock`, 원장만)로 아이디를 만들고 처음 비밀번호 0000(3일), 첫 로그인에서 8자 이상으로 바꾼다. 5번 틀리면 5분 잠금. 개인 링크와 같은 기기 토큰을 준다(`consult_student_logins`, 097).
 - 기존 개인 링크 · QR · 기기 연결 · 원장/관리 선생님 계정은 그대로 둔다(2주 함께 쓴 뒤 끌지 따로 정함).
+- 처음 비밀번호 0000(3일)은 WB 앱 계정 규칙대로 유지한다(2026-12-02 대표 "0000 규칙 유지"). 아이디(`wb`+이름)를 아는 사람이 본인보다 먼저 바꿀 수 있는 위험을 알고 받아들인 결정이다. 지금 PIN을 쓰는 직원은 해당되지 않고, 관리자가 아이디를 만들거나 0000으로 재설정한 뒤 3일만 열린다.
 - 반영 순서: 운영 D1 보호본 → (main의 `095_task_sync_order.sql` 적용 확인) → `096_staff_login_id.sql` → `097_consult_student_logins.sql` → 전체 검사 → Worker → task·consult Pages. 마이그레이션 전에 Worker를 올리면 아이디 로그인만 실패하고 기존 출근 로그인은 그대로 동작한다.
 
 ## 컨트롤타워 숫자 요약 (개발, 운영 반영 전)
