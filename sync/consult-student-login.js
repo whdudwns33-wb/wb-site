@@ -37,6 +37,10 @@ export async function handleStudentLogin(env, app, body, origin, json, deps) {
   if (!safeEqual(await hashPassword(password, row.salt), row.password_hash)) return generic();
   await env.DB.prepare('UPDATE consult_student_logins SET failures=0,locked_until=0 WHERE student_id=? AND attempt_revision=?')
     .bind(row.student_id, attempt.attempt_revision).run();
+  // 화면이 보낸 '미전송 기록 주인'과 다른 학생이면 기기 연결·비밀번호 변경 전에 멈춘다.
+  if (body.expectStudentId !== undefined && String(body.expectStudentId) !== String(row.student_id)) {
+    return fail(json, origin, 'UNSENT_OTHER_ACCOUNT', '이 기기에 다른 계정의 보내지 않은 기록이 있습니다. 원래 화면에서 동기화한 뒤 다시 로그인해 주세요', 409);
+  }
   if (Number(row.must_change)) {
     if (now > Number(row.initial_expires_at)) return fail(json, origin, 'INITIAL_EXPIRED', '처음 비밀번호 0000은 3일이 지나 막혔습니다. 원장님께 다시 설정을 요청해 주세요', 403);
     if (body.action === 'login') return json({ ok: true, mustChange: true }, 200, origin);
@@ -61,12 +65,8 @@ export async function handleStudentLogin(env, app, body, origin, json, deps) {
     return exchanged;
   }
   const device = await exchanged.json();
+  // 교환이 검증한 버전으로 커밋됐으면 로그인은 성공이다. 그 뒤의 재설정은 로그인 뒤 재설정과 같다(기기 연결은 유지하는 규칙).
   try {
-    // 교환 뒤 원장이 비밀번호를 다시 설정했으면 방금 만든 연결만 되돌린다(기존 연결은 그대로).
-    if (await changedSinceCheck()) {
-      await deps.revokeDeviceToken(device.token);
-      return fail(json, origin, 'LOGIN_RETRY', '계정이 변경되었습니다. 다시 로그인해 주세요', 409);
-    }
     if (previousHash) await deps.revokeStoredToken(previousHash);
   } catch (error) {
     try { await deps.revokeDeviceToken(device.token); } catch (_) { /* 원래 오류(500)를 그대로 알린다 */ }

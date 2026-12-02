@@ -79,16 +79,13 @@ test('097 migration is additive and mirrored in the canonical schema', () => {
   assert.doesNotMatch(migration, /\b(?:DELETE|DROP|UPDATE|ALTER)\b/i);
 });
 
-test('a director reset during login undoes the new device token', async () => {
+test('the same device is swapped only after the new connection is committed', async () => {
   const f = fixture();
   await withNow(now, async () => {
     await call(handleStudentAccount, f.env, 'consult', { action: 'set', studentId: 'student-a', loginId: 'kid' }, '*', json, director, f.deps);
-    await call(handleStudentLogin, f.env, 'consult', { action: 'change_password', loginId: 'kid', password: '0000', newPassword: 'first-password' }, '*', json, f.deps);
     f.deps.previousTokenHash = async () => 'old-device-hash';
-    f.deps.onIssue = () => call(handleStudentAccount, f.env, 'consult', { action: 'reset', studentId: 'student-a' }, '*', json, director, f.deps);
-    const raced = await call(handleStudentLogin, f.env, 'consult', { action: 'login', loginId: 'kid', password: 'first-password' }, '*', json, f.deps);
-    assert.equal(raced.data.code, 'LOGIN_RETRY');
-    assert.equal(f.issued.at(-1), 'revoked:device-student-a');
-    assert.equal(f.issued.includes('revoked-old:old-device-hash'), false); // 기존 기기 연결은 남는다
+    const done = await call(handleStudentLogin, f.env, 'consult', { action: 'change_password', loginId: 'kid', password: '0000', newPassword: 'first-password' }, '*', json, f.deps);
+    assert.equal(done.data.token, 'device-student-a');
+    assert.deepEqual(f.issued, ['student-a', 'revoked-old:old-device-hash']);
   });
 });

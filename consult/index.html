@@ -2811,6 +2811,15 @@ function studentPasswordChangeModal(loginId, password) {
     '<div class="field"><label class="fl">새 비밀번호 확인</label><input class="in" id="studentNewPasswordConfirm" type="password" autocomplete="new-password" maxlength="128"></div>',
     '<button class="btn btn-primary" data-act="studentpwchange">바꾸고 로그인</button>');
 }
+/** 미전송 기록이 있으면 그 기록의 학생만 로그인할 수 있게 서버에 알린다. 학생 캐시가 아니면 로그인 전에 멈춘다. */
+function studentLoginUnsentGuard() {
+  if (!sync.collect(Number(state.settings.pushAt) || 0).length) return {};
+  const cached = session.staffId || ((state.staff || []).length === 1 ? String(state.staff[0].id || '') : '');
+  if (!cached || !staffById(cached) || !studentCacheScopedTo(cached)) {
+    throw new Error('이 기기에 아직 보내지 않은 기록이 있습니다. 원래 화면에서 동기화한 뒤 다시 로그인해 주세요');
+  }
+  return { expectStudentId: cached };
+}
 /** 학생 링크 연결(connectStudentLink)과 같은 순서: 미전송 기록 보호 → 주소에 학생 지정 → 학생 캐시로 바꾸기 → 동기화. */
 async function finishStudentLogin(d) {
   const staffId = String(d && d.staffId || '');
@@ -12166,7 +12175,9 @@ document.addEventListener('click', async ev => {
       toast('로그인 중…');
       runAuthSwitch(async () => {
         const asStudent = async () => {
-          const student = await sync.loginStudent({ action: 'login', loginId: loginId, password: password });
+          // 이 기기에 미전송 기록이 있으면 그 주인 학생으로만 로그인한다(서버가 기기 연결 전에 확인).
+          const guard = studentLoginUnsentGuard();
+          const student = await sync.loginStudent(Object.assign({ action: 'login', loginId: loginId, password: password }, guard));
           if (student.mustChange) { studentPasswordChangeModal(loginId, password); return; }
           await finishStudentLogin(student);
         };
@@ -12206,7 +12217,7 @@ document.addEventListener('click', async ev => {
       if (next.length < 8) return toast('새 비밀번호를 8자 이상 입력해 주세요');
       if (next !== (($('#studentNewPasswordConfirm') || {}).value || '')) return toast('새 비밀번호 확인이 일치하지 않습니다');
       runAuthSwitch(async () => {
-        const d = await sync.loginStudent({ action: 'change_password', loginId: pending.loginId, password: pending.password, newPassword: next });
+        const d = await sync.loginStudent(Object.assign({ action: 'change_password', loginId: pending.loginId, password: pending.password, newPassword: next }, studentLoginUnsentGuard()));
         studentLoginPending = null; closeModal();
         await finishStudentLogin(d);
       }).catch(e => toast(e.message));

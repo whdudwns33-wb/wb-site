@@ -22299,7 +22299,7 @@ function showStaffPrivateProfileEditor(message) {
     '<hr class="sep"><div class="card-title">로그인 아이디</div>' +
     (profile.loginId
       ? '<div class="hint">아이디 <b>' + esc(profile.loginId) + '</b> · ' +
-        (profile.lockedByAdmin ? '비밀번호 5번 틀려 잠김' : profile.locked ? '잠시 잠김(5분)' :
+        (profile.locked ? '비밀번호 5번 틀려 잠김 · 잠금 풀기를 눌러야 풀림' :
           profile.mustChange ? '처음 비밀번호 0000 · ' + esc(new Date(profile.initialExpiresAt).toLocaleString('ko-KR')) + '까지 바꿔야 함' : '사용 중') + '</div>' +
         (profile.locked ? '<button class="btn btn-primary btn-block mt8" data-act="staffloginunlock">잠금 풀기</button>' : '')
       : '<label class="field"><span class="fl">아이디</span><input class="in" id="staffLoginId" autocapitalize="none" spellcheck="false" value="' + esc(profile.suggestedLoginId || '') + '"></label>' +

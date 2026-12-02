@@ -10,13 +10,16 @@ const finish = html.slice(html.indexOf('async function finishStudentLogin'), htm
 
 test('admin 401 falls back to the student login and 0000 asks for a new password first', () => {
   assert.match(login, /Number\(e && e\.status\) !== 401\) throw e/);
-  assert.match(login, /sync\.loginStudent\(\{ action: 'login'/);
+  assert.match(login, /sync\.loginStudent\(Object\.assign\(\{ action: 'login'/);
   assert.match(login, /student\.mustChange\) \{ studentPasswordChangeModal/);
   assert.match(html, /action: 'change_password', loginId: pending\.loginId/);
   // 관리자 토큰은 사전 동기화가 끝난 뒤에만 받는다. 사전 동기화가 실패하면 학생 계정만 확인하고 관리자 로그인은 하지 않는다.
   assert.ok(login.indexOf('prepareAuthSwitch()') < login.indexOf('sync.loginAdmin(loginId, password)'));
   assert.match(login, /if \(prepareError\) \{\s*try \{ await asStudent\(\); return; \}\s*catch \(e\) \{ if \(Number\(e && e\.status\) === 401\) throw prepareError; throw e; \}/);
   assert.match(html, /previousTokenHashes: hashes/);
+  // 미전송 기록이 있으면 그 주인 학생만 로그인하도록 서버에 알린다(기기 연결 전에 거절).
+  assert.match(login, /const guard = studentLoginUnsentGuard\(\)/);
+  assert.match(html, /return \{ expectStudentId: cached \};/);
 });
 
 test('student login keeps unsent records and switches cache like a student link', () => {
