@@ -36,7 +36,8 @@ test('manager login uses the shared form and stores the returned role profile', 
   assert.match(lock, /원장 · 관리 선생님 · 학생 모두 아이디/);
   assert.match(lock, /90일간 자동으로 연결/);
   assert.match(login, /sync\.loginAdmin\(loginId, password\)/);
-  assert.match(login, /runAuthSwitch\(async \(\) => \{[\s\S]*prepareAuthSwitch\(\)[\s\S]*sync\.loginAdmin\(loginId, password\)/);
+  // 계정 확인 뒤, 캐시를 바꾸기 전에 기존 변경을 동기화한다(학생 로그인은 같은 칸에서 사전 동기화 없이 처리).
+  assert.match(login, /runAuthSwitch\(async \(\) => \{[\s\S]*sync\.loginAdmin\(loginId, password\)[\s\S]*await prepareAuthSwitch\(\);[\s\S]*resetManagerDeviceCache\(d\)[\s\S]*resetAdminDeviceCache\(d\.token\)/);
   assert.match(login, /d\.authRole === 'manager'[\s\S]*resetManagerDeviceCache\(d\)/);
   assert.match(login, /resetAdminDeviceCache\(d\.token\)/);
   assert.match(login, /d\.displayName \+ ' 선생님/);

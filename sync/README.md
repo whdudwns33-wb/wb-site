@@ -7,10 +7,10 @@
 ## 아이디 로그인 — 업무지시서 직원 · 컨설팅 학생 (2026-12-02 대표, 운영 반영 전)
 
 - 업무지시서 `POST /staff-login` (`app:'task'`): 아이디(`wb`+이름) + **지금 쓰는 4자리 출근 PIN**. 맞으면 QR과 같은 길(1회용 code → `/exchange`)로 기기 토큰을 주고(직원당 3대 제한 그대로), 출근 로그인까지 한다. PIN이 없던 직원만 0000으로 시작해 3일 안에 `change_pin`으로 새 4자리로 바꾼다. 아이디 로그인에서 5번 틀리면 관리자가 `/staff-profile` `unlock`을 누를 때까지 잠근다(기기 화면 출근 PIN은 종전 5분 잠금).
-- 관리: `/staff-profile` `set_login`(아이디 만들기, 기본 `wb`+이름) · `unlock` · `reset_pin`(0000이면 3일 안에 본인이 바꿈). 아이디는 `staff_login_ids`(095), PIN·잠금은 기존 `staff_private_profiles`.
-- 컨설팅 `POST /student-login` (`app:'consult'`): 원장이 `/student-account`(`list`·`set`·`reset`·`unlock`, 원장만)로 아이디를 만들고 처음 비밀번호 0000(3일), 첫 로그인에서 8자 이상으로 바꾼다. 5번 틀리면 5분 잠금. 개인 링크와 같은 기기 토큰을 준다(`consult_student_logins`, 096).
+- 관리: `/staff-profile` `set_login`(아이디 만들기, 기본 `wb`+이름) · `unlock` · `reset_pin`(0000이면 3일 안에 본인이 바꿈). 아이디는 `staff_login_ids`(096, 아이디 로그인 실패·잠금도 여기서 따로 셈), PIN은 기존 `staff_private_profiles`.
+- 컨설팅 `POST /student-login` (`app:'consult'`): 원장이 `/student-account`(`list`·`set`·`reset`·`unlock`, 원장만)로 아이디를 만들고 처음 비밀번호 0000(3일), 첫 로그인에서 8자 이상으로 바꾼다. 5번 틀리면 5분 잠금. 개인 링크와 같은 기기 토큰을 준다(`consult_student_logins`, 097).
 - 기존 개인 링크 · QR · 기기 연결 · 원장/관리 선생님 계정은 그대로 둔다(2주 함께 쓴 뒤 끌지 따로 정함).
-- 반영 순서: 운영 D1 보호본 → `095_staff_login_id.sql` → `096_consult_student_logins.sql` → 전체 검사 → Worker → task·consult Pages. 마이그레이션 전에 Worker를 올리면 아이디 로그인만 실패하고 기존 출근 로그인은 그대로 동작한다.
+- 반영 순서: 운영 D1 보호본 → (main의 `095_task_sync_order.sql` 적용 확인) → `096_staff_login_id.sql` → `097_consult_student_logins.sql` → 전체 검사 → Worker → task·consult Pages. 마이그레이션 전에 Worker를 올리면 아이디 로그인만 실패하고 기존 출근 로그인은 그대로 동작한다.
 
 ## 컨트롤타워 숫자 요약 (개발, 운영 반영 전)
 

@@ -25,7 +25,7 @@ class TestD1 {
       INSERT INTO app_data_generations VALUES('task',2);`);
     this.db.exec(readFileSync(new URL('./migrations/073_staff_work_login.sql', import.meta.url), 'utf8'));
     this.db.exec(readFileSync(new URL('./migrations/075_manager_inspection_sessions.sql', import.meta.url), 'utf8'));
-    this.db.exec(readFileSync(new URL('./migrations/095_staff_login_id.sql', import.meta.url), 'utf8'));
+    this.db.exec(readFileSync(new URL('./migrations/096_staff_login_id.sql', import.meta.url), 'utf8'));
     for (const id of ['teacher-a', 'teacher-b', 'manager-a']) {
       this.db.prepare('INSERT INTO staff VALUES(?,?,?)').run('task', id, JSON.stringify({ id, name: id }));
       this.db.prepare('INSERT INTO tokens VALUES(?,?,?,?,0)').run('task', 'device-' + id, id, Date.now());
@@ -353,7 +353,8 @@ function loginDeps(env) {
       const token = 'login-' + staffId + '-' + Math.random().toString(16).slice(2);
       env.DB.db.prepare('INSERT INTO tokens VALUES(?,?,?,?,0)').run('task', token, staffId, Date.now());
       return json({ ok: true, token, staffId, expiresAt: Date.now() + 1000 });
-    }
+    },
+    revokeDeviceToken: async token => env.DB.db.prepare('UPDATE tokens SET revoked=1 WHERE token=?').run(token)
   };
 }
 async function staffLogin(env, extra) {
@@ -407,14 +408,21 @@ test('five wrong PINs lock the id login until an admin unlocks it', async () => 
   const env = await fixture();
   await withNow(now, async () => {
     await admin(env, 'set_login', teacher.id);
-    for (let i = 1; i <= 4; i++) assert.equal((await staffLogin(env, { loginId: 'wbteacher-a', pin: '0001' })).status, 401);
-    assert.equal((await staffLogin(env, { loginId: 'wbteacher-a', pin: '0001' })).status, 423);
+    for (let i = 1; i <= 5; i++) {
+      const wrong = await staffLogin(env, { loginId: 'wbteacher-a', pin: '0001' });
+      assert.equal(wrong.status, 401);
+      assert.equal(wrong.data.error, '아이디 또는 비밀번호가 다릅니다'); // 횟수를 알려 주지 않는다
+    }
+    assert.equal((await staffLogin(env, { loginId: 'wbteacher-a', pin })).status, 423);
+    // 아이디 로그인 잠금은 기존 기기의 출근 PIN을 막지 않고, 연락처 저장으로 풀리지 않는다.
+    assert.equal((await call(env, 'login', { pin })).status, 200);
+    assert.equal((await admin(env, 'update', teacher.id, { phone: '010-1111-2222' })).status, 200);
   });
   await withNow(now + 24 * 60 * 60 * 1000, async () => {
     const still = await staffLogin(env, { loginId: 'wbteacher-a', pin });
     assert.equal(still.status, 423);
     const list = await (await handleStaffProfile(env, 'task', { app: 'task', action: 'list' }, '*', adminAuth, json)).json();
-    assert.equal(list.profiles.find(p => p.staffId === teacher.id).lockedByAdmin, true);
+    assert.equal(list.profiles.find(p => p.staffId === teacher.id).locked, true);
     assert.equal((await admin(env, 'unlock', teacher.id)).status, 200);
     assert.equal((await staffLogin(env, { loginId: 'wbteacher-a', pin })).status, 200);
   });
@@ -424,15 +432,31 @@ test('login ids are unique and only admins manage them', async () => {
   const env = await fixture();
   await withNow(now, async () => {
     assert.equal((await admin(env, 'set_login', teacher.id, { loginId: 'wb같은이름' })).status, 200);
-    const dup = await admin(env, 'set_login', 'manager-a', { loginId: 'WB같은이름' });
+    const dup = await admin(env, 'set_login', 'teacher-b', { loginId: 'WB같은이름' });
     assert.equal(dup.data.code, 'STAFF_PROFILE_LOGIN_TAKEN');
+    // 관리 담당자는 4자리 직원 아이디로 관리 권한을 받지 않는다.
+    assert.equal((await admin(env, 'set_login', 'manager-a')).data.code, 'STAFF_PROFILE_MANAGER_LOGIN');
+    env.DB.db.prepare("INSERT INTO staff_login_ids(app,staff_id,login_id,updated_at) VALUES('task','manager-a','wbmanager',1)").run();
+    assert.equal((await staffLogin(env, { loginId: 'wbmanager', pin })).status, 401);
     const denied = await handleStaffProfile(env, 'task', { app: 'task', action: 'set_login', staffId: teacher.id, expectedRevision: 1 }, '*', teacher, json);
     assert.equal(denied.status, 403);
   });
 });
 
-test('095 migration is additive and mirrored in the canonical schema', () => {
-  const migration = readFileSync(new URL('./migrations/095_staff_login_id.sql', import.meta.url), 'utf8');
+test('096 migration is additive and mirrored in the canonical schema', () => {
+  const migration = readFileSync(new URL('./migrations/096_staff_login_id.sql', import.meta.url), 'utf8');
   assert.ok(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8').includes(migration));
   assert.doesNotMatch(migration, /\b(?:DELETE|DROP|UPDATE|ALTER)\b/i);
+});
+
+test('a login whose clock-in fails undoes the new device connection', async () => {
+  const env = await fixture();
+  await withNow(now, async () => {
+    await admin(env, 'set_login', teacher.id);
+    env.DB.db.exec("DELETE FROM app_data_generations"); // 출근 세션을 만들 수 없는 상태
+    const result = await staffLogin(env, { loginId: 'wbteacher-a', pin });
+    assert.equal(result.data.ok, false);
+    const live = env.DB.db.prepare("SELECT COUNT(*) AS n FROM tokens WHERE staff_id='teacher-a' AND token LIKE 'login-%' AND revoked=0").get();
+    assert.equal(live.n, 0);
+  });
 });

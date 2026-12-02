@@ -2227,7 +2227,37 @@ async function handleBootstrap(env, app, body, origin) {
   }
 }
 
-async function handleExchange(env, app, body, origin) {
+/** 아이디 로그인 전용 1회용 code. issueBootstrap과 달리 관리자가 만든 미사용 QR·링크를 정리하지 않는다. */
+async function issueLoginCode(env, app, staffId) {
+  const code = randomOpaqueValue(), createdAt = Date.now();
+  await env.DB.prepare('INSERT INTO bootstrap_codes(app,code_hash,staff_id,created_at,expires_at,consumed_at,revoked) VALUES(?,?,?,?,?,NULL,0)')
+    .bind(app, tokenStorageValue(await sha256Hex(code)), staffId, createdAt, createdAt + 60 * 1000).run();
+  return code;
+}
+
+/** 브라우저가 보낸 기존 토큰 해시 중 이 사람의 살아 있는 토큰 하나(같은 기기 재로그인). 원문 토큰은 받지 않는다. */
+async function previousLoginTokenHash(env, app, staffId, hashes) {
+  const values = (Array.isArray(hashes) ? hashes : []).filter(h => /^[a-f0-9]{64}$/.test(h)).slice(0, 10).map(tokenStorageValue);
+  if (!values.length) return '';
+  const row = await env.DB.prepare('SELECT token FROM tokens WHERE app=? AND staff_id=? AND revoked=0 AND token IN (' +
+    values.map(() => '?').join(',') + ') ORDER BY created_at DESC LIMIT 1').bind(app, staffId, ...values).first();
+  return row ? String(row.token) : '';
+}
+
+function loginDeviceDeps(env, app, okOrigin) {
+  return {
+    resolveAuth,
+    activeStudent: id => activeStaff(env, 'consult', String(id || '')),
+    // QR 연결과 같은 길(1회용 code → 교환)을 거쳐 기기 수 제한·같은 기기 교체 규칙을 그대로 쓴다.
+    issueDeviceToken: async (staffId, hashes) => handleExchange(env, app,
+      { staffId, code: await issueLoginCode(env, app, staffId) }, okOrigin,
+      { previousHash: await previousLoginTokenHash(env, app, staffId, hashes) }),
+    revokeDeviceToken: async token => env.DB.prepare('UPDATE tokens SET revoked=1 WHERE app=? AND token=?')
+      .bind(app, tokenStorageValue(await sha256Hex(String(token || '')))).run()
+  };
+}
+
+async function handleExchange(env, app, body, origin, internal = {}) {
   let staffId = String(body.staffId || '');
   const code = String(body.code || '');
   if (!SAFE_BOOTSTRAP_CODE.test(code) || (staffId ? !SAFE_ID.test(staffId) : app !== 'consult')) {
@@ -2251,7 +2281,7 @@ async function handleExchange(env, app, body, origin) {
 
   // 같은 브라우저의 기존 bearer를 증명한 재연결만 기존 슬롯을 교체한다.
   const previousToken = app === 'task' && SAFE_BOOTSTRAP_CODE.test(String(body.previousToken || '')) ? String(body.previousToken) : '';
-  const previousHash = previousToken ? tokenStorageValue(await sha256Hex(previousToken)) : '';
+  const previousHash = String(internal.previousHash || '') || (previousToken ? tokenStorageValue(await sha256Hex(previousToken)) : '');
   const consumedAt = Date.now();
   const cutoff = deviceCutoff(env, app, consumedAt);
   const markerBytes = new Uint32Array(1);
@@ -2281,10 +2311,10 @@ async function handleExchange(env, app, body, origin) {
     env.DB.prepare(
       'UPDATE tokens SET revoked=1 ' +
       "WHERE app=? AND app<>'task' AND staff_id=? AND revoked=0 AND token<>? AND token NOT IN (" +
-      'SELECT token FROM tokens WHERE app=? AND staff_id=? AND revoked=0 AND token<>? ' +
+      'SELECT token FROM tokens WHERE app=? AND staff_id=? AND revoked=0 AND token<>? AND token<>? ' +
       'ORDER BY created_at DESC, token DESC LIMIT ' + (activeSessionLimit - 1) + ') AND EXISTS (' +
       'SELECT 1 FROM bootstrap_codes WHERE app=? AND code_hash=? AND staff_id=? AND consumed_at=?)'
-    ).bind(app, staffId, storedHash, app, staffId, storedHash, app, codeHash, staffId, consumeMarker),
+    ).bind(app, staffId, storedHash, app, staffId, storedHash, previousHash, app, codeHash, staffId, consumeMarker),
     env.DB.prepare(
       'UPDATE bootstrap_codes SET consumed_at=? WHERE app=? AND code_hash=? AND staff_id=? AND consumed_at=?'
     ).bind(consumedAt, app, codeHash, staffId, consumeMarker),
@@ -3636,26 +3666,11 @@ export default {
       if (url.pathname === '/token')  return await handleToken(env, app, body, okOrigin);
       if (url.pathname === '/bootstrap') return await handleBootstrap(env, app, body, okOrigin);
       if (url.pathname === '/exchange') return await handleExchange(env, app, body, okOrigin);
-      if (url.pathname === '/student-login' || url.pathname === '/student-account') {
-        const deps = {
-          activeStudent: id => activeStaff(env, 'consult', String(id || '')),
-          issueDeviceToken: async staffId => {
-            const issued = await issueBootstrap(env, 'consult', staffId, 60 * 1000);
-            return handleExchange(env, 'consult', { staffId, code: issued.code }, okOrigin);
-          }
-        };
-        return url.pathname === '/student-login'
-          ? await handleStudentLogin(env, app, body, okOrigin, json, deps)
-          : await handleStudentAccount(env, app, body, okOrigin, json, await resolveAuth(env, app, body.auth), deps);
+      if (url.pathname === '/student-login') return await handleStudentLogin(env, app, body, okOrigin, json, loginDeviceDeps(env, 'consult', okOrigin));
+      if (url.pathname === '/student-account') {
+        return await handleStudentAccount(env, app, body, okOrigin, json, await resolveAuth(env, app, body.auth), loginDeviceDeps(env, 'consult', okOrigin));
       }
-      if (url.pathname === '/staff-login') return await handleStaffLogin(env, app, body, okOrigin, json, {
-        resolveAuth,
-        // QR 연결과 같은 길(1회용 code → 기기 토큰)을 거쳐 기기 수 제한·재연결 규칙을 그대로 쓴다.
-        issueDeviceToken: async (staffId, previousToken) => {
-          const issued = await issueBootstrap(env, 'task', staffId, 60 * 1000);
-          return handleExchange(env, 'task', { staffId, code: issued.code, previousToken }, okOrigin);
-        }
-      });
+      if (url.pathname === '/staff-login') return await handleStaffLogin(env, app, body, okOrigin, json, loginDeviceDeps(env, 'task', okOrigin));
       if (url.pathname === '/handoff') return await handleHandoff(env, app, body, okOrigin);
       if (url.pathname === '/personal-devices') {
         const auth = await resolveAuth(env, app, body.auth);

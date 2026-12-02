@@ -25,6 +25,7 @@ function runtime(responses) {
       return { ok: data.ok !== false, json: async () => data };
     }
   });
+  context.crypto = require('node:crypto').webcrypto; context.TextEncoder = TextEncoder;
   vm.runInContext(source + ';globalThis.directorAction=directorAction;globalThis.lockHtml=directorLockHtml;', context);
   return { context, fields, calls, session, replaced };
 }
@@ -35,7 +36,9 @@ test('four-digit password logs a teacher in, changes 0000, and hands the device 
   rt.fields['#directorPassword'] = { value: '0000' };
   await rt.context.directorAction('directorlogin', { disabled: false });
   assert.equal(rt.calls[0].url, 'https://sync.example/staff-login');
-  assert.deepEqual({ ...rt.calls[0].body.previousTokens }, { 'staff-1': 'old-device' });
+  const oldHash = require('node:crypto').createHash('sha256').update('old-device').digest('hex');
+  assert.deepEqual([...rt.calls[0].body.previousTokenHashes], [oldHash]);
+  assert.equal(JSON.stringify(rt.calls[0].body).includes('old-device'), false); // 원문 토큰은 보내지 않는다
   assert.match(rt.context.lockHtml(), /새 비밀번호 정하기/);
   rt.fields['#staffNewPin'] = { value: '1357' };
   rt.fields['#staffNewPinConfirm'] = { value: '1357' };
@@ -46,6 +49,14 @@ test('four-digit password logs a teacher in, changes 0000, and hands the device 
   assert.deepEqual(JSON.parse(rt.session.get('wb_task_login_device')), { staffId: 'staff-1', token: 'new-device' });
   assert.equal(rt.session.get('wb_staff_work_session_v1_staff-1'), 'w'.repeat(64));
   assert.deepEqual(rt.replaced, ['/task/?u=staff-1']);
+});
+
+test('a four-digit password that is not a staff id falls back to the director login', async () => {
+  const rt = runtime([{ ok: false, code: 'STAFF_LOGIN_FAILED', error: 'x' }, { ok: true, token: 't', authRole: 'admin' }]);
+  rt.fields['#directorId'] = { value: 'whdudwns33' };
+  rt.fields['#directorPassword'] = { value: '1234' };
+  await rt.context.directorAction('directorlogin', { disabled: false });
+  assert.deepEqual(rt.calls.map(c => c.url), ['https://sync.example/staff-login', 'https://sync.example/task-account']);
 });
 
 test('longer passwords still use the director account login', async () => {

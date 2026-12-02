@@ -10,5 +10,6 @@ CREATE TABLE IF NOT EXISTS consult_student_logins (
   revision INTEGER NOT NULL DEFAULT 1,
   failures INTEGER NOT NULL DEFAULT 0,
   locked_until INTEGER NOT NULL DEFAULT 0,
+  attempt_revision INTEGER NOT NULL DEFAULT 0,
   updated_at INTEGER NOT NULL
 );

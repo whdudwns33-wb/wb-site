@@ -17,7 +17,7 @@ function safeEqual(a, b) {
 }
 const fail = (json, origin, code, error, status) => json({ ok: false, code, error }, status, origin);
 
-/** 학생 로그인. deps.activeStudent(id), deps.issueDeviceToken(id) → /exchange 응답. */
+/** 학생 로그인. deps.activeStudent(id), deps.issueDeviceToken(id, 같은 기기 토큰 해시 목록) → /exchange 응답. */
 export async function handleStudentLogin(env, app, body, origin, json, deps) {
   if (app !== 'consult') return fail(json, origin, 'STUDENT_LOGIN_APP', '컨설팅 플래너에서만 사용할 수 있습니다', 400);
   if (!['login', 'change_password'].includes(body.action)) return fail(json, origin, 'STUDENT_LOGIN_ACTION', '요청 종류를 확인해 주세요', 400);
@@ -27,13 +27,16 @@ export async function handleStudentLogin(env, app, body, origin, json, deps) {
   const row = await env.DB.prepare('SELECT * FROM consult_student_logins WHERE login_id=? LIMIT 1').bind(loginId).first();
   if (!row || !await deps.activeStudent(row.student_id)) { await hashPassword(password, 'unknown-student'); return generic(); }
   const now = Date.now();
-  if (Number(row.locked_until) > now) return fail(json, origin, 'LOGIN_LOCKED', '시도 횟수가 많습니다. 5분 후 다시 시도해 주세요', 429);
-  if (!safeEqual(await hashPassword(password, row.salt), row.password_hash)) {
-    await env.DB.prepare('UPDATE consult_student_logins SET failures=failures+1,locked_until=CASE WHEN failures>=4 THEN ? ELSE 0 END WHERE student_id=? AND revision=?')
-      .bind(now + LOCK_MS, row.student_id, row.revision).run();
-    return generic();
-  }
-  await env.DB.prepare('UPDATE consult_student_logins SET failures=0,locked_until=0 WHERE student_id=? AND revision=?').bind(row.student_id, row.revision).run();
+  // 검증 전에 시도권을 원자적으로 예약해 동시 요청도 5번을 넘지 못하게 한다.
+  const attempt = await env.DB.prepare('UPDATE consult_student_logins SET ' +
+    'failures=CASE WHEN locked_until>0 AND locked_until<=? THEN 1 ELSE failures+1 END,' +
+    'locked_until=CASE WHEN locked_until>0 AND locked_until<=? THEN 0 WHEN failures+1>=5 THEN ? ELSE 0 END,' +
+    'attempt_revision=attempt_revision+1 WHERE student_id=? AND revision=? AND locked_until<=? AND (failures<5 OR locked_until>0) ' +
+    'RETURNING attempt_revision').bind(now, now, now + LOCK_MS, row.student_id, row.revision, now).first();
+  if (!attempt) return fail(json, origin, 'LOGIN_LOCKED', '시도 횟수가 많습니다. 5분 후 다시 시도해 주세요', 429);
+  if (!safeEqual(await hashPassword(password, row.salt), row.password_hash)) return generic();
+  await env.DB.prepare('UPDATE consult_student_logins SET failures=0,locked_until=0 WHERE student_id=? AND attempt_revision=?')
+    .bind(row.student_id, attempt.attempt_revision).run();
   if (Number(row.must_change)) {
     if (now > Number(row.initial_expires_at)) return fail(json, origin, 'INITIAL_EXPIRED', '처음 비밀번호 0000은 3일이 지나 막혔습니다. 원장님께 다시 설정을 요청해 주세요', 403);
     if (body.action === 'login') return json({ ok: true, mustChange: true }, 200, origin);
@@ -44,7 +47,7 @@ export async function handleStudentLogin(env, app, body, origin, json, deps) {
       .bind(salt, await hashPassword(next, salt), now, row.student_id, row.revision).run();
     if (!Number(changed.meta && changed.meta.changes)) return fail(json, origin, 'LOGIN_RETRY', '계정이 변경되었습니다. 다시 로그인해 주세요', 409);
   } else if (body.action === 'change_password') return fail(json, origin, 'STUDENT_LOGIN_ACTION', '이미 비밀번호를 바꾼 계정입니다', 400);
-  const exchanged = await deps.issueDeviceToken(row.student_id);
+  const exchanged = await deps.issueDeviceToken(row.student_id, body.previousTokenHashes);
   if (!exchanged.ok) return exchanged;
   const device = await exchanged.json();
   return json({ ok: true, authRole: 'student', staffId: row.student_id, token: device.token, expiresAt: device.expiresAt, loginId: row.login_id }, 200, origin);

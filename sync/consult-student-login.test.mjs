@@ -13,7 +13,7 @@ class Statement {
 }
 function fixture() {
   const db = new DatabaseSync(':memory:');
-  for (const name of ['033_consult_admin_accounts.sql', '088_consult_manager_accounts.sql', '096_consult_student_logins.sql']) {
+  for (const name of ['033_consult_admin_accounts.sql', '088_consult_manager_accounts.sql', '097_consult_student_logins.sql']) {
     db.exec(readFileSync(new URL('./migrations/' + name, import.meta.url), 'utf8'));
   }
   db.prepare("INSERT INTO admin_accounts VALUES('consult','director','s','h',100000,0,0,0)").run();
@@ -70,8 +70,8 @@ test('initial password expires after 3 days, five failures lock, and only the di
   assert.equal(denied.status, 403);
 });
 
-test('096 migration is additive and mirrored in the canonical schema', () => {
-  const migration = readFileSync(new URL('./migrations/096_consult_student_logins.sql', import.meta.url), 'utf8');
+test('097 migration is additive and mirrored in the canonical schema', () => {
+  const migration = readFileSync(new URL('./migrations/097_consult_student_logins.sql', import.meta.url), 'utf8');
   assert.ok(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8').includes(migration));
   assert.doesNotMatch(migration, /\b(?:DELETE|DROP|UPDATE|ALTER)\b/i);
 });

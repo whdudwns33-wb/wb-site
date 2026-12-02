@@ -4655,29 +4655,31 @@ function directorPasswordFields() {
     '<label class="field"><span class="fl">새 비밀번호 확인</span><input class="in" id="directorConfirm" type="password" autocomplete="new-password" maxlength="128"></label>' +
     '<button class="btn btn-primary btn-block" data-act="directorpassword">비밀번호 변경</button>';
 }
-// 직원은 아이디 + 출근 PIN 4자리, 관리자는 아이디 + 8자 이상 비밀번호. 비밀번호 모양으로 어느 계정인지 나눈다.
+// 직원은 아이디 + 출근 PIN 4자리. 숫자 4자리면 직원 로그인을 먼저 보고, 직원 아이디가 아니면 관리자 로그인으로 넘긴다.
 let staffLoginPending = null;
-function staffLoginPreviousTokens() {
-  const tokens = {};
+async function staffLoginPreviousTokenHashes() {
+  // 이 기기에 남은 연결의 해시만 보낸다(원문 토큰은 보내지 않음). 서버는 그 직원 것만 같은 기기 교체에 쓴다.
+  const hashes = [];
   try {
-    for (let i = 0; i < localStorage.length; i++) {
+    for (let i = 0; i < localStorage.length && hashes.length < 10; i++) {
       const key = localStorage.key(i) || '';
       if (!key.startsWith('wb_taskboard_person_v1_')) continue;
-      const id = key.slice('wb_taskboard_person_v1_'.length);
       const saved = JSON.parse(localStorage.getItem(key) || 'null');
       const token = saved && saved.settings && saved.settings.myToken;
-      if (/^[A-Za-z0-9_-]{1,128}$/.test(id) && typeof token === 'string' && token) tokens[id] = token;
+      if (typeof token !== 'string' || !token) continue;
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+      hashes.push(Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join(''));
     }
   } catch (_) { /* 저장소를 못 읽으면 새 기기로 연결한다 */ }
-  return tokens;
+  return hashes;
 }
 async function staffLoginRequest(body) {
   const response = await fetch(SYNC_URL + '/staff-login', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ app: SYNC_APP, previousTokens: staffLoginPreviousTokens(), ...body }), signal: AbortSignal.timeout(20000)
+    body: JSON.stringify({ app: SYNC_APP, previousTokenHashes: await staffLoginPreviousTokenHashes(), ...body }), signal: AbortSignal.timeout(20000)
   });
   const data = await response.json();
-  if (!response.ok || !data.ok) throw new Error(data.error || '로그인하지 못했습니다');
+  if (!response.ok || !data.ok) throw Object.assign(new Error(data.error || '로그인하지 못했습니다'), { code: data.code || '' });
   return data;
 }
 function finishStaffLogin(data) {
@@ -4706,10 +4708,16 @@ async function directorAction(action, button) {
   try {
     if (action === 'directorlogin' && /^\d{4}$/.test($('#directorPassword').value)) {
       const login = { loginId: $('#directorId').value.trim(), pin: $('#directorPassword').value };
-      const data = await staffLoginRequest({ action: 'login', ...login });
-      if (data.mustChange) { staffLoginPending = login; render(); return; }
-      finishStaffLogin(data);
-    } else if (action === 'staffchangepin') {
+      try {
+        const data = await staffLoginRequest({ action: 'login', ...login });
+        if (data.mustChange) { staffLoginPending = login; render(); return; }
+        finishStaffLogin(data); return;
+      } catch (error) {
+        // 직원 아이디가 아니면 아래 관리자 로그인으로 확인한다(관리자 비밀번호가 숫자 4자리여도 들어오게).
+        if (error.code !== 'STAFF_LOGIN_FAILED') throw error;
+      }
+    }
+    if (action === 'staffchangepin') {
       const newPin = $('#staffNewPin').value;
       if (!/^\d{4}$/.test(newPin) || newPin === '0000') throw new Error('0000이 아닌 숫자 4자리를 정해 주세요');
       if (newPin !== $('#staffNewPinConfirm').value) throw new Error('새 비밀번호 확인이 일치하지 않습니다');
