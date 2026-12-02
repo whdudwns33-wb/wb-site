@@ -194,8 +194,8 @@
       /* 작전표 할 일 '오늘 화면 안내대로'가 여기로 이어진다 — 문제지를 다 풀었거나(오답 다시 풀기는 다음 날부터) 개념 자료만 있어도 그날 할 것을 말한다 */
       var examTests = tests.filter(function (e) { return examIds.indexOf(e.id) >= 0; });
       html += (examIds.length ? '<div class="card"><h3>' + (tasks.length ? '시험 범위' : '오늘 할 일') + '</h3>' + (todo.length ? '<p class="muted small">단계 순서대로 위에서부터 풀어요.</p><div class="list">' + todo.slice(0, 3).map(sheetBtn).join('') + '</div>'
-        : !examTests.length ? '<p>시험 범위는 개념 자료예요.</p><p class="muted small">자료를 열어 한 쪽씩 보고, 가린 뒤 핵심을 말해 봐요.</p><button class="btn ghost" data-go="note">개념 자료 열기</button>'
-        : '<p>시험 범위 문제지를 모두 풀었어요.</p><p class="muted small">제출한 문제지를 다시 열어 문제를 보고 답과 풀이를 말해 본 뒤 채점 결과와 견줘요. 전날까지 틀린 문제는 그 화면에서 다시 풀어 내요.</p><button class="btn ghost" data-go="test">푼 문제지 열기</button>') + '</div>' : '')
+        : !examTests.length ? '<p>' + (H.examClosed ? '지금 열린 시험 범위 자료는 개념 자료예요. 나머지는 선생님이 열면 보여요.' : '시험 범위는 개념 자료예요.') + '</p><p class="muted small">자료를 열어 한 쪽씩 보고, 가린 뒤 핵심을 말해 봐요.</p><button class="btn ghost" data-go="note">개념 자료 열기</button>'
+        : '<p>' + (H.examClosed ? '지금 열린 시험 범위 문제지는 다 풀었어요. 나머지는 선생님이 열면 보여요.' : '시험 범위 문제지를 모두 풀었어요.') + '</p><p class="muted small">제출한 문제지를 다시 열어 문제를 보고 답과 풀이를 말해 본 뒤 채점 결과와 견줘요. 전날까지 틀린 문제는 그 화면에서 다시 풀어 내요.</p><button class="btn ghost" data-go="test">푼 문제지 열기</button>') + '</div>' : '')
         + (wr ? '<div class="card"><h3>다시 풀 오답 ' + wr + '문제</h3><p class="muted small">틀린 날과 다른 날 다시 맞히면 지워져요.</p><button class="btn ghost" data-go="wrong">오답 보러 가기</button></div>' : '')
         + (eh ? '<div class="card"><h3>서술형 ' + eh + '문제</h3><p class="muted small">모범답안과 견주어 스스로 표시했는지 확인해요. 확정은 선생님이 해요.</p></div>' : '')
         + plannerCardHtml();
@@ -221,51 +221,32 @@
     v.innerHTML = html;
   }
   /* ── 내신 작전표로 보내기(작전표 docs/브레인-연결.md 3절) ──
-     시험일 · 범위(단원) · 푼 정도만 보낸다. 학생 코드 · 지면 · 정답은 넣지 않는다. 준비도 점수는 없어 ready 는 null.
+     시험일과 과목만 보낸다. 단원 · 시험 이름 · 학년 칸은 선생님 자유 입력이라(학생 정보가 섞일 수 있고, 일부만 열린 범위를
+     전체처럼 보낼 수 있음) 범위 · 요약 · 제목은 비우고 학생이 작전표에서 적는다. 준비도 점수는 없어 ready 는 null.
      작전표는 할 일을 시험 날까지 여러 날 되풀이해 배정한다 — 그래서 할 일은 '오늘 화면 안내대로' 하나.
      과목 이름은 작전표 과목과 같아야 붙는다: 중학 = 과학 · 사회 · 역사 · 도덕, 고1 = 통합과학 · 통합사회 · 한국사.
      그 밖(고2 · 3, 고1 도덕)은 학교마다 과목 이름이 달라 시험일을 비운다 — 작전표가 엉뚱한 과목을 새로 만들지 않게. */
   var PLAN_SUBJ = { science: ['과학', 'sci', '통합과학'], social: ['사회', 'soc', '통합사회'], history: ['역사', 'hist', '한국사'], ethics: ['도덕', 'soc', ''] };
-  function gradeOf(g) {
-    var m = /(중|고|m|h)\s*([123])/i.exec(String(g || ''));
-    return m ? { level: /고|h/i.test(m[1]) ? 'high' : 'mid', grade: +m[2] } : null;
-  }
-  /* 학년은 시험 범위 문제지에 적힌 학년이 모두 같을 때만 — 비었거나 다르면 짐작하지 않는다(엉뚱한 학년 · 과목이 작전표에 들어가지 않게) */
+  /* 학년은 서버가 시험 범위 문제지 전체(닫힌 것 포함)를 보고 하나로 확정한 값(examGrade, 예 '중2')만 — 비었으면 코드를 만들지 않는다 */
   function examGrade() {
-    var H = S.home, ids = H.examIds || [], g = null, bad = false;
-    H.sheets.forEach(function (e) {
-      if (ids.indexOf(e.id) < 0) return;
-      var x = gradeOf(e.grade);
-      if (!x || (g && (g.level !== x.level || g.grade !== x.grade))) bad = true; else g = x;
-    });
-    return bad ? null : g;
+    var m = /^(중|고)([123])$/.exec(String(S.home.examGrade || ''));
+    return m ? { level: m[1] === '고' ? 'high' : 'mid', grade: +m[2] } : null;
   }
   function plannerCode() {
-    var H = S.home, ex = H.exam, ids = H.examIds || [];
-    var mine = H.sheets.filter(function (e) { return ids.indexOf(e.id) >= 0; });
-    var g = examGrade();
+    var H = S.home, ex = H.exam, ids = H.examIds || [], g = examGrade();
     if (!g) return null;
-    var part = H.examClosed !== 0;   /* 닫힌 범위 자료가 있으면(또는 모르면) 범위 · 요약을 보내지 않는다 */
-    var subjects = [];
+    var mine = H.sheets.filter(function (e) { return ids.indexOf(e.id) >= 0; }), subjects = [];
     Object.keys(PLAN_SUBJ).forEach(function (k) {
-      var ss = mine.filter(function (e) { return e.subject === k; });
-      if (!ss.length) return;
+      if (!mine.some(function (e) { return e.subject === k; })) return;
       var P = PLAN_SUBJ[k], name = g.level === 'mid' ? P[0] : (g.grade === 1 ? P[2] : '');
-      var tests = ss.filter(function (e) { return e.kind === 'test'; }), done = tests.filter(function (e) { return H.progress[e.id] && H.progress[e.id].submitted; });
-      var sc = 0, tt = 0, wr = 0, units = [];
-      done.forEach(function (e) { var pr = H.progress[e.id]; sc += pr.score || 0; tt += pr.total || 0; wr += pr.wrongOpen || 0; });
-      ss.forEach(function (e) { if (e.unit && units.indexOf(e.unit) < 0) units.push(e.unit); });
       subjects.push({
-        kind: P[1], name: name || P[0], course: name || P[0], basis: '탐구브레인',
-        summary: tests.length && !part ? '범위 문제지 ' + done.length + '/' + tests.length + ' 풀이' + (tt ? ' · 정답률 ' + Math.round(sc / tt * 100) + '%' : '') + (wr ? ' · 남은 오답 ' + wr : '') : '',
-        date: name ? ex.examDate : '', scope: part ? '' : units.join(', ').slice(0, 120), ready: null, weak: '',
-        mats: {}, focus: [], conf: null, tips: [],
+        kind: P[1], name: name || P[0], course: name || P[0], basis: '탐구브레인', summary: '',
+        date: name ? ex.examDate : '', scope: '', ready: null, weak: '', mats: {}, focus: [], conf: null, tips: [],
         tasks: [{ t: '탐구브레인 오늘 화면 안내대로 공부하기', m: 25, ph: [0, 1, 2, 3, 4],
-          why: '오늘 탭이 그날 할 것을 알려 줘요. 안 푼 문제지는 단계 순서대로 풀고, 다 풀었으면 제출한 문제지를 다시 열어 답과 풀이를 말해 본 뒤 채점 결과와 견줘요.' }]
+          why: '오늘 탭이 그날 할 것을 알려 줘요. 안 푼 문제지가 있으면 단계 순서대로 풀고, 다 풀었으면 푼 문제지를 다시 열어 답과 풀이를 말해 본 뒤 채점 결과와 견줘요. 개념 자료뿐이면 자료를 가리고 핵심을 말해요.' }]
       });
     });
     var url = /^https?:$/.test(location.protocol) ? location.origin + location.pathname.replace(/[^\/]*$/, '') : '';
-    /* 시험 이름(title)은 선생님이 자유롭게 적는 칸이라 보내지 않는다 — 학생 정보가 섞일 수 있고, 작전표의 학기 판단(고1 과목 1 · 2)을 바꿀 수 있다 */
     var o = { app: 'wb-brain-tg', v: 1, school: '', level: g.level, grade: g.grade, made: String(H.today || new Date().toISOString()).slice(0, 10), url: url, subjects: subjects };
     var b64 = btoa(unescape(encodeURIComponent(JSON.stringify(o))));
     return 'WBPLAN1:' + b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -274,10 +255,9 @@
     var H = S.home;
     if (!H.exam || !(H.examIds || []).length) return '';
     var head = '<div class="card"><h3>내신 작전표로 보내기</h3>';
-    if (!examGrade()) return head + '<p class="muted small" style="margin:0">문제지의 학년이 비었거나 서로 달라 코드를 만들 수 없어요. 선생님께 알려 주세요.</p></div>';
+    if (!examGrade()) return head + '<p class="muted small" style="margin:0">시험 범위 문제지의 학년이 비었거나 서로 달라 코드를 만들 수 없어요. 선생님께 알려 주세요.</p></div>';
     return head
-      + '<p class="muted small" style="margin:0 0 10px">시험일 · 범위 · 푼 정도를 작전표 계획에 넣는 코드예요. 작전표 \u2018시험 정보 고치기\u2019 1단계의 연결 코드 칸에 붙여 넣어요. 문제지 지면과 정답은 들어가지 않아요.'
-      + (H.examClosed !== 0 ? ' 아직 열리지 않은 범위 자료가 있어 범위는 작전표에서 직접 확인해요.' : '') + '</p>'
+      + '<p class="muted small" style="margin:0 0 10px">시험일과 과목을 작전표 계획에 넣는 코드예요. 작전표 \u2018시험 정보 고치기\u2019 1단계의 연결 코드 칸에 붙여 넣어요. 시험 범위는 작전표에서 직접 적어요. 문제지 지면과 정답은 들어가지 않아요.</p>'
       + '<button class="btn" data-plan="1">코드 만들기</button>'
       + '<p id="plannerMsg" class="small muted" role="status" style="margin:6px 0 0"></p>'
       + '<div id="plannerCode" class="small" hidden style="margin-top:6px;padding:10px;border:1px solid var(--line);border-radius:8px;word-break:break-all;user-select:all;-webkit-user-select:all;font-family:ui-monospace,monospace"></div></div>';
