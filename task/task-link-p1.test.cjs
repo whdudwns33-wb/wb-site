@@ -27,12 +27,13 @@ test('personal QR links stay phone-first and expand to a tablet-native grid', ()
   assert.match(html, /@media \(min-width: 721px\) \{[\s\S]*?html\.person-mobile \.grid2,[\s\S]*?html\.person-mobile \.today-task-grid,[\s\S]*?html\.person-mobile \.makeup-grid \{ grid-template-columns: repeat\(2,/);
 });
 
-test('every shared task link requires a one-time code', () => {
+test('QR · link handlers keep one-time codes while order texts carry only the login address', () => {
   assert.match(html, /async function issueLinkCode/);
   assert.match(html, /await sync\.issueBootstrap/);
   assert.match(html, /#c=/);
-  assert.match(html, /case 'orderText':[\s\S]{0,180}issueLinkCode\(id\)/);
-  assert.doesNotMatch(html, /case 'orderText': showText/);
+  // 2026-12-02 QR · 링크 연결 중단: 지시서 문구는 연결 코드 없이 로그인 주소만 넣는다.
+  assert.match(html, /case 'orderText': showText\('카카오톡 지시서 문구', orderText\(id, cursor\)\); break;/);
+  assert.doesNotMatch(html.slice(html.indexOf('function orderText'), html.indexOf('/** 알림톡 미리보기')), /staffLink\(/);
   assert.doesNotMatch(html, /function ensureToken/);
 });
 

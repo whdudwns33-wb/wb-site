@@ -30,12 +30,13 @@ async function post(database, app, path, body, flag) {
 test('task QR and personal link issuing and connecting stop when the switch is on', async () => {
   const database = db();
   const admin = { mode: 'admin', secret: 'task-secret' };
-  for (const [path, body] of [['/bootstrap', { auth: admin, staffId: 'person-1' }], ['/exchange', { staffId: 'person-1', code: 'a'.repeat(48) }], ['/handoff', { auth: { mode: 'person', id: 'person-1', token: 'x' } }]]) {
+  for (const [path, body] of [['/bootstrap', { auth: admin, staffId: 'person-1' }], ['/exchange', { staffId: 'person-1', code: 'a'.repeat(48) }], ['/handoff', { auth: { mode: 'person', id: 'person-1', token: 'x' } }], ['/token', { auth: admin, staffId: 'person-1' }]]) {
     const result = await post(database, 'task', path, body, 'true');
     assert.equal(result.status, 410, path);
     assert.equal(result.body.code, 'TASK_QR_DISABLED');
   }
   assert.equal(database.d.prepare('SELECT COUNT(*) AS n FROM bootstrap_codes').get().n, 0);
+  assert.equal(database.d.prepare('SELECT COUNT(*) AS n FROM tokens').get().n, 0);
 });
 
 test('consult student links and the switch-off path keep working', async () => {

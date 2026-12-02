@@ -3750,6 +3750,9 @@ function classifyPersonLinkError(error, phase) {
   const status = Number(error && error.status) || 0;
   const result = (kind, title, detail, retryable, bad) => ({ kind, title, detail, retryable: !!retryable, bad: bad !== false });
 
+  if (code === 'TASK_QR_DISABLED') {
+    return result('qr_disabled', 'QR · 개인 링크 연결은 끝났습니다', '아래 [아이디로 로그인]을 눌러 아이디(wb+이름)와 출근 비밀번호 4자리로 로그인해 주세요. 이 기기가 내 기기로 연결됩니다.');
+  }
   if (/LINK_REPLACED|BOOTSTRAP_REPLACED|LINK_REVOKED|BOOTSTRAP_REVOKED/.test(code) || /교체|새 링크.*발급|replac|revok/.test(lower)) {
     return result('replaced', '새 링크로 교체된 주소입니다', '원장님이 이 링크 뒤에 새 링크를 발급하여 이전 링크가 중지되었습니다. 가장 최근에 받은 링크를 사용해 주세요.');
   }
@@ -3828,6 +3831,7 @@ function viewPersonAccess() {
       personProblemHtml(problem) +
       '<div class="link-actions">' +
       (canRetry ? '<button class="btn btn-primary btn-block" data-act="connectdevice"' + (linkExchangeBusy ? ' disabled' : '') + '>' + (linkExchangeBusy ? '연결하는 중…' : '이 기기에 연결') + '</button>' : '') +
+      '<a class="btn btn-primary btn-block" href="' + esc(location.pathname) + '">아이디로 로그인</a>' +
       '<button class="btn btn-ghost btn-block" data-act="copyentrylink">이 개인 링크 다시 복사</button>' +
       (hasStoredPersonToken() ? '<button class="btn btn-ghost btn-block" data-act="useexistingauth"' + (linkExchangeBusy ? ' disabled' : '') + '>새 링크를 쓰지 않고 이 기기의 기존 연결 계속 사용</button>' : '') +
       '</div></div>';
@@ -23555,6 +23559,8 @@ function linkRoleFor(id) {
 function clearLinkCode(id) { linkCodeVault.delete(String(id)); }
 
 /** 링크에는 장기 bearer 대신 1회용 code만 fragment로 담는다. */
+// QR · 개인 링크 연결은 끝났다(2026-12-02). 카톡 문구에는 로그인 화면 주소만 넣는다(연결 코드 없음).
+function taskLoginLink() { return location.origin + location.pathname; }
 function staffLink(id) {
   const code = linkCodeFor(id);
   if (!code) throw new Error('인증 코드가 없어 링크를 만들 수 없습니다');
@@ -23615,7 +23621,7 @@ function orderText(staffId, date) {
         (taskCardDetail(t) ? '\n   → ' + taskCardDetail(t).replace(/\n/g, '\n   ') : '') +
         (taskSteps(t, null).length ? '\n   단계 ' + taskSteps(t, null).length + '개 · 링크에서 확인' : '')).join('\n')
     : '(지시된 업무 없음)';
-  txt += '\n─────────\n하는 방법은 링크 안에 있습니다.\n' + staffLink(staffId);
+  txt += '\n─────────\n업무지시서에 아이디와 출근 비밀번호로 로그인해서 확인해 주세요.\n' + taskLoginLink();
   return txt;
 }
 
@@ -23626,7 +23632,7 @@ function quickText(t) {
     (t.start !== today() ? label(t.start) + ' ' : '') +
     (t.time ? '[' + t.time + '] ' : '') + taskDisplayTitle(t) +
     (t.priority === 'high' ? ' ⭐' : '') +
-    '\n\n지시서에 올려뒀습니다. 끝나면 체크 부탁드려요.\n' + staffLink(t.staffId);
+    '\n\n지시서에 올려뒀습니다. 끝나면 체크 부탁드려요.\n' + taskLoginLink();
 }
 
 /** 알림톡 미리보기는 업무 제목·메모·학생 이름 대신 이 집계 숫자만 사용한다. */
@@ -25703,11 +25709,7 @@ document.addEventListener('click', async ev => {
         .then(openPersonalDevices).catch(error => {el.disabled=false;toast(error.message);});
       break;
     }
-    case 'orderText':
-      issueLinkCode(id)
-        .then(() => showText('카카오톡 지시서 문구', orderText(id, cursor)))
-        .catch(e => toast('링크를 만들지 못했습니다 — ' + e.message));
-      break;
+    case 'orderText': showText('카카오톡 지시서 문구', orderText(id, cursor)); break;
     case 'report': openReportText(); break;
     case 'directorreportsend': submitDirectorReport(el); break;
     case 'brief': showText('오늘 마감 브리핑', briefText(cursor)); break;
@@ -25891,11 +25893,7 @@ document.addEventListener('click', async ev => {
       save(); queueSync(); render();
       toast(me.name + ' — 추가했습니다');
       if (session.isAdmin) {
-        setTimeout(() => {
-          issueLinkCode(t.staffId)
-            .then(() => showText('카톡으로 보낼 문구', quickText(t)))
-            .catch(e => toast('링크를 만들지 못했습니다 — ' + e.message));
-        }, 300);
+        setTimeout(() => showText('카톡으로 보낼 문구', quickText(t)), 300);
       }
       break;
     }
@@ -26129,11 +26127,7 @@ document.addEventListener('click', async ev => {
       save(); queueSync(); render();
       toast(n + '건 발행 완료');
       const first = [...touched][0];
-      if (first) setTimeout(() => {
-        issueLinkCode(first)
-          .then(() => showText('카카오톡 지시서 문구', orderText(first, today())))
-          .catch(e => toast('링크를 만들지 못했습니다 — ' + e.message));
-      }, 400);
+      if (first) setTimeout(() => showText('카카오톡 지시서 문구', orderText(first, today())), 400);
       break;
     }
 

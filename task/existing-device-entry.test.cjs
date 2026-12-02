@@ -12,7 +12,7 @@ function context(stored, kakao = false) {
     session: { isStaffLink: true }, sync: { personVerified: false },
     hasStoredPersonToken: () => stored, hasVerifiedPersonAuth: () => false,
     personProblemHtml: () => '', esc: s => s, toast: () => {},
-    scrubBootstrapCodeFromAddress: () => stats.scrubs++, render: () => stats.renders++,
+    location: { pathname: "/task/" }, scrubBootstrapCodeFromAddress: () => stats.scrubs++, render: () => stats.renders++,
     startSyncSession: () => stats.syncs++
   });
   vm.runInContext(block('viewPersonAccess') + '\n' + block('useExistingPersonAuth'), c);
