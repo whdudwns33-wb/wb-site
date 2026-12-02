@@ -473,7 +473,8 @@ export function buildPack(dir, opts) {
     if (!det.series || !det.extractor) {
       /* 판별 실패는 추측하지 않고 사람에게 넘긴다 — 엉뚱한 추출기에 넣으면 조용히 망가진다 */
       skipped.push({ file: path.basename(file), series: det.series,
-        reason: det.series ? '현재 추출기가 읽는 문제+정답·해설 형식이 아닙니다' : '시리즈를 판별하지 못했습니다' });
+        reason: det.series === 'grammarNote' ? '개념노트의 판면 정리·연습은 빈칸 정본으로 확정할 수 없습니다'
+          : det.series ? '현재 추출기가 읽는 문제+정답·해설 형식이 아닙니다' : '시리즈를 판별하지 못했습니다' });
       return;
     }
     if (!det.confident) warns.push(`${path.basename(file)}: 머리말 태그가 없어 색·마커로 판별했어요(${U.SERIES_LABEL[det.series]}). 결과를 한 번 더 보세요.`);
@@ -515,6 +516,7 @@ export function buildPack(dir, opts) {
   });
   const workIds = {};
   works.forEach((w) => { if (w.title) workIds[w.title] = w.workId; });
+  const grammarWorkId = 'w-' + packId;
 
   /* 2패스 — 이제 제목→workId 를 넘길 수 있다 */
   const perSeries = {};
@@ -523,6 +525,7 @@ export function buildPack(dir, opts) {
   found.filter((f) => f.extractor !== 'ihae').forEach((f) => {
     const base = path.basename(f.file);
     const o = { workIds, sourceSeries: U.SERIES_LABEL[f.series], sourceFile: base };
+    if (f.series === 'grammarBasic' || f.series === 'grammarAdvanced') o.grammarWorkId = grammarWorkId;
     if (scope) o.scope = scope;
     /* 같은 시리즈 파일이 여럿이면(단원집중 1~5회, 서술형 01~03) 문항·세트 번호가 겹친다 — 파일마다 scope 를 가른다 */
     if (f.series === 'mock') {
@@ -551,6 +554,9 @@ export function buildPack(dir, opts) {
   });
 
   const meta = mergeMeta(results.map((r) => r.out.meta).concat([metaTxt]));
+  if (results.some((r) => (r.out.sets || []).some((set) => set.works.some((ref) => ref.workId === grammarWorkId)))) {
+    works.push({ workId: grammarWorkId, title: metaTxt.unit || '문법 제시문', kind: 'grammar', hasCanon: false, blanks: [] });
+  }
   const revision = metaTxt.revision || mockId?.[1];
   if (!revision) {
     todo.push('개정 연도(revision)가 자료 어디에도 인쇄돼 있지 않아요 — _meta.txt 에 `revision: 2022` 처럼 적어 주세요.');

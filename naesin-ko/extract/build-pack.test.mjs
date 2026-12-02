@@ -595,4 +595,60 @@ t('모의고사는 지면의 중간·기말과 회차로 문항을 나누고 그
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+t('문법은 지면 머리말·색·그림 번호로 읽고 자료가 빠진 문항과 복수 정답은 검수로 보낸다', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wb-grammar-test-'));
+  const numberImage = (no, x, y) => ({ x, y, w: 8.4, h: 8.4, digest: '창작 번호 ' + no });
+  const make = (label, color) => {
+    const cover = pg(1, [
+      ln(93, sp(57, '1.', 13.7, color)), ln(98, sp(82, '다음 문장의 서술어는?')),
+      ln(116, sp(75, '노란 별이 천천히 뜬다.', 8.4)),
+      ln(301, sp(60, '※ 다음 글을 읽고 물음에 답하시오.')),
+      ln(320, sp(68, '작은 배가 강을 건넜다.')),
+      ln(340, sp(57, '2.', 13.7, color)), ln(345, sp(82, '윗글에 쓰인 조사를 고르면?')),
+      ln(600, sp(57, '3.', 13.7, color)), ln(605, sp(82, '그림에 맞는 설명은?')),
+    ]);
+    cover.images = [{ x: 80, y: 620, w: 60, h: 40, digest: '창작 그림' }];
+    const words = ['별', '노란', '천천히', '뜬다', '노란 별이'];
+    [130, 365, 680].forEach((top) => words.forEach((word, i) => {
+      const y = top + i * 15;
+      cover.lines.push(ln(y, sp(81, word)));
+      cover.images.push(numberImage(i + 1, 68, y + 3));
+    }));
+    const key1 = pg(2, [
+      ln(40, sp(405, `[${label}] 창작 문장`, 7.9)),
+      ln(115, sp(67, '1)', 9.1, '#000000', 10), sp(79, '[정답]')),
+      ln(130, sp(67, '[해설] 움직임을 나타내는 말이다.')),
+      ln(758, sp(67, '2)')),
+    ]);
+    key1.images = [numberImage(4, 112, 118)];
+    const key2 = pg(3, [
+      ln(66, sp(67, '[정답]'), sp(105, ',', 9.1, '#000000', 2)),
+      ln(80, sp(67, '[해설] 조사는 두 개가 쓰였다.')),
+      ln(102, sp(67, '3)')), ln(118, sp(67, '[정답]')),
+      ln(133, sp(67, '[해설] 그림과 일치한다.')),
+    ]);
+    key2.images = [numberImage(1, 96, 69), numberImage(2, 109, 69), numberImage(3, 97, 121)];
+    return { pages: [cover, key1, key2] };
+  };
+  try {
+    fs.writeFileSync(path.join(dir, '가.json'), JSON.stringify(make('기본문제', '#7ed87a')));
+    fs.writeFileSync(path.join(dir, '나.json'), JSON.stringify(make('발전문제', '#8e75d0')));
+    fs.writeFileSync(path.join(dir, '다.json'), JSON.stringify({ pages: [pg(1, [
+      ln(40, sp(405, '[개념노트] 창작 문장', 7.9)),
+      ln(100, sp(70, '01', 13, '#ffffff')),
+    ])] }));
+    const { pack, review, errors } = buildPack(dir, { packId: 'gram-1-1' });
+    assert.deepStrictEqual(errors, []);
+    assert.deepStrictEqual(pack.items.map((i) => i.answer), [4, 4]);
+    assert.strictEqual(new Set(pack.items.map((i) => i.id)).size, 2);
+    assert.ok(pack.items.every((i) => i.bogi.text === '노란 별이 천천히 뜬다.' && i.choices[3].text === '뜬다'));
+    assert.strictEqual(pack.sets.length, 2);
+    assert.ok(pack.works.every((w) => w.kind === 'grammar' && !w.hasCanon && !w.blanks.length));
+    assert.strictEqual(review.skipped[0].series, 'grammarNote');
+    assert.deepStrictEqual(review.pending.map((r) => r.reason),
+      ['multi-answer', 'image-required', 'multi-answer', 'image-required']);
+    assert.deepStrictEqual(PC.checkPack({ ...pack.meta, works: pack.works, sets: pack.sets, items: pack.items }).errors, []);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 console.log(`\nOK — ${passed}개 통과. 병합기는 자료 하나만 봐서는 못 하는 것을 한다.`);
