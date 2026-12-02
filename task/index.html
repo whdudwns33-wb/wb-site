@@ -3750,6 +3750,9 @@ function classifyPersonLinkError(error, phase) {
   const status = Number(error && error.status) || 0;
   const result = (kind, title, detail, retryable, bad) => ({ kind, title, detail, retryable: !!retryable, bad: bad !== false });
 
+  if (code === 'TASK_QR_DISABLED') {
+    return result('qr_disabled', 'QR · 개인 링크 연결은 끝났습니다', '아래 [아이디로 로그인]을 눌러 아이디(wb+이름)와 출근 비밀번호 4자리로 로그인해 주세요. 이 기기가 내 기기로 연결됩니다.');
+  }
   if (/LINK_REPLACED|BOOTSTRAP_REPLACED|LINK_REVOKED|BOOTSTRAP_REVOKED/.test(code) || /교체|새 링크.*발급|replac|revok/.test(lower)) {
     return result('replaced', '새 링크로 교체된 주소입니다', '원장님이 이 링크 뒤에 새 링크를 발급하여 이전 링크가 중지되었습니다. 가장 최근에 받은 링크를 사용해 주세요.');
   }
@@ -3813,12 +3816,13 @@ function viewPersonAccess() {
   if (pendingBootstrapCode) {
     const problem = personAccessProblem;
     if (IS_KAKAO_IN_APP) {
-      return '<div class="card link-gate"><div class="card-title">카카오톡 안에서는 아직 연결하지 않습니다</div>' +
-        '<div class="card-sub">이 링크는 아직 사용되지 않았습니다. Safari 또는 Chrome처럼 계속 사용할 브라우저에서 연결해야 합니다.</div>' +
+      // 2026-12-02 QR · 개인 링크 연결 중단: 예전 카톡 링크도 아이디 로그인으로 보낸다.
+      return '<div class="card link-gate"><div class="card-title">QR · 개인 링크 연결은 끝났습니다</div>' +
+        '<div class="card-sub">이제 아이디(wb+이름)와 출근 비밀번호 4자리로 로그인합니다. 카카오톡 안이 아니라 계속 쓸 브라우저(Safari · Chrome)에서 로그인해야 그 기기가 내 기기로 연결됩니다.</div>' +
         personProblemHtml(problem) +
-        '<div class="guide"><b>안전하게 여는 방법</b>1. 아래에서 원본 개인 링크를 복사합니다.<br>2. Safari 또는 Chrome 주소창에 붙여넣습니다.<br>3. 열린 화면에서 <b>이 기기에 연결</b>을 누릅니다.</div>' +
-        '<div class="link-actions"><button class="btn btn-primary btn-block" data-act="copyentrylink">원본 개인 링크 복사</button>' +
-        (navigator.share ? '<button class="btn btn-ghost btn-block" data-act="shareentrylink">다른 브라우저로 보낼 링크 공유</button>' : '') +
+        // 카카오톡 인앱 브라우저는 kakaotalk://web/openExternal 로 기본 브라우저를 연다. 안 되면 주소를 복사해 붙여넣는다.
+        '<div class="link-actions"><a class="btn btn-primary btn-block" href="kakaotalk://web/openExternal?url=' + encodeURIComponent(taskLoginLink()) + '">Safari · Chrome에서 로그인 화면 열기</a>' +
+        '<button class="btn btn-ghost btn-block" data-act="copyloginlink">로그인 주소 복사</button>' +
         (hasStoredPersonToken() ? '<button class="btn btn-ghost btn-block" data-act="useexistingauth"' + (linkExchangeBusy ? ' disabled' : '') + '>새 링크를 쓰지 않고 이 기기의 기존 연결 계속 사용</button>' : '') +
         '</div><div class="hint" style="margin-top:12px">복사나 공유만으로는 코드가 사용되지 않습니다.</div></div>';
     }
@@ -3828,6 +3832,7 @@ function viewPersonAccess() {
       personProblemHtml(problem) +
       '<div class="link-actions">' +
       (canRetry ? '<button class="btn btn-primary btn-block" data-act="connectdevice"' + (linkExchangeBusy ? ' disabled' : '') + '>' + (linkExchangeBusy ? '연결하는 중…' : '이 기기에 연결') + '</button>' : '') +
+      '<a class="btn btn-primary btn-block" href="' + esc(location.pathname) + '">아이디로 로그인</a>' +
       '<button class="btn btn-ghost btn-block" data-act="copyentrylink">이 개인 링크 다시 복사</button>' +
       (hasStoredPersonToken() ? '<button class="btn btn-ghost btn-block" data-act="useexistingauth"' + (linkExchangeBusy ? ' disabled' : '') + '>새 링크를 쓰지 않고 이 기기의 기존 연결 계속 사용</button>' : '') +
       '</div></div>';
@@ -4639,11 +4644,19 @@ function viewPendingAdd() {
 }
 
 /* ── 잠금 ── */
+// 오래된 패드 크롬에는 AbortSignal.timeout 이 없어 로그인 요청이 보내지지도 않았다(2026-12-02). 다른 요청과 같은 방식으로 맞춘다.
+function loginTimeoutSignal(ms) {
+  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') return AbortSignal.timeout(ms);
+  if (typeof AbortController !== 'function') return undefined;
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), ms);
+  return controller.signal;
+}
 let directorInitialToken = '';
 async function directorRequest(body, token = sessionStorage.getItem('wb_task_director') || directorInitialToken) {
   const response = await fetch(SYNC_URL + '/task-account', {
     method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
-    body: JSON.stringify(body), signal: AbortSignal.timeout(20000)
+    body: JSON.stringify(body), signal: loginTimeoutSignal(20000)
   });
   const data = await response.json();
   if (!response.ok || !data.ok) throw new Error(data.error || '계정 요청에 실패했습니다');
@@ -4667,6 +4680,7 @@ async function staffLoginPreviousTokenHashes() {
       const saved = JSON.parse(localStorage.getItem(key) || 'null');
       const token = saved && saved.settings && saved.settings.myToken;
       if (typeof token !== 'string' || !token) continue;
+      if (!window.crypto || !crypto.subtle || typeof TextEncoder !== 'function') break;
       const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
       hashes.push(Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join(''));
     }
@@ -4676,7 +4690,7 @@ async function staffLoginPreviousTokenHashes() {
 async function staffLoginRequest(body) {
   const response = await fetch(SYNC_URL + '/staff-login', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ app: SYNC_APP, previousTokenHashes: await staffLoginPreviousTokenHashes(), ...body }), signal: AbortSignal.timeout(20000)
+    body: JSON.stringify({ app: SYNC_APP, previousTokenHashes: await staffLoginPreviousTokenHashes(), ...body }), signal: loginTimeoutSignal(20000)
   });
   const data = await response.json();
   if (!response.ok || !data.ok) throw Object.assign(new Error(data.error || '로그인하지 못했습니다'), { code: data.code || '' });
@@ -4689,6 +4703,11 @@ function finishStaffLogin(data) {
   location.replace(location.pathname + '?u=' + encodeURIComponent(data.staffId));
 }
 function directorLockHtml() {
+  // 카카오톡 안에서 로그인하면 카톡 화면이 '내 기기'가 된다. 기본 브라우저(Safari · Chrome)로 보낸다.
+  if (IS_KAKAO_IN_APP) return '<div class="card mt14"><div class="card-title">카카오톡 안에서는 로그인하지 않습니다</div>' +
+    '<p class="card-sub">계속 쓸 브라우저(Safari · Chrome)에서 아이디와 출근 비밀번호로 로그인해 주세요.</p>' +
+    '<div class="link-actions"><a class="btn btn-primary btn-block" href="kakaotalk://web/openExternal?url=' + encodeURIComponent(taskLoginLink()) + '">Safari · Chrome에서 로그인 화면 열기</a>' +
+    '<button class="btn btn-ghost btn-block" data-act="copyloginlink">로그인 주소 복사</button></div></div>';
   if (staffLoginPending) return '<div class="card mt14"><div class="card-title">새 비밀번호 정하기</div>' +
     '<p class="card-sub">처음 비밀번호 0000을 숫자 4자리 새 비밀번호로 바꿔야 쓸 수 있습니다. 앞으로 출근 로그인에도 이 번호를 씁니다.</p>' +
     '<label class="field"><span class="fl">새 비밀번호 숫자 4자리</span><input class="in" id="staffNewPin" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password"></label>' +
@@ -15285,7 +15304,6 @@ function staffCard(s) {
     '<hr class="sep">' +
     '<div class="row wraprow" style="gap:8px">' +
     (session.isAdmin ? '<button class="btn btn-sm btn-ghost" data-act="openstaff" data-id="' + s.id + '">할 일 보기</button>' : '') +
-    (session.isAdmin ? '<button class="btn btn-sm btn-ghost" data-act="copylink" data-id="' + s.id + '">개인 링크 복사</button>' : '') +
     '<button class="btn btn-sm btn-ghost" data-act="orderText" data-id="' + s.id + '">지시서 문구</button>' +
     '</div></div>';
 }
@@ -22348,16 +22366,13 @@ function viewStaffAdmin() {
   const list = liveStaff();
   return '<div class="card">' +
     '<div class="card-title">직원 등록</div>' +
-    '<div class="card-sub mb14">등록하면 직원별 개인 링크가 만들어집니다. 동기화 설정을 마쳤다면 링크 안에 설정이 함께 담겨서, 직원은 링크만 열면 됩니다.</div>' +
+    '<div class="card-sub mb14">등록한 뒤 <b>연락처 · 로그인 관리 → 아이디 만들기</b>를 누르면, 직원은 아이디와 출근 비밀번호로 로그인합니다. QR · 개인 링크 연결은 2026-12-02에 끝났습니다.</div>' +
     '<div class="row"><input class="in" id="sName" placeholder="이름 (예: 김선생)">' +
     '<button class="btn btn-primary" data-act="addstaff">추가</button></div>' +
-    (list.length > 1 ? '<button class="btn btn-ghost btn-block mt14" data-act="alllinks">전체 링크 한 번에 복사</button>' : '') +
     '<button class="btn btn-ghost btn-block mt8" data-act="payrollmodal">📅 급여용 출퇴근 내보내기</button>' +
     '<button class="btn btn-ghost btn-block mt8" data-act="atthist">🗓️ 월별 출퇴근 달력</button>' +
     (session.isManager && hasVerifiedPersonAuth()
-      ? '<div class="hint mt14"><b>이 관리 권한을 다른 태블릿에 연결</b><br>직원 목록에서 다시 고르지 않고, 현재 확인된 내 관리 담당 계정을 그대로 연결합니다.</div>' +
-        '<button class="btn btn-ghost btn-block mt8" data-act="retryexistingauth">🔄 이 기기의 기존 연결 상태 확인</button>' +
-        '<button class="btn btn-navy btn-block mt8" data-act="handoffqr">📷 내 관리 담당 태블릿 QR</button>'
+      ? '<button class="btn btn-ghost btn-block mt8" data-act="retryexistingauth">🔄 이 기기의 기존 연결 상태 확인</button>'
       : '') +
   '</div>' +
   (list.length
@@ -22373,9 +22388,7 @@ function viewStaffAdmin() {
         '<button class="btn btn-sm btn-danger" data-act="delstaff" data-id="' + s.id + '">삭제</button></div>' +
         '<hr class="sep">' +
         '<div class="row wraprow" style="gap:8px">' +
-          '<button class="btn btn-sm btn-primary" data-act="qrlink" data-id="' + s.id + '">📷 태블릿 연결 QR</button>' +
-          '<button class="btn btn-sm btn-ghost" data-act="copylink" data-id="' + s.id + '">개인 링크 복사</button>' +
-          '<button class="btn btn-sm btn-danger" data-act="revokeaccess" data-id="' + s.id + '">링크 해지</button>' +
+          '<button class="btn btn-sm btn-danger" data-act="revokeaccess" data-id="' + s.id + '">기기 연결 모두 해제</button>' +
           '<button class="btn btn-sm btn-ghost" data-act="managetasks" data-id="' + s.id + '">지시 목록 관리</button>' +
           '<button class="btn btn-sm btn-ghost" data-act="toggleowner" data-id="' + s.id + '">' +
             (s.owner ? '대표 해제' : '대표로 지정') + '</button>' +
@@ -23561,6 +23574,8 @@ function linkRoleFor(id) {
 function clearLinkCode(id) { linkCodeVault.delete(String(id)); }
 
 /** 링크에는 장기 bearer 대신 1회용 code만 fragment로 담는다. */
+// QR · 개인 링크 연결은 끝났다(2026-12-02). 카톡 문구에는 로그인 화면 주소만 넣는다(연결 코드 없음).
+function taskLoginLink() { return location.origin + location.pathname; }
 function staffLink(id) {
   const code = linkCodeFor(id);
   if (!code) throw new Error('인증 코드가 없어 링크를 만들 수 없습니다');
@@ -23621,7 +23636,7 @@ function orderText(staffId, date) {
         (taskCardDetail(t) ? '\n   → ' + taskCardDetail(t).replace(/\n/g, '\n   ') : '') +
         (taskSteps(t, null).length ? '\n   단계 ' + taskSteps(t, null).length + '개 · 링크에서 확인' : '')).join('\n')
     : '(지시된 업무 없음)';
-  txt += '\n─────────\n하는 방법은 링크 안에 있습니다.\n' + staffLink(staffId);
+  txt += '\n─────────\n업무지시서에 아이디와 출근 비밀번호로 로그인해서 확인해 주세요.\n' + taskLoginLink();
   return txt;
 }
 
@@ -23632,7 +23647,7 @@ function quickText(t) {
     (t.start !== today() ? label(t.start) + ' ' : '') +
     (t.time ? '[' + t.time + '] ' : '') + taskDisplayTitle(t) +
     (t.priority === 'high' ? ' ⭐' : '') +
-    '\n\n지시서에 올려뒀습니다. 끝나면 체크 부탁드려요.\n' + staffLink(t.staffId);
+    '\n\n지시서에 올려뒀습니다. 끝나면 체크 부탁드려요.\n' + taskLoginLink();
 }
 
 /** 알림톡 미리보기는 업무 제목·메모·학생 이름 대신 이 집계 숫자만 사용한다. */
@@ -23895,7 +23910,7 @@ async function openPersonalDevices() {
       data.devices.map((d,i) => '<div class="card"><b>기기 ' + (i+1) + (d.current?' · 현재 기기':'') +
         '</b><div>연결: ' + esc(new Date(d.connectedAt).toLocaleString('ko-KR')) + '</div>' +
         (!d.current?'<button class="btn btn-ghost" data-act="personaldevicerevoke" data-id="'+esc(d.id)+'">이 연결 해제</button>':'') + '</div>').join(''),
-      data.devices.length < data.limit ? '<button class="btn btn-primary btn-block" data-act="personaldeviceqr">새 기기 연결 QR 만들기</button>' :
+      data.devices.length < data.limit ? '<p>새 기기는 그 기기에서 아이디와 출근 비밀번호로 로그인하면 연결됩니다.</p>' :
         '<p>세 대가 연결되어 있습니다. 교체할 기기를 먼저 해제해 주세요. 다른 기기는 자동으로 해제되지 않습니다.</p>');
   } catch(error) { toast(error.message || '기기 목록을 확인하지 못했습니다'); }
 }
@@ -24458,6 +24473,7 @@ document.addEventListener('click', async ev => {
 
     /* 개인 링크 기기 연결 */
     case 'connectdevice': connectPendingDevice(); break;
+    case 'copyloginlink': copy(taskLoginLink(), '로그인 주소를 복사했습니다 · Safari나 Chrome 주소창에 붙여넣어 주세요'); break;
     case 'copyentrylink': {
       const link = currentBootstrapLink();
       if (!link) return toast('복사할 개인 링크가 없습니다');
@@ -25703,17 +25719,13 @@ document.addEventListener('click', async ev => {
     }
     case 'personaldeviceqr': createVerifiedHandoffLink(true); break;
     case 'personaldevicerevoke': {
-      if (!confirm('선택한 기기의 연결을 해제하시겠습니까? 해당 기기는 새 QR로 다시 연결해야 합니다. 현재 기기는 유지됩니다.')) break;
+      if (!confirm('선택한 기기의 연결을 해제하시겠습니까? 해당 기기는 아이디로 다시 로그인해야 합니다. 현재 기기는 유지됩니다.')) break;
       el.disabled = true;
       sync.post('/personal-devices',{app:SYNC_APP,auth:sync.auth(),action:'revoke',deviceId:id})
         .then(openPersonalDevices).catch(error => {el.disabled=false;toast(error.message);});
       break;
     }
-    case 'orderText':
-      issueLinkCode(id)
-        .then(() => showText('카카오톡 지시서 문구', orderText(id, cursor)))
-        .catch(e => toast('링크를 만들지 못했습니다 — ' + e.message));
-      break;
+    case 'orderText': showText('카카오톡 지시서 문구', orderText(id, cursor)); break;
     case 'report': openReportText(); break;
     case 'directorreportsend': submitDirectorReport(el); break;
     case 'brief': showText('오늘 마감 브리핑', briefText(cursor)); break;
@@ -25897,11 +25909,7 @@ document.addEventListener('click', async ev => {
       save(); queueSync(); render();
       toast(me.name + ' — 추가했습니다');
       if (session.isAdmin) {
-        setTimeout(() => {
-          issueLinkCode(t.staffId)
-            .then(() => showText('카톡으로 보낼 문구', quickText(t)))
-            .catch(e => toast('링크를 만들지 못했습니다 — ' + e.message));
-        }, 300);
+        setTimeout(() => showText('카톡으로 보낼 문구', quickText(t)), 300);
       }
       break;
     }
@@ -26135,11 +26143,7 @@ document.addEventListener('click', async ev => {
       save(); queueSync(); render();
       toast(n + '건 발행 완료');
       const first = [...touched][0];
-      if (first) setTimeout(() => {
-        issueLinkCode(first)
-          .then(() => showText('카카오톡 지시서 문구', orderText(first, today())))
-          .catch(e => toast('링크를 만들지 못했습니다 — ' + e.message));
-      }, 400);
+      if (first) setTimeout(() => showText('카카오톡 지시서 문구', orderText(first, today())), 400);
       break;
     }
 

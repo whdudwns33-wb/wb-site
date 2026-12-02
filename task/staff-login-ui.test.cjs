@@ -6,12 +6,12 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
-const source = html.slice(html.indexOf('let directorInitialToken'), html.indexOf('function directorSettingsHtml'));
+const source = html.slice(html.indexOf('function loginTimeoutSignal'), html.indexOf('function directorSettingsHtml'));
 
 function runtime(responses) {
   const fields = {}, calls = [], session = new Map(), replaced = [];
   const context = vm.createContext({
-    SYNC_URL: 'https://sync.example', SYNC_APP: 'task', AbortSignal: { timeout: () => undefined },
+    IS_KAKAO_IN_APP: false, taskLoginLink: () => 'https://sync.example/task/', SYNC_URL: 'https://sync.example', SYNC_APP: 'task', AbortSignal: {}, AbortController, setTimeout, window: { crypto: require('node:crypto').webcrypto },
     $: sel => fields[sel] || (fields[sel] = { value: '', textContent: '' }),
     esc: String, render() {}, toast() {}, startSyncSession() {},
     session: { unlock() {}, lock() {} },
@@ -72,4 +72,22 @@ test('the single login card replaced the separate admin card and boot absorbs th
   assert.doesNotMatch(html, /card-title">관리자 로그인</);
   assert.match(html, /sessionStorage\.getItem\('wb_task_login_device'\)/);
   assert.match(html, /handed\.staffId === SAFE_SCOPE_ID/);
+});
+
+test('login still sends its request on an old browser without AbortSignal.timeout', async () => {
+  const rt = runtime([{ ok: true, mustChange: true }]);
+  rt.fields['#directorId'] = { value: 'wb김선생' };
+  rt.fields['#directorPassword'] = { value: '0000' };
+  await rt.context.directorAction('directorlogin', { disabled: false });
+  assert.equal(rt.calls.length, 1);
+  assert.equal(rt.calls[0].url, 'https://sync.example/staff-login');
+  assert.doesNotMatch(html, /signal: AbortSignal\.timeout\(/);
+});
+
+test('the login card inside KakaoTalk sends users to an external browser instead of logging in there', () => {
+  const rt = runtime([]);
+  rt.context.IS_KAKAO_IN_APP = true;
+  const card = rt.context.lockHtml();
+  assert.match(card, /kakaotalk:\/\/web\/openExternal\?url=https%3A%2F%2Fsync\.example%2Ftask%2F/);
+  assert.doesNotMatch(card, /id="directorPassword"/);
 });
