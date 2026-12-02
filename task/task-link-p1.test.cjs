@@ -361,9 +361,8 @@ test('managers remain employees for payroll while owners are excluded', () => {
   assert.doesNotMatch(html, /payrollStaff[^\n]*manager/);
 });
 
-test('admin screens include staff QR and approval actions', () => {
-  assert.match(html, /data-act="qrlink"/);
-  assert.match(html, /case 'qrlink'/);
+test('admin screens drop staff QR but keep approval actions', () => {
+  assert.doesNotMatch(html, /data-act="qrlink"/);
   assert.match(html, /!\['admin', 'task_director'\]\.includes\(auth\.mode\) && !session\.isManager/);
   for (const action of ['fbreviewapprove', 'lcreviewapprove', 'bareviewapprove', 'bereviewapprove']) {
     assert.match(html, new RegExp(`case '${action}'`), action);

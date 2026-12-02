@@ -10,14 +10,16 @@ test('qr module is loaded by the app', () => {
   assert.ok(/<script src="\.\/qr-core\.js\?v=/.test(html), 'script tag with cache-busting version');
 });
 
-test('the QR button sits in staff admin next to the link actions', () => {
-  assert.ok(html.includes('data-act="qrlink"'), 'button exists');
-  const row = html.split('\n').filter(l => l.includes('data-act="qrlink"'))[0];
-  assert.ok(row.includes('data-id="\' + s.id + \'"'), 'carries the staff id');
+test('staff admin no longer renders QR or personal link issuing buttons', () => {
+  // 2026-12-02 대표 결정: QR · 개인 링크 발급을 없애고 아이디 · 출근 비밀번호로만 새 기기를 연결한다.
+  for (const act of ['qrlink', 'copylink', 'alllinks', 'handoffqr', 'personaldeviceqr']) {
+    assert.doesNotMatch(html, new RegExp('data-act="' + act + '"'), act + ' 버튼이 화면에 없어야 한다');
+  }
+  assert.match(html, /연락처 · 로그인 관리 → 아이디 만들기/);
 });
 
-test('every QR action in the markup has a handler', () => {
-  ['qrlink', 'copylinktext', 'handoffqr'].forEach(a => {
+test('every QR action still in the markup has a handler', () => {
+  ['copylinktext'].forEach(a => {
     assert.ok(html.includes('data-act="' + a + '"'), a + ' is rendered');
     assert.ok(html.includes("case '" + a + "':"), a + ' has a handler');
   });
@@ -84,8 +86,9 @@ test('the QR view warns about one-time use and shows the granted role', () => {
   assert.ok(fn.includes('일반 직원 권한'));
 });
 
-test('a verified manager can hand the same manager identity to a tablet QR', () => {
-  assert.match(html, /내 관리 담당 태블릿 QR/);
+test('managers no longer get a tablet QR; new devices connect by id login', () => {
+  assert.doesNotMatch(html, /내 관리 담당 태블릿 QR/);
+  assert.match(html, /새 기기는 그 기기에서 아이디와 출근 비밀번호로 로그인하면 연결됩니다/);
   assert.match(html, /case 'handoffqr':[\s\S]{0,120}createVerifiedHandoffLink\(true\)/);
   const fn = html.match(/async function createVerifiedHandoffLink\(asQr\)[\s\S]*?\n\}/)?.[0] || '';
   assert.match(fn, /storeLinkCode\(session\.staffId, issued\.code, issued\.expiresAt, issued\.authRole\)/);

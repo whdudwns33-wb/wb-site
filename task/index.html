@@ -15285,7 +15285,6 @@ function staffCard(s) {
     '<hr class="sep">' +
     '<div class="row wraprow" style="gap:8px">' +
     (session.isAdmin ? '<button class="btn btn-sm btn-ghost" data-act="openstaff" data-id="' + s.id + '">할 일 보기</button>' : '') +
-    (session.isAdmin ? '<button class="btn btn-sm btn-ghost" data-act="copylink" data-id="' + s.id + '">개인 링크 복사</button>' : '') +
     '<button class="btn btn-sm btn-ghost" data-act="orderText" data-id="' + s.id + '">지시서 문구</button>' +
     '</div></div>';
 }
@@ -22348,16 +22347,13 @@ function viewStaffAdmin() {
   const list = liveStaff();
   return '<div class="card">' +
     '<div class="card-title">직원 등록</div>' +
-    '<div class="card-sub mb14">등록하면 직원별 개인 링크가 만들어집니다. 동기화 설정을 마쳤다면 링크 안에 설정이 함께 담겨서, 직원은 링크만 열면 됩니다.</div>' +
+    '<div class="card-sub mb14">등록한 뒤 <b>연락처 · 로그인 관리 → 아이디 만들기</b>를 누르면, 직원은 아이디와 출근 비밀번호로 로그인합니다. QR · 개인 링크 연결은 2026-12-02에 끝났습니다.</div>' +
     '<div class="row"><input class="in" id="sName" placeholder="이름 (예: 김선생)">' +
     '<button class="btn btn-primary" data-act="addstaff">추가</button></div>' +
-    (list.length > 1 ? '<button class="btn btn-ghost btn-block mt14" data-act="alllinks">전체 링크 한 번에 복사</button>' : '') +
     '<button class="btn btn-ghost btn-block mt8" data-act="payrollmodal">📅 급여용 출퇴근 내보내기</button>' +
     '<button class="btn btn-ghost btn-block mt8" data-act="atthist">🗓️ 월별 출퇴근 달력</button>' +
     (session.isManager && hasVerifiedPersonAuth()
-      ? '<div class="hint mt14"><b>이 관리 권한을 다른 태블릿에 연결</b><br>직원 목록에서 다시 고르지 않고, 현재 확인된 내 관리 담당 계정을 그대로 연결합니다.</div>' +
-        '<button class="btn btn-ghost btn-block mt8" data-act="retryexistingauth">🔄 이 기기의 기존 연결 상태 확인</button>' +
-        '<button class="btn btn-navy btn-block mt8" data-act="handoffqr">📷 내 관리 담당 태블릿 QR</button>'
+      ? '<button class="btn btn-ghost btn-block mt8" data-act="retryexistingauth">🔄 이 기기의 기존 연결 상태 확인</button>'
       : '') +
   '</div>' +
   (list.length
@@ -22373,9 +22369,7 @@ function viewStaffAdmin() {
         '<button class="btn btn-sm btn-danger" data-act="delstaff" data-id="' + s.id + '">삭제</button></div>' +
         '<hr class="sep">' +
         '<div class="row wraprow" style="gap:8px">' +
-          '<button class="btn btn-sm btn-primary" data-act="qrlink" data-id="' + s.id + '">📷 태블릿 연결 QR</button>' +
-          '<button class="btn btn-sm btn-ghost" data-act="copylink" data-id="' + s.id + '">개인 링크 복사</button>' +
-          '<button class="btn btn-sm btn-danger" data-act="revokeaccess" data-id="' + s.id + '">링크 해지</button>' +
+          '<button class="btn btn-sm btn-danger" data-act="revokeaccess" data-id="' + s.id + '">기기 연결 모두 해제</button>' +
           '<button class="btn btn-sm btn-ghost" data-act="managetasks" data-id="' + s.id + '">지시 목록 관리</button>' +
           '<button class="btn btn-sm btn-ghost" data-act="toggleowner" data-id="' + s.id + '">' +
             (s.owner ? '대표 해제' : '대표로 지정') + '</button>' +
@@ -23895,7 +23889,7 @@ async function openPersonalDevices() {
       data.devices.map((d,i) => '<div class="card"><b>기기 ' + (i+1) + (d.current?' · 현재 기기':'') +
         '</b><div>연결: ' + esc(new Date(d.connectedAt).toLocaleString('ko-KR')) + '</div>' +
         (!d.current?'<button class="btn btn-ghost" data-act="personaldevicerevoke" data-id="'+esc(d.id)+'">이 연결 해제</button>':'') + '</div>').join(''),
-      data.devices.length < data.limit ? '<button class="btn btn-primary btn-block" data-act="personaldeviceqr">새 기기 연결 QR 만들기</button>' :
+      data.devices.length < data.limit ? '<p>새 기기는 그 기기에서 아이디와 출근 비밀번호로 로그인하면 연결됩니다.</p>' :
         '<p>세 대가 연결되어 있습니다. 교체할 기기를 먼저 해제해 주세요. 다른 기기는 자동으로 해제되지 않습니다.</p>');
   } catch(error) { toast(error.message || '기기 목록을 확인하지 못했습니다'); }
 }

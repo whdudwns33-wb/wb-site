@@ -3669,6 +3669,13 @@ export default {
         if (!auth) return json({ ok: false, error: '인증 실패' }, 401, okOrigin);
         return await handleConsultReward(env, app, body, okOrigin, auth);
       }
+      // 2026-12-02 대표 결정: 업무지시서는 QR · 개인 링크로 새 기기를 연결하지 않는다(아이디 로그인만).
+      // 이미 연결된 기기 토큰은 그대로 쓰고, 아이디 로그인은 /staff-login 안에서 교환을 직접 부른다.
+      if (app === 'task' && String(env.WB_TASK_QR_DISABLED || '').toLowerCase() === 'true' &&
+          ['/bootstrap', '/exchange', '/handoff'].includes(url.pathname)) {
+        return json({ ok: false, code: 'TASK_QR_DISABLED',
+          error: 'QR · 개인 링크 연결은 끝났습니다. 아이디와 출근 비밀번호로 로그인해 주세요' }, 410, okOrigin);
+      }
       if (url.pathname === '/token')  return await handleToken(env, app, body, okOrigin);
       if (url.pathname === '/bootstrap') return await handleBootstrap(env, app, body, okOrigin);
       if (url.pathname === '/exchange') return await handleExchange(env, app, body, okOrigin);
