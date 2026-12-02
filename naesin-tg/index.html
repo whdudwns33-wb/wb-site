@@ -232,13 +232,23 @@
     var m = /^(중|고)([123])$/.exec(String(S.home.examGrade || ''));
     return m ? { level: m[1] === '고' ? 'high' : 'mid', grade: +m[2] } : null;
   }
-  function plannerCode() {
-    var H = S.home, ex = H.exam, ids = H.examIds || [], g = examGrade();
-    if (!g || (g.level === 'high' && g.grade > 1)) return null;
-    var mine = H.sheets.filter(function (e) { return ids.indexOf(e.id) >= 0; }), subjects = [];
+  /* 코드로 보낼 과목: 열린 시험 범위 자료가 있고 작전표 과목 이름이 정해지는 것만. skipped = 열려 있지만 못 보내는 과목(고1 도덕) */
+  function planSubjects(g) {
+    var H = S.home, ids = H.examIds || [], out = { keys: [], skipped: false };
+    var mine = H.sheets.filter(function (e) { return ids.indexOf(e.id) >= 0; });
     Object.keys(PLAN_SUBJ).forEach(function (k) {
+      if (!mine.some(function (e) { return e.subject === k; })) return;
+      if (g.level === 'mid' ? PLAN_SUBJ[k][0] : PLAN_SUBJ[k][2]) out.keys.push(k); else out.skipped = true;
+    });
+    return out;
+  }
+  function plannerCode() {
+    var H = S.home, ex = H.exam, g = examGrade();
+    if (!g || (g.level === 'high' && g.grade > 1)) return null;
+    var keys = planSubjects(g).keys, subjects = [];
+    if (!keys.length) return null;
+    keys.forEach(function (k) {
       var P = PLAN_SUBJ[k], name = g.level === 'mid' ? P[0] : P[2];
-      if (!name || !mine.some(function (e) { return e.subject === k; })) return;
       subjects.push({
         kind: P[1], name: name, course: name, basis: '탐구브레인', summary: '',
         date: ex.examDate, scope: '', ready: null, weak: '', mats: {}, focus: [], conf: null, tips: [],
@@ -258,8 +268,10 @@
     var g = examGrade();
     if (!g) return head + '<p class="muted small" style="margin:0">시험 범위 문제지의 학년이 비었거나 서로 달라 코드를 만들 수 없어요. 선생님께 알려 주세요.</p></div>';
     if (g.level === 'high' && g.grade > 1) return head + '<p class="muted small" style="margin:0">고2 · 3은 학교마다 과목 이름이 달라 아직 코드로 보낼 수 없어요. 작전표에서 과목과 시험일을 직접 넣어요.</p></div>';
+    var ps = planSubjects(g);
+    if (!ps.keys.length) return head + '<p class="muted small" style="margin:0">도덕은 고1 공통과목이 아니라 코드로 보낼 수 없어요. 작전표에서 과목과 시험일을 직접 넣어요.</p></div>';
     return head
-      + '<p class="muted small" style="margin:0 0 10px">시험일과 과목을 작전표 계획에 넣는 코드예요. 작전표 \u2018시험 정보 고치기\u2019 1단계의 연결 코드 칸에 붙여 넣어요. 지금 열린 시험 범위 자료가 있는 과목만 들어가니 과목 목록은 작전표에서 확인하고, 시험 범위는 작전표에서 직접 적어요. 문제지 지면과 정답은 들어가지 않아요.</p>'
+      + '<p class="muted small" style="margin:0 0 10px">시험일과 과목을 작전표 계획에 넣는 코드예요. 작전표 \u2018시험 정보 고치기\u2019 1단계의 연결 코드 칸에 붙여 넣어요. 지금 열린 시험 범위 자료가 있는 과목만 들어가니 과목 목록은 작전표에서 확인하고, 시험 범위는 작전표에서 직접 적어요. 문제지 지면과 정답은 들어가지 않아요.' + (ps.skipped ? ' 도덕은 고1 공통과목이 아니라 코드에 들어가지 않으니 작전표에서 직접 넣어요.' : '') + '</p>'
       + '<button class="btn" data-plan="1">코드 만들기</button>'
       + '<p id="plannerMsg" class="small muted" role="status" style="margin:6px 0 0"></p>'
       + '<div id="plannerCode" class="small" hidden style="margin-top:6px;padding:10px;border:1px solid var(--line);border-radius:8px;word-break:break-all;user-select:all;-webkit-user-select:all;font-family:ui-monospace,monospace"></div></div>';

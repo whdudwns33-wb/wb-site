@@ -41,7 +41,7 @@ function run(H, loc) {
     S: { home: H }, location: loc || { protocol: 'https:', origin: 'https://wb-reading.whdudwns33.workers.dev', pathname: '/naesin-tg/' },
     btoa: (s) => Buffer.from(s, 'binary').toString('base64'), unescape, encodeURIComponent, JSON, Date
   };
-  vm.runInNewContext(PLAN_SUBJ + '\nfunction examGrade() ' + body('examGrade') + '\nfunction plannerCode() ' + body('plannerCode') +
+  vm.runInNewContext(PLAN_SUBJ + '\nfunction examGrade() ' + body('examGrade') + '\nfunction planSubjects(g) ' + body('planSubjects') + '\nfunction plannerCode() ' + body('plannerCode') +
     '\nfunction plannerCardHtml() ' + body('plannerCardHtml') + '\nout = { card: plannerCardHtml(), code: S.home.exam ? plannerCode() : null };', ctx);
   return ctx.out;
 }
@@ -83,6 +83,10 @@ t('고1 은 통합과학 · 통합사회 · 한국사로 보내 작전표 공통
   const o = decode(run(H).code);
   assert.strictEqual(o.level, 'high'); assert.strictEqual(o.grade, 1);
   assert.deepStrictEqual(o.subjects.map((s) => [s.name, s.date]), [['통합과학', '2026-12-16'], ['통합사회', '2026-12-16'], ['한국사', '2026-12-16']]);
+  assert.ok(run(H).card.includes('도덕은 고1 공통과목이 아니라 코드에 들어가지 않으니'));
+  /* 도덕만 열렸으면 빈 코드를 만들지 않고 직접 넣으라고 알림 */
+  const eth = run(home({ examGrade: '고1', sheets: [sh('e', 'ethics')], examIds: ['e'], progress: { e: {} } }));
+  assert.strictEqual(eth.code, null); assert.ok(eth.card.includes('작전표에서 과목과 시험일을 직접') && !eth.card.includes('data-plan'));
 });
 t('고2 · 3 은 과목 이름이 학교마다 달라 코드를 만들지 않고 작전표에서 직접 넣으라고 알림', () => {
   for (const examGrade of ['고2', '고3']) {
