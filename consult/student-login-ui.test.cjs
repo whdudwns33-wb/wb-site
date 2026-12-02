@@ -28,3 +28,10 @@ test('student login keeps unsent records and switches cache like a student link'
   assert.match(finish, /resetStudentLinkCache\(d\.token\)/);
   assert.match(html, /'studentloginopen', 'studentloginset', 'studentloginreset', 'studentloginunlock'/);
 });
+
+test('unsent records count as a student\'s only when this device holds student link auth alone', () => {
+  const guard = html.slice(html.indexOf('function studentLoginUnsentGuard'), html.indexOf('/** 학생 링크 연결(connectStudentLink)과 같은 순서'));
+  assert.match(guard, /session\.isStaffLink && !!settings\.myToken &&\s*!settings\.adminToken && !settings\.managerToken && !settings\.syncSecret/);
+  assert.match(guard, /const cached = studentAuthOnly \? session\.staffId : ''/);
+  assert.doesNotMatch(guard, /state\.staff \|\| \[\]\)\.length === 1/); // 캐시에 학생 한 명뿐이라는 것만으로 작성자를 정하지 않는다
+});

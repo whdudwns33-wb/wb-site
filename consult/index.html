@@ -2811,10 +2811,17 @@ function studentPasswordChangeModal(loginId, password) {
     '<div class="field"><label class="fl">새 비밀번호 확인</label><input class="in" id="studentNewPasswordConfirm" type="password" autocomplete="new-password" maxlength="128"></div>',
     '<button class="btn btn-primary" data-act="studentpwchange">바꾸고 로그인</button>');
 }
-/** 미전송 기록이 있으면 그 기록의 학생만 로그인할 수 있게 서버에 알린다. 학생 캐시가 아니면 로그인 전에 멈춘다. */
+/**
+ * 미전송 기록이 있으면 그 기록을 쓴 학생만 로그인할 수 있게 서버에 알린다.
+ * 캐시 내용이 아니라 이 기기의 인증으로 작성자를 정한다: 학생 링크 인증만 있을 때만 학생 기록이다.
+ * 원장·관리 선생님 인증이 남았거나 작성자를 알 수 없으면 로그인 전에 멈춘다(원장 수정이 학생 권한으로 사라지지 않게).
+ */
 function studentLoginUnsentGuard() {
   if (!sync.collect(Number(state.settings.pushAt) || 0).length) return {};
-  const cached = session.staffId || ((state.staff || []).length === 1 ? String(state.staff[0].id || '') : '');
+  const settings = state.settings || {};
+  const studentAuthOnly = session.isStaffLink && !!settings.myToken &&
+    !settings.adminToken && !settings.managerToken && !settings.syncSecret;
+  const cached = studentAuthOnly ? session.staffId : '';
   if (!cached || !staffById(cached) || !studentCacheScopedTo(cached)) {
     throw new Error('이 기기에 아직 보내지 않은 기록이 있습니다. 원래 화면에서 동기화한 뒤 다시 로그인해 주세요');
   }

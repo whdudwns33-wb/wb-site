@@ -101,11 +101,12 @@ test('a reset that lands after the exchange committed counts as a reset after lo
   const now = Date.now();
   db.db.prepare('INSERT INTO staff VALUES(?,?,?,?,?,?)').run('consult', 'student-a', 'student-a', JSON.stringify({ id: 'student-a', name: '학생' }), now, now);
   await post(db, '/student-account', { auth: director, action: 'set', studentId: 'student-a', loginId: 'kid' });
-  await post(db, '/student-login', { action: 'change_password', loginId: 'kid', password: '0000', newPassword: 'first-password' });
+  const existing = (await post(db, '/student-login', { action: 'change_password', loginId: 'kid', password: '0000', newPassword: 'first-password' })).body.token;
   db.afterBatch = () => db.db.prepare("UPDATE consult_student_logins SET revision=revision+1 WHERE student_id='student-a'").run();
   const done = await post(db, '/student-login', { action: 'login', loginId: 'kid', password: 'first-password' });
   assert.equal(done.status, 200); // 로그인은 이미 끝났다. 재설정은 기존 기기 연결을 끊지 않는 규칙 그대로.
   assert.equal(alive(db, done.body.token), true);
+  assert.equal(alive(db, existing), true); // 기존 기기도 그대로
 });
 
 test('another student\'s unsent records stop the login before any device changes', async () => {
