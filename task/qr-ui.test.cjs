@@ -106,8 +106,11 @@ test('a real personal link encodes within the supported versions', () => {
   assert.ok(svg.length < 60000, 'SVG가 모달에 넣기에 과하지 않다');
 });
 
-test('old links opened inside KakaoTalk also lead to the id login', () => {
+test('old links opened inside KakaoTalk send users to the id login in an external browser', () => {
   const view = html.slice(html.indexOf('function viewPersonAccess()'), html.indexOf('const canRetry = !problem || problem.retryable;'));
-  assert.match(view, /IS_KAKAO_IN_APP[\s\S]*QR · 개인 링크 연결은 끝났습니다[\s\S]*href="' \+ esc\(location\.pathname\) \+ '">아이디로 로그인<\/a>/);
+  // 카카오톡 안에서 로그인하지 않고 기본 브라우저(Safari · Chrome)로 로그인 화면을 연다.
+  assert.match(view, /IS_KAKAO_IN_APP[\s\S]*QR · 개인 링크 연결은 끝났습니다[\s\S]*href="kakaotalk:\/\/web\/openExternal\?url=' \+ encodeURIComponent\(taskLoginLink\(\)\)/);
+  assert.match(view, /data-act="copyloginlink"/);
+  assert.match(html, /case 'copyloginlink': copy\(taskLoginLink\(\)/);
   assert.doesNotMatch(view, /원본 개인 링크 복사/);
 });

@@ -3818,9 +3818,11 @@ function viewPersonAccess() {
     if (IS_KAKAO_IN_APP) {
       // 2026-12-02 QR · 개인 링크 연결 중단: 예전 카톡 링크도 아이디 로그인으로 보낸다.
       return '<div class="card link-gate"><div class="card-title">QR · 개인 링크 연결은 끝났습니다</div>' +
-        '<div class="card-sub">이제 아이디(wb+이름)와 출근 비밀번호 4자리로 로그인합니다. 계속 쓸 브라우저(Safari · Chrome)에서 로그인하면 그 기기가 내 기기로 연결됩니다.</div>' +
+        '<div class="card-sub">이제 아이디(wb+이름)와 출근 비밀번호 4자리로 로그인합니다. 카카오톡 안이 아니라 계속 쓸 브라우저(Safari · Chrome)에서 로그인해야 그 기기가 내 기기로 연결됩니다.</div>' +
         personProblemHtml(problem) +
-        '<div class="link-actions"><a class="btn btn-primary btn-block" href="' + esc(location.pathname) + '">아이디로 로그인</a>' +
+        // 카카오톡 인앱 브라우저는 kakaotalk://web/openExternal 로 기본 브라우저를 연다. 안 되면 주소를 복사해 붙여넣는다.
+        '<div class="link-actions"><a class="btn btn-primary btn-block" href="kakaotalk://web/openExternal?url=' + encodeURIComponent(taskLoginLink()) + '">Safari · Chrome에서 로그인 화면 열기</a>' +
+        '<button class="btn btn-ghost btn-block" data-act="copyloginlink">로그인 주소 복사</button>' +
         (hasStoredPersonToken() ? '<button class="btn btn-ghost btn-block" data-act="useexistingauth"' + (linkExchangeBusy ? ' disabled' : '') + '>새 링크를 쓰지 않고 이 기기의 기존 연결 계속 사용</button>' : '') +
         '</div><div class="hint" style="margin-top:12px">복사나 공유만으로는 코드가 사용되지 않습니다.</div></div>';
     }
@@ -24457,6 +24459,7 @@ document.addEventListener('click', async ev => {
 
     /* 개인 링크 기기 연결 */
     case 'connectdevice': connectPendingDevice(); break;
+    case 'copyloginlink': copy(taskLoginLink(), '로그인 주소를 복사했습니다 · Safari나 Chrome 주소창에 붙여넣어 주세요'); break;
     case 'copyentrylink': {
       const link = currentBootstrapLink();
       if (!link) return toast('복사할 개인 링크가 없습니다');
