@@ -11,7 +11,7 @@ import { handleNaesin, isReservedCode, dropReservedRows, naesinBodyLimit } from 
 import { handleStudio } from './naesin-studio.mjs';
 import { handleHaru, haruBodyLimit, allowedApp, appOfPath, dropStudentHaru, dumpHaru, weeklyAgg } from './haru-api.mjs';
 import { handleNaesinKo, naesinKoBodyLimit } from './naesin-ko-api.mjs';
-import { handleNaesinTg, naesinTgBodyLimit } from './naesin-tg-api.mjs';
+import { handleNaesinTg, naesinTgBodyLimit, removeStudentFromTgTasks } from './naesin-tg-api.mjs';
 import { handleHanja, hanjaBodyLimit, dropStudentHanja, dumpHanja } from './hanja-api.mjs';
 import { handleChunk, dropStudentChunk, pushDueChunk } from './chunk-api.mjs';
 import { handleLetter, letterBodyLimit, dropStudentLetter, dumpLetter, pushDueIssues } from './letter-api.mjs';
@@ -1184,9 +1184,16 @@ export default {
         await drop('naesinko:review:' + c);
         await drop('naesinko:exam:' + c);
         await drop('naesinko:overlay:' + c);
-        /* 탐구브레인 — 풀이 기록(서술형 답안 포함)과 이 학생만의 시험 배정 */
+        /* 탐구브레인 — 풀이 기록, 개인 시험 배정, 과제의 학생 코드 대상 */
         await drop('naesintg:state:' + c);
         await drop('naesintg:exam:' + c);
+        const tgStore = naesinTgStore(env);
+        const tgTasks = await tgStore.getTasks();
+        const remainingTgTasks = removeStudentFromTgTasks(tgTasks, c);
+        if (remainingTgTasks !== tgTasks) {
+          await tgStore.putTasks(remainingTgTasks);
+          removed.push('naesintg:tasks/' + c);
+        }
 
         /* 하루브레인 — 정확 접두 4계열(state·mock·paper·parent). 대응표(haru:paperkey:*)는 학생 것이 아니라 그대로 둔다. */
         await dropStudentHaru(haruStore(env), c);

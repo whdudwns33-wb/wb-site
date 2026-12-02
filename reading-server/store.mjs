@@ -6,6 +6,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { isReservedCode } from './naesin-api.mjs';
+import { removeStudentFromTgTasks } from './naesin-tg-api.mjs';
 import { writeJson } from './json-file.mjs';
 
 /* DATA_DIR 로 저장 위치를 옮길 수 있다 — 서버 머리말이 알리는 값이다.
@@ -49,6 +50,12 @@ function removeStudentData(code, links) {
     [db.haru, ['states', 'mocks', 'paper']], [db.hanja, ['states', 'summaries', 'assigns', 'push', 'tasks']],
     [db.chunk, ['states', 'summaries', 'assigns']], [db.letter, ['states']], [db.naesinTg, ['states', 'exams']]]) {
     for (const field of fields) drop(root?.[field], code);
+  }
+  const tgTasks = db.naesinTg?.tasks;
+  const remainingTgTasks = removeStudentFromTgTasks(tgTasks, code);
+  if (remainingTgTasks !== tgTasks) {
+    db.naesinTg.tasks = remainingTgTasks;
+    removed++;
   }
   if (links.ptoken) {
     drop(db.parents, links.ptoken); drop(db.chunk?.pushes, 'f:' + links.ptoken); drop(db.letter?.push, 'f:' + links.ptoken);
