@@ -192,9 +192,10 @@
       var wr = tests.reduce(function (n, e) { return n + (H.progress[e.id].wrongOpen || 0); }, 0);
       var eh = tests.reduce(function (n, e) { return n + (H.progress[e.id].essayHold || 0); }, 0);
       html += (examIds.length ? '<div class="card"><h3>' + (tasks.length ? '시험 범위' : '오늘 할 일') + '</h3>' + (todo.length ? '<p class="muted small">단계 순서대로 위에서부터 풀어요.</p><div class="list">' + todo.slice(0, 3).map(sheetBtn).join('') + '</div>'
-        : '<p>시험 범위 문제지를 모두 풀었어요.</p>') + '</div>' : '')
+        : '<p>시험 범위 문제지를 모두 풀었어요.</p><p class="muted small">남은 오답은 오답 탭에서 다시 풀고, 오답이 없으면 개념 탭 자료나 푼 문제지의 해설 쪽을 보고 가리고 말하며 복습해요.</p>') + '</div>' : '')
         + (wr ? '<div class="card"><h3>다시 풀 오답 ' + wr + '문제</h3><p class="muted small">틀린 날과 다른 날 다시 맞히면 지워져요.</p><button class="btn ghost" data-go="wrong">오답 보러 가기</button></div>' : '')
-        + (eh ? '<div class="card"><h3>서술형 ' + eh + '문제</h3><p class="muted small">모범답안과 견주어 스스로 표시했는지 확인해요. 확정은 선생님이 해요.</p></div>' : '');
+        + (eh ? '<div class="card"><h3>서술형 ' + eh + '문제</h3><p class="muted small">모범답안과 견주어 스스로 표시했는지 확인해요. 확정은 선생님이 해요.</p></div>' : '')
+        + plannerCardHtml();
     } else if (S.tab === 'note' || S.tab === 'test') {
       var list = S.tab === 'note' ? notes : tests;
       if (!list.length) html = '<div class="card"><p class="muted">' + (S.tab === 'note' ? '받은 개념 자료가 없어요.' : '받은 문제지가 없어요.') + '</p></div>';
@@ -216,9 +217,66 @@
     }
     v.innerHTML = html;
   }
+  /* ── 내신 작전표로 보내기(작전표 docs/브레인-연결.md 3절) ──
+     시험일 · 범위(단원) · 푼 정도만 보낸다. 학생 코드 · 지면 · 정답은 넣지 않는다. 준비도 점수는 없어 ready 는 null.
+     작전표는 할 일을 시험 날까지 여러 날 되풀이해 배정한다 — 그래서 할 일은 '오늘 화면 안내대로' 하나.
+     과목 이름은 작전표 과목과 같아야 붙는다: 중학 = 과학 · 사회 · 역사 · 도덕, 고1 = 통합과학 · 통합사회 · 한국사.
+     그 밖(고2 · 3, 고1 도덕)은 학교마다 과목 이름이 달라 시험일을 비운다 — 작전표가 엉뚱한 과목을 새로 만들지 않게. */
+  var PLAN_SUBJ = { science: ['과학', 'sci', '통합과학'], social: ['사회', 'soc', '통합사회'], history: ['역사', 'hist', '한국사'], ethics: ['도덕', 'soc', ''] };
+  function gradeOf(g) {
+    var m = /(중|고|m|h)\s*([123])/i.exec(String(g || ''));
+    return m ? { level: /고|h/i.test(m[1]) ? 'high' : 'mid', grade: +m[2] } : null;
+  }
+  function plannerCode() {
+    var H = S.home, ex = H.exam, ids = H.examIds || [];
+    var mine = H.sheets.filter(function (e) { return ids.indexOf(e.id) >= 0; });
+    var g = null; mine.some(function (e) { return (g = gradeOf(e.grade)); }); g = g || { level: 'mid', grade: 1 };
+    var subjects = [];
+    Object.keys(PLAN_SUBJ).forEach(function (k) {
+      var ss = mine.filter(function (e) { return e.subject === k; });
+      if (!ss.length) return;
+      var P = PLAN_SUBJ[k], name = g.level === 'mid' ? P[0] : (g.grade === 1 ? P[2] : '');
+      var tests = ss.filter(function (e) { return e.kind === 'test'; }), done = tests.filter(function (e) { return H.progress[e.id] && H.progress[e.id].submitted; });
+      var sc = 0, tt = 0, wr = 0, units = [];
+      done.forEach(function (e) { var pr = H.progress[e.id]; sc += pr.score || 0; tt += pr.total || 0; wr += pr.wrongOpen || 0; });
+      ss.forEach(function (e) { if (e.unit && units.indexOf(e.unit) < 0) units.push(e.unit); });
+      subjects.push({
+        kind: P[1], name: name || P[0], course: name || P[0], basis: '탐구브레인',
+        summary: tests.length ? '범위 문제지 ' + done.length + '/' + tests.length + ' 풀이' + (tt ? ' · 정답률 ' + Math.round(sc / tt * 100) + '%' : '') + (wr ? ' · 남은 오답 ' + wr : '') : '',
+        date: name ? ex.examDate : '', scope: units.join(', ').slice(0, 120), ready: null, weak: '',
+        mats: {}, focus: [], conf: null, tips: [],
+        tasks: [{ t: '탐구브레인 오늘 화면 안내대로 공부하기', m: 25, ph: [0, 1, 2, 3, 4],
+          why: '오늘 탭이 단계 순서대로 다음 문제지를 골라 줘요. 다 풀었으면 오답 탭에서 다시 풀고, 오답이 없으면 개념 자료나 해설 쪽을 보고 가리고 말해 봐요.' }]
+      });
+    });
+    var url = /^https?:$/.test(location.protocol) ? location.origin + location.pathname.replace(/[^\/]*$/, '') : '';
+    var o = { app: 'wb-brain-tg', v: 1, school: '', level: g.level, grade: g.grade, title: String(ex.title || '').slice(0, 30), made: String(H.today || new Date().toISOString()).slice(0, 10), url: url, subjects: subjects };
+    var b64 = btoa(unescape(encodeURIComponent(JSON.stringify(o))));
+    return 'WBPLAN1:' + b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function plannerCardHtml() {
+    var H = S.home;
+    if (!H.exam || !(H.examIds || []).length) return '';
+    return '<div class="card"><h3>내신 작전표로 보내기</h3>'
+      + '<p class="muted small" style="margin:0 0 10px">시험일 · 범위 · 푼 정도를 작전표 계획에 넣는 코드예요. 작전표 \u2018시험 정보 고치기\u2019 1단계의 연결 코드 칸에 붙여 넣어요. 문제지 지면과 정답은 들어가지 않아요.</p>'
+      + '<button class="btn" data-plan="1">코드 만들기</button>'
+      + '<div id="plannerCode" class="small" hidden style="margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:8px;word-break:break-all;user-select:all;-webkit-user-select:all;font-family:ui-monospace,monospace"></div>'
+      + '<p id="plannerMsg" class="small muted" role="status" style="margin:6px 0 0"></p></div>';
+  }
+  function showPlannerCode() {
+    var box = $('plannerCode'), msg = $('plannerMsg');
+    if (!box) return;
+    var code = plannerCode();
+    box.textContent = code; box.hidden = false;
+    var done = function (ok) { msg.textContent = ok ? '복사했어요. 작전표 연결 코드 칸에 붙여 넣어요.' : '글 상자를 길게 눌러 전체 선택한 뒤 복사해 주세요.'; };
+    var sel = function () { var r = document.createRange(); r.selectNodeContents(box); var w = window.getSelection(); w.removeAllRanges(); w.addRange(r); };
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(code).then(function () { done(true); }, function () { sel(); done(false); });
+    else { sel(); var ok = false; try { ok = document.execCommand('copy'); } catch (e) { ok = false; } done(ok); }
+  }
   $('view').onclick = function (e) {
-    var b = e.target.closest('[data-open],[data-go]');
+    var b = e.target.closest('[data-open],[data-go],[data-plan]');
     if (!b) return;
+    if (b.dataset.plan) return showPlannerCode();
     if (b.dataset.go) { S.tab = b.dataset.go; return render(); }
     openSheet(b.dataset.open);
   };
