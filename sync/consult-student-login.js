@@ -62,7 +62,7 @@ export async function handleStudentLogin(env, app, body, origin, json, deps) {
     }
     if (previousHash) await deps.revokeStoredToken(previousHash);
   } catch (error) {
-    try { await deps.revokeDeviceToken(device.token); } catch (_) { /* 503으로 알린다 */ }
+    try { await deps.revokeDeviceToken(device.token); } catch (_) { /* 원래 오류(500)를 그대로 알린다 */ }
     throw error;
   }
   return json({ ok: true, authRole: 'student', staffId: row.student_id, token: device.token, expiresAt: device.expiresAt, loginId: row.login_id }, 200, origin);

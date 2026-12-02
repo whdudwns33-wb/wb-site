@@ -2312,11 +2312,11 @@ async function handleExchange(env, app, body, origin, internal = {}) {
     // 나머지 중 생성 시각이 가장 최근인 두 세션만 보존한다.
     env.DB.prepare(
       'UPDATE tokens SET revoked=1 ' +
-      "WHERE app=? AND app<>'task' AND staff_id=? AND revoked=0 AND token<>? AND token NOT IN (" +
+      "WHERE app=? AND app<>'task' AND staff_id=? AND revoked=0 AND token<>? AND token<>? AND token NOT IN (" +
       'SELECT token FROM tokens WHERE app=? AND staff_id=? AND revoked=0 AND token<>? AND token<>? ' +
       'ORDER BY created_at DESC, token DESC LIMIT ' + (activeSessionLimit - 1) + ') AND EXISTS (' +
       'SELECT 1 FROM bootstrap_codes WHERE app=? AND code_hash=? AND staff_id=? AND consumed_at=?)'
-    ).bind(app, staffId, storedHash, app, staffId, storedHash, previousHash, app, codeHash, staffId, consumeMarker),
+    ).bind(app, staffId, storedHash, internal.keepPrevious ? previousHash : '', app, staffId, storedHash, previousHash, app, codeHash, staffId, consumeMarker),
     env.DB.prepare(
       'UPDATE bootstrap_codes SET consumed_at=? WHERE app=? AND code_hash=? AND staff_id=? AND consumed_at=?'
     ).bind(consumedAt, app, codeHash, staffId, consumeMarker),
