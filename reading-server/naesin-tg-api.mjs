@@ -169,9 +169,14 @@ export async function handleNaesinTg(ctx) {
     for (const e of sheets) progress[e.id] = progressOf(st.sheets[e.id]);
     /* 학생 화면이 시험 범위 목록과 과제 목록을 나눠 그리도록 시험 범위 id 를 따로 싣는다 */
     const examIds = ((exam && exam.sheetIds) || []).filter((id) => sheets.some((e) => e.id === id));
+    /* 시험 범위 가운데 아직 닫힌 문제지 수 — 오늘 탭이 '지금 열린' 범위만 다 풀었다고 안내하게(수만, 제목 · 단원은 보내지 않는다) */
+    const examClosed = ((exam && exam.sheetIds) || []).filter((id) => index.some((e) => e.id === id && !e.open)).length;
+    /* 작전표 코드용 학년 — 시험 범위 문제지(닫힌 것 포함, 지워진 것은 빼고) 학년 칸이 모두 '중2'처럼 학년 하나이고 같을 때만. 아니면 빈 값(학생 화면은 코드를 만들지 않음) */
+    const grades = ((exam && exam.sheetIds) || []).map((id) => index.find((e) => e.id === id)).filter(Boolean).map((e) => String(e.grade || '').replace(/\s+/g, ''));
+    const examGrade = grades.length && grades.every((g) => /^(중|고)[123]$/.test(g) && g === grades[0]) ? grades[0] : '';
     return j(200, { sheets, exam: exam ? { examDate: exam.examDate, title: exam.title || '' } : null, scope, progress, today,
       tasks: tasks.map((t) => ({ ...t, sheetIds: t.sheetIds.filter((id) => sheets.some((e) => e.id === id)) })).filter((t) => t.sheetIds.length),
-      examIds });
+      examIds, examClosed, examGrade });
   }
 
   if (p === '/api/naesin-tg/sheet' && method === 'GET') {
