@@ -151,7 +151,8 @@
     .src { font-size: 13px; color: var(--soft); border-top: 1px solid var(--line); padding-top: 8px; margin-top: 14px; }
     .wm { position: fixed; inset: 0; pointer-events: none; z-index: 5; opacity: .022; overflow: hidden;
       font-size: 15px; font-weight: 700; color: #000; line-height: 3.2; white-space: pre; transform: rotate(-24deg) scale(1.6); }
-  </style>
+  .seg .paper-link{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;min-height:44px;padding:0 10px;color:inherit;font-weight:650;white-space:nowrap}
+</style>
 </head>
 <body>
   <div class="wm" id="wm" aria-hidden="true"></div>
@@ -165,6 +166,7 @@
     <button data-tab="works">작품</button>
     <button data-tab="vocab">어휘·개념</button>
     <button data-tab="quiz">문제</button>
+    <a class="paper-link" href="./papers.html">내 시험지</a>
     <button data-tab="progress">성취도</button>
   </nav>
   <div class="banner err" id="backupNotice" role="alert" aria-atomic="true" hidden></div>

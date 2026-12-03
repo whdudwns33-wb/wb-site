@@ -85,7 +85,7 @@ fs.copyFileSync(SHARED, path.join(DIST, 'naesin', 'voice.js'));
    정적 자산으로 나간다 — naesin-ko/concepts.test.cjs가 그 전제를 지킨다(국어 기획서 §9.3). */
 const NAESINKO = path.join(ROOT, '..', 'naesin-ko');
 fs.mkdirSync(path.join(DIST, 'naesin-ko'), { recursive: true });
-const NAESINKO_FILES = ['index.html', 'engine.js', 'grade.js', 'gen.js', 'pack-check.js',
+const NAESINKO_FILES = ['index.html', 'papers.html', 'papers.js', 'papers.css', 'engine.js', 'grade.js', 'gen.js', 'pack-check.js',
   'readiness.js', 'render.js', 'concepts.json', 'pack-sample.json', 'sw.js', 'manifest.webmanifest', 'icon.svg'];
 for (const f of NAESINKO_FILES) fs.copyFileSync(path.join(NAESINKO, f), path.join(DIST, 'naesin-ko', f));
 fs.copyFileSync(SHARED, path.join(DIST, 'naesin-ko', 'voice.js'));

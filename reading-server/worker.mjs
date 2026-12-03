@@ -11,6 +11,7 @@ import { handleNaesin, isReservedCode, dropReservedRows, naesinBodyLimit } from 
 import { handleStudio } from './naesin-studio.mjs';
 import { handleHaru, haruBodyLimit, allowedApp, appOfPath, dropStudentHaru, dumpHaru, weeklyAgg } from './haru-api.mjs';
 import { handleNaesinKo, naesinKoBodyLimit } from './naesin-ko-api.mjs';
+import { handleKoPapers, isKoPaperPath } from './naesin-ko-paper.mjs';
 import { handleNaesinTg, naesinTgBodyLimit } from './naesin-tg-api.mjs';
 import { handleHanja, hanjaBodyLimit, dropStudentHanja, dumpHanja } from './hanja-api.mjs';
 import { handleChunk, dropStudentChunk, pushDueChunk } from './chunk-api.mjs';
@@ -270,6 +271,16 @@ function naesinTgStore(env) {
     getTasks: () => get('naesintg:tasks'), putTasks: (v) => put('naesintg:tasks', v),
     getStudent: (c) => get('student:' + c),
     listStudentCodes: async () => (await kvListAll(env, 'student:')).map((k) => k.slice('student:'.length)),
+  };
+}
+
+function koPapers(env) {
+  if (!env.NAESIN_KO_PAPERS) return null;
+  const object=env.NAESIN_KO_PAPERS.get(env.NAESIN_KO_PAPERS.idFromName('wb-naesin-ko'));
+  return async (action,args)=>{
+    const response=await object.fetch('https://papers.internal/operate',{method:'POST',body:JSON.stringify({action,args})});
+    if (!response.ok) throw new Error('Paper storage unavailable');
+    return response.json();
   };
 }
 
@@ -773,7 +784,7 @@ export default {
          stu.apps == null → 재원생(전부 허용). 배열이면 그 목록만. 하루브레인 라우터에만 달면 외부 초6 토큰이 세 앱을 연다. */
       if (!who.admin) {
         const stuGate = await env.DB.get('student:' + who.code, 'json');
-        if (!allowedApp(stuGate, appOfPath(p))) return json(403, { error: '이 앱의 이용 대상이 아니에요.' });
+        if (!allowedApp(stuGate, isKoPaperPath(p)?'naesin-ko':appOfPath(p))) return json(403, { error: '이 앱의 이용 대상이 아니에요.' });
       }
       /* 토큰 재발급 — 승인 없이. 구 토큰은 만료 시각까지 그대로 유효하다(TTL 30일·refresh 없음이면 9/12 발급이 10/12에 반 전원 만료) */
       if (p === '/api/token/refresh' && req.method === 'POST') {
@@ -860,10 +871,9 @@ export default {
       if (p.startsWith('/api/naesin-ko/')) {
         const len = Number(req.headers.get('content-length') || 0);
         if (len > naesinKoBodyLimit(p)) return json(413, { error: '요청이 너무 커서 받을 수 없어요.' });
-        const out = await handleNaesinKo({
-          path: p, method: req.method, who, query: url.searchParams,
-          getBody: () => readJsonBody(req, naesinKoBodyLimit(p)), store: naesinKoStore(env),
-        });
+        const ctx = {path:p,method:req.method,who,query:url.searchParams,
+          getBody:()=>readJsonBody(req,naesinKoBodyLimit(p)),store:naesinKoStore(env)};
+        const out = isKoPaperPath(p) ? await handleKoPapers({...ctx,papers:koPapers(env)}) : await handleNaesinKo(ctx);
         return json(out.status, out.body);
       }
 
@@ -1184,6 +1194,7 @@ export default {
         await drop('naesinko:review:' + c);
         await drop('naesinko:exam:' + c);
         await drop('naesinko:overlay:' + c);
+        if (env.NAESIN_KO_PAPERS) await koPapers(env)('dropStudent',{student:c});
         /* 탐구브레인 — 풀이 기록(서술형 답안 포함)과 이 학생만의 시험 배정 */
         await drop('naesintg:state:' + c);
         await drop('naesintg:exam:' + c);

@@ -15,6 +15,7 @@ import { handleStudio } from './naesin-studio.mjs';
 import PACKCHECK from '../naesin/pack-check.js';
 import { handleHaru, haruBodyLimit, allowedApp, appOfPath, dumpHaru } from './haru-api.mjs';
 import { handleNaesinKo, naesinKoBodyLimit } from './naesin-ko-api.mjs';
+import { createKoPaperStore, handleKoPapers, isKoPaperPath } from './naesin-ko-paper.mjs';
 import { handleNaesinTg, naesinTgBodyLimit } from './naesin-tg-api.mjs';
 import { handleHanja, hanjaBodyLimit, dumpHanja } from './hanja-api.mjs';
 import { handleChunk } from './chunk-api.mjs';
@@ -289,6 +290,16 @@ const naesinKoRoot = () => {
   r.summaries = r.summaries || {}; r.reviews = r.reviews || {}; r.overlays = r.overlays || {};
   return r;
 };
+let localKoPaperStore;
+const koPaperDbPath=()=>path.join(process.env.DATA_DIR || path.join(ROOT,'data'),'naesin-ko-papers.sqlite');
+async function openLocalKoPapers() {
+  const filename=koPaperDbPath();
+  const {DatabaseSync}=await import('node:sqlite');
+  const storage=new DatabaseSync(filename);
+  return createKoPaperStore((statement,...values)=>storage.prepare(statement).all(...values));
+}
+const koPapers=()=>localKoPaperStore??=openLocalKoPapers();
+
 const naesinKoStore = {
   getPack: (id) => naesinKoRoot().packs[id] || null,
   putPack: (id, rec) => { naesinKoRoot().packs[id] = rec; persist(); },
@@ -698,7 +709,7 @@ const server = http.createServer(async (req, res) => {
 
       /* apps 게이트(기획서 D-6) — who 검증 직후 한 곳 (워커와 동일). apps null 은 재원생(전부), 배열은 그 목록만 */
       if (!who.admin && !allowedApp(db.students[who.code] || null,
-        INHOUSE_ONLY && INHOUSE_SHARED_APIS.has(p) ? null : appOfPath(p))) return json(res, 403, { error: '이 앱의 이용 대상이 아니에요.' });
+        INHOUSE_ONLY && INHOUSE_SHARED_APIS.has(p) ? null : isKoPaperPath(p)?'naesin-ko':appOfPath(p))) return json(res, 403, { error: '이 앱의 이용 대상이 아니에요.' });
       /* 토큰 재발급 — 구 토큰은 만료 시각까지 유효 (워커와 동일) */
       if (p === '/api/token/refresh' && req.method === 'POST') return json(res, 200, { token: await newToken(who.code, who.admin, who.adminEpoch), exp: new Date(Date.now() + TOKEN_TTL).toISOString() });
 
@@ -761,10 +772,11 @@ const server = http.createServer(async (req, res) => {
         /* 상한은 워커와 같은 함수에서 온다 — 로컬에서만 통과하거나 로컬에서만 막히는 팩이 생기면
            안 된다(기본 2MB 로는 3MB 짜리 단원 팩이 로컬에서만 413 이었다). */
         if (Number(req.headers['content-length'] || 0) > naesinKoBodyLimit(p)) { req.resume(); return json(res, 413, { error: '요청이 너무 커서 받을 수 없어요.' }); }
-        const out = await handleNaesinKo({
-          path: p, method: req.method, who, query: url.searchParams,
-          getBody: () => readBody(req, naesinKoBodyLimit(p)), store: naesinKoStore,
-        });
+        const ctx = {path:p,method:req.method,who,query:url.searchParams,
+          getBody:()=>readBody(req,naesinKoBodyLimit(p)),store:naesinKoStore};
+        const out = isKoPaperPath(p)
+          ? await handleKoPapers({...ctx,papers:async (...args)=>(await koPapers())(...args)})
+          : await handleNaesinKo(ctx);
         return json(res, out.status, out.body);
       }
 
@@ -1093,7 +1105,9 @@ const server = http.createServer(async (req, res) => {
         const c = String(code || '').trim();
         if (!/^[A-Za-z0-9-]{3,20}$/.test(c) || isReservedCode(c)) return json(res, 400, { error: '학생 코드 형식이 아닙니다' });
         const out = await deleteStudent(c);
-        return out ? json(res, 200, { ok: true, ...out }) : json(res, 404, { error: '학생 없음' });
+        if (!out) return json(res,404,{error:'학생 없음'});
+        if (fs.existsSync(koPaperDbPath())) (await koPapers())('dropStudent',{student:c});
+        return json(res,200,{ok:true,...out});
       }
 
       if (p === '/api/admin/parentlink' && req.method === 'POST') {

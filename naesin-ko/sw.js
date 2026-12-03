@@ -25,6 +25,7 @@ self.addEventListener('fetch', (e) => {
   /* API·팩 데이터는 절대 캐시하지 않는다 — 구매 콘텐츠는 no-store(기획서 §10),
      학습 기록은 캐시되면 오래된 값으로 굳는다. */
   if (url.pathname.startsWith('/api/')) return;
+  if (/\/papers\.(?:html|js|css)$/.test(url.pathname)) return;
 
   if (e.request.mode === 'navigate') {
     e.respondWith(
