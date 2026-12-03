@@ -60,6 +60,57 @@ export function isRequired(env, auth, profile) {
     profile && Number(profile.login_enabled) === 1;
 }
 function configured(profile) { return !!profile && /^[a-f0-9]{64}$/.test(profile.pin_hash) && /^(?:[a-f0-9]{32}|[a-f0-9]{64})$/.test(profile.pin_salt); }
+export function isAllowedPaperTeacher(env, staffId) {
+  return typeof staffId === 'string' && SAFE_ID.test(staffId) &&
+    String(env.WB_KO_PAPER_TEACHER_IDS || '').split(',').some(id => id.trim() === staffId);
+}
+async function staffLoginProfile(env, loginId) {
+  return env.DB.prepare('SELECT p.*,l.must_change AS must_change,l.initial_expires_at AS initial_expires_at FROM staff_login_ids l ' +
+    'JOIN staff_private_profiles p ON p.app=l.app AND p.staff_id=l.staff_id WHERE l.app=? AND l.login_id=? LIMIT 1').bind('task', loginId).first();
+}
+async function readActivePaperStaff(env, staffId) {
+  const row = await env.DB.prepare('SELECT data FROM staff WHERE app=? AND id=? LIMIT 1').bind('task', staffId).first();
+  const data = row && parsed(row);
+  return data?.name && !data.deleted && data.active !== false ? data : null;
+}
+async function verifyStaffLoginPin(env, profile, pin, allow) {
+  if (!profile || !allow || !configured(profile) || !Number(profile.login_enabled) || taskManagerIdSet(env).has(String(profile.staff_id))) {
+    await deriveStaffPinHash(pin, '0'.repeat(32), env.WB_STAFF_PIN_PEPPER);
+    return 401;
+  }
+  // 같은 계정의 시도권을 두 로그인 경로에서 공유한다.
+  const staffId = String(profile.staff_id);
+  const attempt = await env.DB.prepare('UPDATE staff_login_ids SET failures=failures+1,' +
+    'locked=CASE WHEN failures+1>=5 THEN 1 ELSE 0 END,attempt_revision=attempt_revision+1 ' +
+    'WHERE app=? AND staff_id=? AND locked=0 RETURNING failures,attempt_revision').bind('task', staffId).first();
+  if (!attempt) return 423;
+  const candidate = await deriveStaffPinHash(pin, profile.pin_salt, env.WB_STAFF_PIN_PEPPER, Number(profile.pin_iterations));
+  if (!safeEqual(candidate, profile.pin_hash)) return 401;
+  await env.DB.prepare('UPDATE staff_login_ids SET failures=0,locked=0 WHERE app=? AND staff_id=? AND attempt_revision=?')
+    .bind('task', staffId, attempt.attempt_revision).run();
+  return 200;
+}
+
+export async function paperTeacherPinIsCurrent(env, staffId, revision) {
+  if (!staffWorkLoginEnabled(env) || !isAllowedPaperTeacher(env, staffId) || taskManagerIdSet(env).has(staffId)) return false;
+  const row = await env.DB.prepare('SELECT p.credential_revision,p.login_enabled,l.must_change FROM staff_login_ids l ' +
+    'JOIN staff_private_profiles p ON p.app=l.app AND p.staff_id=l.staff_id WHERE l.app=? AND l.staff_id=?').bind('task', staffId).first();
+  return Boolean(row && Number(row.credential_revision) === revision && Number(row.login_enabled) && !Number(row.must_change) && await readActivePaperStaff(env, staffId));
+}
+
+export async function verifyPaperTeacherPin(env, loginId, pin) {
+  if (!staffWorkLoginEnabled(env) || typeof env.WB_STAFF_PIN_PEPPER !== 'string' || env.WB_STAFF_PIN_PEPPER.length < 32) return { status: 503 };
+  if (typeof loginId !== 'string' || loginId.length > 64 || typeof pin !== 'string' || !PIN_RE.test(pin)) return { status: 400 };
+  const profile = await staffLoginProfile(env, staffLoginId(loginId));
+  const staffId = profile?.staff_id;
+  const staff = isAllowedPaperTeacher(env, staffId) && await readActivePaperStaff(env, staffId);
+  const status = await verifyStaffLoginPin(env, profile, pin, Boolean(staff));
+  if (status !== 200) return { status };
+  if (Number(profile.must_change)) return { status: 403 };
+  const revision = Number(profile.credential_revision);
+  if (!await paperTeacherPinIsCurrent(env, staffId, revision)) return { status: 401 };
+  return { status: 200, staffId, revision, name: staff.name };
+}
 async function readLoginRow(env, staffId) {
   try { return await env.DB.prepare('SELECT * FROM staff_login_ids WHERE app=? AND staff_id=? LIMIT 1').bind('task', staffId).first(); }
   catch { return null; } // 096 적용 전 설치에서도 기존 출근 로그인은 그대로 동작한다
@@ -316,27 +367,13 @@ export async function handleStaffLogin(env, app, body, origin, json, deps) {
   if (!loginId || loginId.length > 64 || !PIN_RE.test(pin)) return fail(json, origin, 'STAFF_LOGIN_INVALID', '아이디와 비밀번호 숫자 4자리를 입력해 주세요', 400);
   if (typeof env.WB_STAFF_PIN_PEPPER !== 'string' || env.WB_STAFF_PIN_PEPPER.length < 32) return unavailable(json, origin);
   try {
-    const profile = await env.DB.prepare('SELECT p.*,l.must_change AS must_change,l.initial_expires_at AS initial_expires_at FROM staff_login_ids l ' +
-      'JOIN staff_private_profiles p ON p.app=l.app AND p.staff_id=l.staff_id WHERE l.app=? AND l.login_id=? LIMIT 1').bind('task', loginId).first();
+    const profile = await staffLoginProfile(env, loginId);
     const staff = profile && await env.DB.prepare('SELECT data FROM staff WHERE app=? AND id=? LIMIT 1').bind('task', profile.staff_id).first();
     const staffData = staff && parsed(staff);
-    // 관리 담당자는 4자리로 관리 권한을 받지 않게 관리자 아이디(8자 이상)로만 들어온다.
-    if (!profile || !configured(profile) || !Number(profile.login_enabled) || !staffData || staffData.deleted ||
-        taskManagerIdSet(env).has(String(profile.staff_id))) {
-      await deriveStaffPinHash(pin, '0'.repeat(32), env.WB_STAFF_PIN_PEPPER); // 없는 아이디도 같은 시간이 걸리게
-      return generic();
-    }
+    const verified = await verifyStaffLoginPin(env, profile, pin, Boolean(staffData && !staffData.deleted));
+    if (verified === 423) return fail(json, origin, 'STAFF_LOGIN_LOCKED', '비밀번호를 5번 틀려 잠겼습니다. 관리자에게 잠금 풀기를 요청해 주세요', 423);
+    if (verified !== 200) return generic();
     const staffId = String(profile.staff_id), now = Date.now();
-    // 검증 전에 시도권을 원자적으로 예약한다. 5번째 실패에서 locked=1, 관리자 [잠금 풀기]만 푼다.
-    const attempt = await env.DB.prepare('UPDATE staff_login_ids SET failures=failures+1,' +
-      'locked=CASE WHEN failures+1>=5 THEN 1 ELSE 0 END,attempt_revision=attempt_revision+1 ' +
-      'WHERE app=? AND staff_id=? AND locked=0 RETURNING failures,attempt_revision').bind('task', staffId).first();
-    if (!attempt) return fail(json, origin, 'STAFF_LOGIN_LOCKED', '비밀번호를 5번 틀려 잠겼습니다. 관리자에게 잠금 풀기를 요청해 주세요', 423);
-    const candidate = await deriveStaffPinHash(pin, profile.pin_salt, env.WB_STAFF_PIN_PEPPER, Number(profile.pin_iterations));
-    if (!safeEqual(candidate, profile.pin_hash)) return generic();
-    // 맞힌 시도가 예약 때 건 잠금(5번째 시도)도 함께 푼다. 그 뒤 다른 시도가 있었으면 그대로 둔다.
-    await env.DB.prepare('UPDATE staff_login_ids SET failures=0,locked=0 WHERE app=? AND staff_id=? AND attempt_revision=?')
-      .bind('task', staffId, attempt.attempt_revision).run();
 
     let workPin = pin;
     if (Number(profile.must_change)) {

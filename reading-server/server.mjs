@@ -323,6 +323,7 @@ const naesinKoStore = {
   getTask: (s) => naesinKoRoot().tasks[s] || null,
   putTask: (s, rec) => { naesinKoRoot().tasks[s] = rec; persist(); },
   getStudent: (c) => db.students?.[c] || null,
+  listStudentCodes: () => Object.keys(db.students || {}),
 };
 
 /* 어휘브레인 저장소 어댑터 — db.hanja 만 사용(워드브레인과 같은 격리). 단어장 본문(books)과 목록(index)을 나눠 둔다.

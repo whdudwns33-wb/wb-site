@@ -12,6 +12,7 @@ import { handleStudio } from './naesin-studio.mjs';
 import { handleHaru, haruBodyLimit, allowedApp, appOfPath, dropStudentHaru, dumpHaru, weeklyAgg } from './haru-api.mjs';
 import { handleNaesinKo, naesinKoBodyLimit } from './naesin-ko-api.mjs';
 import { handleKoPapers, isKoPaperPath } from './naesin-ko-paper.mjs';
+import { handlePaperTeacherSession, isPaperTeacherOrigin, PAPER_TEACHER_SESSION_PATH, resolvePaperTeacher } from './naesin-ko-teacher-session.mjs';
 import { handleNaesinTg, naesinTgBodyLimit } from './naesin-tg-api.mjs';
 import { handleHanja, hanjaBodyLimit, dropStudentHanja, dumpHanja } from './hanja-api.mjs';
 import { handleChunk, dropStudentChunk, pushDueChunk } from './chunk-api.mjs';
@@ -308,6 +309,7 @@ function naesinKoStore(env) {
     getTask: (s) => env.DB.get('naesinko:task:' + s, 'json'),
     putTask: (s, rec) => env.DB.put('naesinko:task:' + s, JSON.stringify(rec)),
     getStudent: (c) => env.DB.get('student:' + c, 'json'),
+    listStudentCodes: async () => (await kvListAll(env, 'student:')).map(key => key.slice('student:'.length)),
   };
 }
 
@@ -777,7 +779,16 @@ export default {
         return json(out.status, out.body);
       }
 
-      const who = await auth(env, req);
+      if (p === PAPER_TEACHER_SESSION_PATH) return await handlePaperTeacherSession(req, env.TASK_PAPER_AUTH, koPapers(env));
+
+      let who = await auth(env, req);
+      if (!who && /^\/api\/naesin-ko\/admin\/papers(?:\/|$)/.test(p)) {
+        const identity = await resolvePaperTeacher(req, env.TASK_PAPER_AUTH, koPapers(env));
+        if (identity) {
+          if (req.method !== 'GET' && !isPaperTeacherOrigin(req)) return json(403, { error: '요청 출처를 확인해 주세요.' });
+          who = { admin: true, staffId: identity.staffId };
+        }
+      }
       if (!who) return json(401, { error: '로그인이 필요합니다.' });
 
       /* apps 게이트(기획서 D-6) — who 검증 직후 ★한 곳★. 모든 학생 라우트가 여기를 지난다.

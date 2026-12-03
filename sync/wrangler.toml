@@ -1,5 +1,5 @@
 name = "wb-sync"
-main = "worker.js"
+main = "worker-entry.mjs"
 compatibility_date = "2026-08-01"
 
 # 학생 개인 링크와 원장 화면이 GitHub Pages에서 열리므로 그 출처만 허용한다.

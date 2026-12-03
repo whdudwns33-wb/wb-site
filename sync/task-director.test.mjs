@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import { handleTaskDirector, hashPassword, taskDirectorSession, TASK_ADMIN_PATHS } from './task-director.js';
 import worker from './worker.js';
+import { paperTeacherIsCurrent, verifyPaperTeacher } from './paper-teacher-auth.mjs';
 class D1 {
   constructor(){this.db=new DatabaseSync(':memory:');for(const file of ['089_task_director.sql','090_task_manager_accounts.sql'])this.db.exec(readFileSync(new URL('./migrations/'+file,import.meta.url),'utf8'));}
   prepare(sql){const db=this.db; let args=[];return {bind(...values){args=values;return this;},first(){return db.prepare(sql).get(...args)||null;},all(){return {results:db.prepare(sql).all(...args)};},run(){return {meta:{changes:Number(db.prepare(sql).run(...args).changes)}};}};}
@@ -74,6 +75,23 @@ test('task assets allow local scripts while parent asset policy stays unchanged'
   assert.match(task.headers.get('Content-Security-Policy'),/script-src 'self' 'unsafe-inline'/);
   const parent=await worker.fetch(new Request('https://worker.example/'),env);
   assert.equal(parent.headers.get('Content-Security-Policy'),"default-src 'self'; script-src 'unsafe-inline'");
+});
+test('paper login reuses a designated Task manager password without issuing a Task session', async()=>{
+  const env=await fixture();env.DB.db.exec(readFileSync(new URL('./schema.sql',import.meta.url),'utf8'));
+  const db=env.DB.db;
+  env.TASK_MANAGER_STAFF_IDS_CONFIG='manager-a'; env.WB_KO_PAPER_TEACHER_IDS='manager-a';
+  db.prepare("INSERT INTO staff(app,id,owner,data,updated_at,srv_at) VALUES('task','manager-a','manager-a',?,1,1)").run(JSON.stringify({name:'합성관리자'}));
+  db.prepare('INSERT INTO task_manager_accounts(staff_id,login_id,salt,password_hash) VALUES(?,?,?,?)').run('manager-a','wb합성관리자','salt',await hashPassword('initial-test','salt'));
+  assert.equal((await verifyPaperTeacher(env,'wb합성관리자','initial-test')).status,403);
+  db.prepare('UPDATE task_manager_accounts SET must_change=0 WHERE staff_id=?').run('manager-a');
+  const identity=await verifyPaperTeacher(env,'wb합성관리자','initial-test');
+  assert.equal(identity.status,200);
+  assert.equal(identity.kind,'manager');
+  assert.equal(await paperTeacherIsCurrent(env,identity),true);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM task_director_sessions').get().n,0);
+  db.prepare('UPDATE task_manager_accounts SET revision=revision+1 WHERE staff_id=?').run('manager-a');
+  assert.equal(await paperTeacherIsCurrent(env,identity),false);
+  db.close();
 });
 test('manager accounts require active configured staff, isolate passwords/keys, and keep API attribution',async()=>{
   const env=await fixture();env.DB.db.exec(readFileSync(new URL('./schema.sql',import.meta.url),'utf8'));

@@ -2,7 +2,7 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 system-ui,sans-serif}
-.top{display:flex;gap:1rem;align-items:center;justify-content:space-between;padding:.75rem max(1rem,calc((100vw - 68rem)/2));background:var(--accent);color:#fff}
+.top{display:flex;flex-wrap:wrap;gap:1rem;align-items:center;justify-content:space-between;padding:.75rem max(1rem,calc((100vw - 68rem)/2));background:var(--accent);color:#fff}
 .top a{color:inherit;font-weight:750}
 main{max-width:68rem;margin:0 auto;padding:1rem max(1rem,3.5vw) 3rem}
 h1,h2,h3{line-height:1.25;overflow-wrap:anywhere}

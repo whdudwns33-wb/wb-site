@@ -30,6 +30,11 @@ database_id = "__READING_MCP_D1_ID__"
 name = "NAESIN_KO_PAPERS"
 class_name = "NaesinKoPapers"
 
+[[services]]
+binding = "TASK_PAPER_AUTH"
+service = "wb-sync"
+entrypoint = "PaperTeacherAuth"
+
 [[migrations]]
 tag = "naesin-ko-papers-v1"
 new_sqlite_classes = ["NaesinKoPapers"]
