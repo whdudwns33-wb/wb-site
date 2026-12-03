@@ -207,6 +207,11 @@ async function refresh() {
   try {
     const [ov, pk] = await Promise.all([api('/naesin-ko/admin/overview'), api('/naesin-ko/admin/packs')]);
     if (epoch !== ADMIN_EPOCH || !TOKEN) return;
+    // 시험지에서 로그인한 경우 관리 인증이 확인된 뒤 같은 화면을 다시 연다.
+    if (new URLSearchParams(location.search).get('open') === 'paper') {
+      location.replace('/naesin-ko/papers.html?admin');
+      return;
+    }
     let reviews = [];
     try { reviews = (await api('/naesin-ko/admin/review')).reviews || []; } catch (e) { reviews = []; }
     if (epoch !== ADMIN_EPOCH || !TOKEN) return;
