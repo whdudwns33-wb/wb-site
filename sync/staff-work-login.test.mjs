@@ -7,7 +7,6 @@ import {
   deriveStaffPinHash, guardStaffWorkAccess, handleStaffProfile, handleStaffWorkSession,
   handleManagerInspectionSession, resolveManagerInspectionAuth, handleStaffLogin
 } from './staff-work-login.js';
-import { trimDevices } from './device-policy.js';
 
 class Statement {
   constructor(db, sql) { this.db = db; this.sql = sql; this.args = []; }
@@ -362,8 +361,7 @@ function loginDeps(env) {
       return json({ ok: true, token, staffId, expiresAt: Date.now() + 1000 });
     },
     revokeDeviceToken: async token => env.DB.db.prepare('UPDATE tokens SET revoked=1 WHERE token=?').run(token),
-    revokeStoredToken: async token => env.DB.db.prepare('UPDATE tokens SET revoked=1 WHERE token=?').run(token),
-    trimDevices: async () => {}
+    revokeStoredToken: async token => env.DB.db.prepare('UPDATE tokens SET revoked=1 WHERE token=?').run(token)
   };
 }
 async function staffLogin(env, extra) {
@@ -529,33 +527,7 @@ test('a new device token is cleaned up when something fails after it was issued'
   });
 });
 
-test('a login with three devices connected keeps the newest three only after it succeeds', async () => {
-  const env = await fixture();
-  await withNow(now, async () => {
-    await admin(env, 'set_login', teacher.id);
-    const insert = env.DB.db.prepare('INSERT INTO tokens VALUES(?,?,?,?,0)');
-    insert.run('task', 'old-pad', teacher.id, now - 2000); insert.run('task', 'old-phone', teacher.id, now - 1000);
-    insert.run('task', 'other-teacher', 'teacher-b', 1);
-    const live = id => env.DB.db.prepare('SELECT token FROM tokens WHERE staff_id=? AND revoked=0').all(id).map(r => r.token);
-    const deps = loginDeps(env);
-    deps.trimDevices = (id, keep) => trimDevices(env, 'task', id, keep);
-    // 출근이 실패하면 새 연결만 지우고 기존 세 기기는 그대로 둔다.
-    env.DB.db.exec("DELETE FROM app_data_generations");
-    const failed = await handleStaffLogin(env, 'task', { app: 'task', action: 'login', loginId: 'wbteacher-a', pin }, '*', json, deps);
-    assert.equal((await failed.json()).ok, false);
-    assert.deepEqual(live(teacher.id).sort(), ['device-teacher-a', 'old-pad', 'old-phone']);
-    env.DB.db.exec("INSERT INTO app_data_generations VALUES('task',2)");
-    const response = await handleStaffLogin(env, 'task', { app: 'task', action: 'login', loginId: 'wbteacher-a', pin }, '*', json, deps);
-    assert.equal(response.status, 200);
-    const { token } = await response.json();
-    const left = live(teacher.id);
-    assert.equal(left.length, 3);
-    assert.ok(left.includes(token) && !left.includes('old-pad') && left.includes('old-phone') && left.includes('device-teacher-a'));
-    assert.ok(live('teacher-b').includes('other-teacher'));
-  });
-});
-
-test('actual worker id login with three devices connected trims to the newest three', async () => {
+test('a login with three devices connected adds this device without cutting any other', async () => {
   const env = await fixture();
   env.DB.db.exec(`CREATE TABLE bootstrap_codes (app TEXT NOT NULL, code_hash TEXT NOT NULL, staff_id TEXT NOT NULL,
     created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, consumed_at INTEGER, revoked INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (app, code_hash))`);
@@ -564,13 +536,19 @@ test('actual worker id login with three devices connected trims to the newest th
     const insert = env.DB.db.prepare('INSERT INTO tokens VALUES(?,?,?,?,0)');
     insert.run('task', 'sha256:' + 'a'.repeat(64), teacher.id, now - 2000); insert.run('task', 'sha256:' + 'b'.repeat(64), teacher.id, now - 1000);
     const live = () => env.DB.db.prepare("SELECT token FROM tokens WHERE app='task' AND staff_id='teacher-a' AND revoked=0").all().map(r => r.token);
-    assert.equal(live().length, 3);
-    const response = await worker.fetch(new Request('https://test.invalid/staff-login', { method: 'POST',
+    const login = () => worker.fetch(new Request('https://test.invalid/staff-login', { method: 'POST',
       headers: { 'content-type': 'application/json' }, body: JSON.stringify({ app: 'task', action: 'login', loginId: 'wbteacher-a', pin }) }), env, {});
+    assert.equal(live().length, 3);
+    // 출근이 실패하면 새 연결만 지우고 기존 세 기기는 그대로다(실제 Worker 교환 경로).
+    env.DB.db.exec("DELETE FROM app_data_generations");
+    assert.notEqual((await login()).status, 200);
+    assert.equal(live().length, 3);
+    env.DB.db.exec("INSERT INTO app_data_generations VALUES('task',2)");
+    const response = await login();
     const data = await response.json();
     assert.equal(response.status, 200, JSON.stringify(data));
     const left = live();
-    assert.equal(left.length, 3);
-    assert.ok(!left.includes('sha256:' + 'a'.repeat(64)) && left.includes('sha256:' + 'b'.repeat(64)) && left.includes('device-teacher-a'));
+    assert.equal(left.length, 4);
+    assert.ok(['sha256:' + 'a'.repeat(64), 'sha256:' + 'b'.repeat(64), 'device-teacher-a'].every(token => left.includes(token)));
   });
 });

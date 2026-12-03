@@ -306,7 +306,7 @@ export async function handleStaffWorkSession(env, app, body, origin, auth, json)
  * 아이디 + 4자리 PIN 로그인. 맞으면 이 기기를 그 직원 기기로 연결하고(QR과 같은 토큰) 출근 로그인까지 한다.
  * 실패·잠금은 staff_login_ids 에서 출근 PIN과 따로 센다. 출근이 안 되면 방금 연결한 기기를 다시 끊는다.
  * deps: previousTokenHash(staffId, hashes) · issueDeviceToken(staffId, previousHash, opts) → /exchange 응답 ·
- * revokeDeviceToken(token) · revokeStoredToken(hash) · trimDevices(staffId, keepToken) · resolveAuth.
+ * revokeDeviceToken(token) · revokeStoredToken(hash) · resolveAuth.
  */
 export async function handleStaffLogin(env, app, body, origin, json, deps) {
   const generic = () => fail(json, origin, 'STAFF_LOGIN_FAILED', '아이디 또는 비밀번호가 다릅니다', 401);
@@ -361,7 +361,7 @@ export async function handleStaffLogin(env, app, body, origin, json, deps) {
       ? body.previousTokenHashes.filter(h => typeof h === 'string' && /^[a-f0-9]{64}$/.test(h)).slice(0, 10) : [];
     // 같은 기기의 기존 연결은 출근까지 성공한 뒤에 끊는다(실패하면 기존 연결이 그대로 남는다).
     const previousHash = await deps.previousTokenHash(staffId, hashes);
-    // 세 기기가 차 있어도 먼저 연결하고, 로그인·출근이 다 끝난 뒤에만 오래된 연결을 정리한다(2026-12-03 대표).
+    // 아이디·비밀번호를 맞힌 로그인은 기기 3대 한도에 막히지 않는다. 다른 기기는 끊지 않아 그 기기의 기록이 지워지지 않는다(2026-12-03 대표).
     const exchanged = await deps.issueDeviceToken(staffId, previousHash, { keepPrevious: true, ignoreLimit: true });
     if (!exchanged.ok) return exchanged;
     const device = await exchanged.json();
@@ -377,7 +377,6 @@ export async function handleStaffLogin(env, app, body, origin, json, deps) {
         return json({ ok: false, code: workResult.code || 'STAFF_LOGIN_WORK_FAILED', error: workResult.error || '출근을 기록하지 못했습니다. 다시 로그인해 주세요' }, work.ok ? 409 : work.status, origin);
       }
       if (previousHash) await deps.revokeStoredToken(previousHash);
-      await deps.trimDevices(staffId, device.token);
       return json({ ok: true, staffId, token: device.token, expiresAt: device.expiresAt, authRole: 'staff',
         workSession: workResult.workSession || '' }, 200, origin);
     } catch (error) {

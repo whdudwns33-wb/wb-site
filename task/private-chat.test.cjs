@@ -176,7 +176,7 @@ test('C3 live init listeners pass original trusted/untrusted wheel/touch/key/poi
   const before=received.length;listeners.get('scroll')[0].fn({type:'scroll',isTrusted:true});assert.equal(received.length,before);
 });
 
-function transportFixture(opts={}) {
+function transportFixture() {
   const vm=require('node:vm'), core=require('./staff-work-session-core.js');
   const html=fs.readFileSync(path.join(__dirname,'index.html'),'utf8');
   const post=html.match(/async post\(path, body, isCurrent\) \{[\s\S]*?\n  \},/)[0];
@@ -187,11 +187,10 @@ function transportFixture(opts={}) {
     shouldGateStaffWork:()=>false,fetch:async()=>responder(),
     lockStaffWork:()=>{stats.worklock++;},resetPersonCache:()=>{stats.reset++;business.cache='';business.unsent='';business.device=false;},
     classifyPersonLinkError:()=>({kind:'auth_required'}),closeModal:()=>{},render:()=>{},location:{reload:()=>{stats.reload++;}},
-    personAccessProblem:null,__auth:()=>auth,AbortController,setTimeout,clearTimeout,
-    hasSensitiveManagerCache:()=>!opts.teacher,setStaffWorkToken:()=>{},state:{settings:{myToken:'synthetic-device'}},save:()=>{stats.save=(stats.save||0)+1;}});
+    personAccessProblem:null,__auth:()=>auth,AbortController,setTimeout,clearTimeout});
   vm.runInContext(rejection+';globalThis.transport={auth:__auth,'+post+'};',context);
   const response=(status,data)=>({status,json:async()=>data});
-  return {post:body=>context.transport.post('/private-chat',body),stats,context,business,auth:()=>auth,
+  return {post:body=>context.transport.post('/private-chat',body),stats,business,auth:()=>auth,
     switch:()=>{auth={mode:'person',id:'B',token:crypto.randomUUID()};},respond:fn=>{responder=fn;},response};
 }
 
@@ -208,13 +207,6 @@ test('C1 actual sync.post keeps business auth/cache for private PIN/session/room
   }
   const t=transportFixture();t.respond(()=>t.response(409,{ok:false,code:'STAFF_WORK_LOGIN_REQUIRED'}));
   await assert.rejects(t.post({auth:t.auth()}));assert.deepEqual(t.stats,{worklock:1,reset:0,reload:0});
-});
-
-test('a teacher device whose connection was cut keeps its unsent records and only drops the token',async()=>{
-  const t=transportFixture({teacher:true});t.respond(()=>t.response(401,{ok:false,code:'PERSON_AUTH_REJECTED'}));
-  await assert.rejects(t.post({auth:t.auth()}));
-  assert.equal(t.stats.reset,0);assert.equal(t.stats.reload,1);assert.equal(t.stats.save,1);
-  assert.equal(t.business.unsent,'합성 업무 미전송');assert.equal(t.context.state.settings.myToken,'');
 });
 
 test('C1 actual sync.post discards delayed A rejection before transport cleanup of new B auth/cache',async()=>{

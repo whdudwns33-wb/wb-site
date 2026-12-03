@@ -90,7 +90,7 @@ import { handleFeedbackPolish } from './feedback-polish.js';
 import { handleRoster } from './roster.js';
 import { isOperationsReader, handleOperationsRead } from './operations-reader.js';
 import { isPeerLessonReader, handlePeerLessonRead } from './peer-lesson-read.js';
-import { deviceCutoff, handlePersonalDevices, trimDevices } from './device-policy.js';
+import { deviceCutoff, handlePersonalDevices } from './device-policy.js';
 import { handleStudentChange } from './student-change.js';
 import { handleAdminDirective } from './admin-directive.js';
 import { handleTeacherLiveRequest } from './teacher-live-request.js';
@@ -2254,7 +2254,6 @@ function loginDeviceDeps(env, app, okOrigin) {
       { staffId, code: await issueLoginCode(env, app, staffId) }, okOrigin,
       { previousHash, keepPrevious: !!options.keepPrevious, studentRevision: options.studentRevision, ignoreLimit: !!options.ignoreLimit }),
     revokeStoredToken: async hash => env.DB.prepare('UPDATE tokens SET revoked=1 WHERE app=? AND token=?').bind(app, String(hash || '')).run(),
-    trimDevices: async (staffId, keepToken) => trimDevices(env, app, staffId, tokenStorageValue(await sha256Hex(String(keepToken || '')))),
     revokeDeviceToken: async token => env.DB.prepare('UPDATE tokens SET revoked=1 WHERE app=? AND token=?')
       .bind(app, tokenStorageValue(await sha256Hex(String(token || '')))).run()
   };
@@ -2301,7 +2300,7 @@ async function handleExchange(env, app, body, origin, internal = {}) {
       'AND (created_at>=? OR substr(token,1,7)<>?) AND token<>?)<3)' +
       // 학생 아이디 로그인: 검증한 비밀번호 버전이 그대로일 때만 같은 트랜잭션에서 연결·기기 정리를 한다.
       (studentRevision === null ? '' : ' AND EXISTS (SELECT 1 FROM consult_student_logins WHERE student_id=? AND revision=?)')
-    // ignoreLimit: 아이디 로그인은 한도를 넘겨 먼저 연결하고, 로그인·출근이 끝난 뒤 trimDevices 로 3대에 맞춘다.
+    // ignoreLimit: 아이디·비밀번호를 맞힌 로그인은 기기 3대 한도에 막히지 않는다(다른 기기는 끊지 않는다).
     ).bind(consumeMarker, app, codeHash, staffId, consumedAt, app, internal.ignoreLimit ? '' : 'task', app, staffId, cutoff, 'sha256:', previousHash,
       ...(studentRevision === null ? [] : [staffId, studentRevision])),
     env.DB.prepare(
