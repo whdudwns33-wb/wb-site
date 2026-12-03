@@ -7,6 +7,7 @@ import {
   deriveStaffPinHash, guardStaffWorkAccess, handleStaffProfile, handleStaffWorkSession,
   handleManagerInspectionSession, resolveManagerInspectionAuth, handleStaffLogin
 } from './staff-work-login.js';
+import { revokeOldestDevice } from './device-policy.js';
 
 class Statement {
   constructor(db, sql) { this.db = db; this.sql = sql; this.args = []; }
@@ -524,5 +525,25 @@ test('a new device token is cleaned up when something fails after it was issued'
     assert.equal(response.status, 503);
     const live = env.DB.db.prepare("SELECT COUNT(*) AS n FROM tokens WHERE staff_id='teacher-a' AND token LIKE 'login-%' AND revoked=0").get();
     assert.equal(live.n, 0);
+  });
+});
+
+test('a login with three devices already connected frees only the oldest one', async () => {
+  const env = await fixture();
+  await withNow(now, async () => {
+    await admin(env, 'set_login', teacher.id);
+    const insert = env.DB.db.prepare('INSERT INTO tokens VALUES(?,?,?,?,0)');
+    insert.run('task', 'old-pad', teacher.id, now - 2000); insert.run('task', 'old-phone', teacher.id, now - 1000);
+    insert.run('task', 'other-teacher', 'teacher-b', 1);
+    const live = id => env.DB.db.prepare('SELECT token FROM tokens WHERE staff_id=? AND revoked=0 ORDER BY created_at').all(id).map(r => r.token);
+    const deps = loginDeps(env), issue = deps.issueDeviceToken;
+    deps.issueDeviceToken = async id => live(id).length >= 3 ? json({ ok: false, code: 'DEVICE_LIMIT' }, 409) : issue(id);
+    deps.revokeOldestDevice = (id, keep) => revokeOldestDevice(env, 'task', id, keep);
+    const response = await handleStaffLogin(env, 'task', { app: 'task', action: 'login', loginId: 'wbteacher-a', pin }, '*', json, deps);
+    assert.equal(response.status, 200);
+    const left = live(teacher.id);
+    assert.equal(left.length, 3);
+    assert.ok(!left.includes('old-pad') && left.includes('old-phone') && left.includes('device-teacher-a'));
+    assert.ok(live('teacher-b').includes('other-teacher'));
   });
 });

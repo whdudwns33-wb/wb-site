@@ -90,7 +90,7 @@ import { handleFeedbackPolish } from './feedback-polish.js';
 import { handleRoster } from './roster.js';
 import { isOperationsReader, handleOperationsRead } from './operations-reader.js';
 import { isPeerLessonReader, handlePeerLessonRead } from './peer-lesson-read.js';
-import { deviceCutoff, handlePersonalDevices } from './device-policy.js';
+import { deviceCutoff, handlePersonalDevices, revokeOldestDevice } from './device-policy.js';
 import { handleStudentChange } from './student-change.js';
 import { handleAdminDirective } from './admin-directive.js';
 import { handleTeacherLiveRequest } from './teacher-live-request.js';
@@ -2254,6 +2254,7 @@ function loginDeviceDeps(env, app, okOrigin) {
       { staffId, code: await issueLoginCode(env, app, staffId) }, okOrigin,
       { previousHash, keepPrevious: !!options.keepPrevious, studentRevision: options.studentRevision }),
     revokeStoredToken: async hash => env.DB.prepare('UPDATE tokens SET revoked=1 WHERE app=? AND token=?').bind(app, String(hash || '')).run(),
+    revokeOldestDevice: (staffId, keepHash) => revokeOldestDevice(env, app, staffId, keepHash),
     revokeDeviceToken: async token => env.DB.prepare('UPDATE tokens SET revoked=1 WHERE app=? AND token=?')
       .bind(app, tokenStorageValue(await sha256Hex(String(token || '')))).run()
   };

@@ -5,6 +5,14 @@ export function deviceCutoff(env, app, now = Date.now()) {
     ? fixed : now - 90 * 86400000;
 }
 
+// 기기 한도(handleExchange)와 같은 기준으로 세는 연결 가운데 가장 오래된 하나를 끊는다. 이 기기의 기존 연결(keepHash)은 남긴다.
+export function revokeOldestDevice(env, app, staffId, keepHash) {
+  return env.DB.prepare(
+    'UPDATE tokens SET revoked=1 WHERE app=? AND staff_id=? AND token=(SELECT token FROM tokens WHERE app=? AND staff_id=? AND revoked=0 ' +
+    'AND (created_at>=? OR substr(token,1,7)<>?) AND token<>? ORDER BY created_at, token LIMIT 1)'
+  ).bind(app, staffId, app, staffId, deviceCutoff(env, app), 'sha256:', String(keepHash || '')).run();
+}
+
 export async function handlePersonalDevices(env, app, body, origin, auth, json, digest) {
   if (app !== 'task' || !auth || body.auth?.mode !== 'person' ||
       !auth.id || body.auth.id !== auth.id) {
