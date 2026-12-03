@@ -140,7 +140,7 @@ export async function enqueueFor(env, auth, settings, c, id, previous, data) {
         const mergedTrack = CORE.syncTrack(kind, merged);
         const auto = settings.hubspot.autoSync || (mergedTrack === 'quick' && settings.hubspot.autoApproveQuick);
         const mergedStatus = auto ? open.status : 'pending';
-        await env.DB.prepare("UPDATE crm_sync_queue SET payload=?,track=?,status=?,decided_at=NULL,decided_by=NULL,updated_at=MAX(?,updated_at+1) WHERE id=? AND status IN ('pending','approved')")
+        await env.DB.prepare("UPDATE crm_sync_queue SET payload=?,track=?,status=CASE WHEN decided_by IS NOT NULL THEN 'pending' ELSE ? END,decided_at=NULL,decided_by=NULL,updated_at=MAX(?,updated_at+1) WHERE id=? AND status IN ('pending','approved')")
           .bind(JSON.stringify(merged), mergedTrack, mergedStatus, now, open.id).run();
         n++;
         return;

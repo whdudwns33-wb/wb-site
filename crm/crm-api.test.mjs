@@ -1006,7 +1006,7 @@ test('push — 승인된 큐를 HubSpot 에 쓴다: 연락처 생성(중복 검�
   assert.deepEqual([l4.memo, l4.hubspot.contactId], ['처음 메모', '4444']);
 });
 
-test('push — 매핑 없는 딜은 failed(UNMAPPED), 재시도(retry)는 approved 로, 429 는 멈추고 큐를 남긴다, 지운 리드는 실패', async () => {
+test('push — 매핑 없는 딜은 failed(UNMAPPED), 매핑을 추가하면 다시 검토로, 429 는 멈추고 큐를 남긴다, 지운 리드는 실패', async () => {
   const hs = fakeHubspot();
   const env = envFor(hs);
   const admin = await setupAdmin(env);
@@ -1021,7 +1021,9 @@ test('push — 매핑 없는 딜은 failed(UNMAPPED), 재시도(retry)는 approv
   assert.ok(/UNMAPPED/.test(q.items[0].error));
   await saveMapping(env, admin, hs);
   const retry = await call(env, 'POST', '/api/hubspot/queue', { token: admin, body: { op: 'retry', ids: [q.items[0].id] } });
-  assert.equal(retry.body.changed, 1);
+  assert.equal(retry.body.review, 1);
+  assert.equal((await call(env, 'POST', '/api/hubspot/push', { token: admin, body: {} })).body.done, 0);
+  await approveQueue(env, admin, [q.items[0].id]);
   assert.equal((await call(env, 'POST', '/api/hubspot/push', { token: admin, body: {} })).body.done, 1);
   // 429
   hs.routes['PATCH /crm/v3/objects/contacts/*'] = () => new Response(JSON.stringify({ message: 'rate limit' }), { status: 429 });
@@ -1521,7 +1523,8 @@ test('자동 동기화 상태 — 센터앱 관리 대기는 별도 집계하고
   assert.equal(first.automation.error, '');
   assert.ok(first.automation.lastSuccessAt > 0);
   assert.equal(first.automation.lastResult.push.portalHeld, 2);
-  assert.deepEqual((await queue(env, admin, '?leadId=portal-held')).items, before, '센터 관리 대기를 승인·반려·수정하지 않는다');
+  const queueState = items => items.map(({ preview, version, ...item }) => item);
+  assert.deepEqual(queueState((await queue(env, admin, '?leadId=portal-held')).items), queueState(before), '센터 관리 대기를 승인·반려·수정하지 않는다');
   assert.equal(hs.calls.filter(c => ['POST', 'PATCH', 'DELETE'].includes(c.method) && /\/objects\/(contacts|deals|notes)(\/[^/]+)?$/.test(c.path)).length, 0, '센터 고객 원본에 쓰지 않는다');
 
   env.DB.database.prepare("UPDATE crm_sync_queue SET status='failed',error='UNCERTAIN: 외부 반영 결과 확인 필요' WHERE id=?").run(before[0].id);
@@ -1960,4 +1963,78 @@ test('2차 검수 — 개별·전체 승인은 화면이 본 판만 처리한다
   env.DB.database.prepare("UPDATE crm_documents SET data=json_set(data,'$.name','가상수정') WHERE collection='leads' AND id='unseen'").run();
   assert.equal((await submit('approve', [target])).body.stale, 1);
   assert.equal((await submit('approveAll', await read())).body.changed, 4);
+});
+
+test('3차 검수 — 상태별로 대기 301건 전체를 읽고 완료 목록은 제한한다', async () => {
+  const env = envFor(), admin = await setupAdmin(env);
+  const insert = env.DB.database.prepare("INSERT INTO crm_sync_queue(id,kind,track,lead_id,status,payload,created_at,updated_at,created_by) VALUES(?,'contact','quick','queue-fixture',?,'{}',?,?,'admin')");
+  for (let i = 0; i < 501; i++) insert.run('q_fixture_' + i, i < 301 ? 'pending' : 'done', i + 1, i + 1);
+  const pending = await queue(env, admin, '?status=pending');
+  assert.equal(pending.items.length, 301);
+  assert.equal(pending.items.at(-1).id, 'q_fixture_0');
+  assert.equal((await queue(env, admin, '?status=done&limit=200')).items.length, 200);
+});
+
+test('3차 검수 — 크레딧이 바뀐 연락처 판은 거절하고 실제 HubSpot 속성은 승인 미리보기와 같다', async () => {
+  const hs = fakeHubspot({ 'GET /crm/v3/properties/contacts': () => ({
+    results: ['wb_credit_balance', 'wb_partner', 'wb_referrer_contact_id'].map(name => ({ name }))
+  }) }), env = envFor(hs), admin = await setupAdmin(env);
+  await saveMapping(env, admin, hs);
+  await putDoc(env, admin, 'leads', 'preview-fixture', lead());
+  const read = async () => (await queue(env, admin, '?status=pending')).items;
+  const before = (await read()).find(i => i.kind === 'contact');
+  env.DB.database.prepare("INSERT INTO crm_documents(collection,id,data,updated_at,updated_by,deleted) VALUES('credits','credit-fixture',?,1,'admin',0)")
+    .run(JSON.stringify({leadId:'preview-fixture', amount:23}));
+  env.DB.database.prepare("INSERT INTO crm_hs_links(contact_id,lead_id,linked_at) VALUES('105','referrer-fixture',1)").run();
+  env.DB.database.prepare("INSERT INTO crm_documents(collection,id,data,updated_at,updated_by,deleted) VALUES('partners','partner-fixture',?,1,'admin',0)")
+    .run(JSON.stringify({ name: '가상파트너' }));
+  env.DB.database.prepare("UPDATE crm_documents SET data=json_set(data,'$.partnerId','partner-fixture','$.referrerLeadId','referrer-fixture') WHERE collection='leads' AND id='preview-fixture'").run();
+  await putDoc(env, admin, 'activities', 'note-fixture', { leadId: 'preview-fixture', type: 'msg', at: '2026-12-03', text: '합성 상담 기록' });
+  const fresh = await read();
+  const contact = fresh.find(i => i.kind === 'contact');
+  const submit = items => call(env, 'POST', '/api/hubspot/queue', { token: admin, body: { op: 'approveAll', items: items.map(({id,version}) => ({id,version})) } });
+  assert.equal((await submit([before])).body.stale, 1);
+  assert.equal(contact.preview.writes?.contactCreate.wb_credit_balance, '23');
+  assert.equal(contact.preview.writes.contactCreate.wb_partner, '가상파트너');
+  assert.equal(contact.preview.writes.contactCreate.wb_referrer_contact_id, '105');
+  assert.equal((await submit(fresh)).body.changed, 3);
+  assert.equal((await flushQueue(env, 5)).done, 3);
+  for (const [kind, props] of [
+    ['contacts', contact.preview.writes.contactCreate],
+    ['deals', fresh.find(i => i.kind === 'deal').preview.writes.dealCreate],
+    ['notes', fresh.find(i => i.kind === 'note').preview.writes.note]
+  ]) {
+    assert.deepEqual(hs.calls.find(c => c.method === 'POST' && c.path === '/crm/v3/objects/' + kind).body.properties, props);
+  }
+});
+
+test('3차 검수 — 자동화 중 수동 승인 줄에 수정이 합쳐지면 새 판을 검토한다', async () => {
+  const { env, admin } = await syncSetup();
+  await putDoc(env, admin, 'leads', 'manual-fixture', lead());
+  assert.equal((await approveQueue(env, admin)).body.changed, 2);
+  assert.equal((await syncCall(env, admin, { enabled: true })).status, 200);
+  const original = await storedLead(env, 'manual-fixture');
+  const edited = await putDoc(env, admin, 'leads', 'manual-fixture', lead({ name: '가상수정' }), { expectedUpdatedAt: original.updated_at });
+  assert.equal(edited.body.results[0].queued, 1);
+  const contact = (await queue(env, admin, '?leadId=manual-fixture')).items.find(i => i.kind === 'contact');
+  assert.equal(contact.status, 'pending');
+  assert.equal(contact.preview.writes.contactCreate.firstname, '가상수정');
+});
+
+test('3차 검수 — 승인 뒤 딜 매핑이 바뀌면 새 단계로 보내기 전에 다시 검토한다', async () => {
+  const hs = fakeHubspot(), env = envFor(hs), admin = await setupAdmin(env);
+  const map = await saveMapping(env, admin, hs);
+  await putDoc(env, admin, 'leads', 'mapping-fixture', lead());
+  await approveQueue(env, admin);
+  map.inspection.stageMap.inquiry = 'fixture-revised-stage';
+  await putDoc(env, admin, 'settings', 'main', { hubspot: { enabled: true, map } });
+  assert.equal((await flushQueue(env, 5)).done, 1);
+  assert.ok(!hs.calls.some(c => c.method === 'POST' && c.path === '/crm/v3/objects/deals'));
+  const [deal] = (await queue(env, admin, '?status=pending')).items;
+  assert.match(deal.error, /다시 검토/);
+  assert.equal(deal.preview.writes.dealCreate.dealstage, 'fixture-revised-stage');
+  await approveQueue(env, admin);
+  assert.equal((await flushQueue(env, 5)).done, 1);
+  assert.deepEqual(hs.calls.find(c => c.method === 'POST' && c.path === '/crm/v3/objects/deals').body.properties,
+    deal.preview.writes.dealCreate);
 });

@@ -224,7 +224,7 @@ export function createClient(options) {
 
   async function createNote(bodyHtml, timestampMs, contactId) {
     const body = {
-      properties: { hs_timestamp: String(Number(timestampMs) || Date.now()), hs_note_body: str(bodyHtml).slice(0, 60000) },
+      properties: noteProperties(bodyHtml, timestampMs),
       associations: [{ to: { id: str(contactId) }, types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId: ASSOC_NOTE_TO_CONTACT }] }]
     };
     return normalizeObject(await request('POST', '/crm/v3/objects/notes', body));
@@ -412,6 +412,10 @@ export function dealName(lead, pipeline) {
 }
 
 /** 기록 → 노트 본문(HTML). 누가·언제·무엇을. */
+export function noteProperties(bodyHtml, timestampMs) {
+  return { hs_timestamp: String(Number(timestampMs) || Date.now()), hs_note_body: str(bodyHtml).slice(0, 60000) };
+}
+
 export function noteBody(activity, byName) {
   const a = isObj(activity) ? activity : {};
   const head = ['[' + (CORE.ACTIVITY_LABEL[a.type] || a.type) + ']', a.result ? CORE.RESULT_LABEL[a.result] || a.result : '',

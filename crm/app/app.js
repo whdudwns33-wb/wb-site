@@ -851,9 +851,9 @@ async function loadHubspotPanel(force) {
     const s = await api('/api/hubspot/status');
     if (session !== activeSession) return;
     ui.hs.status = s; ui.hs.counts = s.queue;
-    const q = await api('/api/hubspot/queue?limit=200');
+    const queues = await Promise.all(C.SYNC_STATUS.map(status => api('/api/hubspot/queue?status=' + status + '&limit=200')));
     if (session !== activeSession) return;
-    ui.hs.queue = q.items; ui.hs.counts = q.counts;
+    ui.hs.queue = queues.flatMap(q => q.items); ui.hs.counts = queues[0].counts;
     if (s.connected && !ui.hs.props) { try { const props = await api('/api/hubspot/properties'); if (session === activeSession) ui.hs.props = props; } catch (e) { if (session === activeSession) ui.hs.props = { error: e.message }; } }
   } catch (e) { if (session === activeSession) ui.hs.err = e.message; }
   finally {
@@ -936,19 +936,20 @@ function viewHubspot() {
 function hubspotQueueRows() {
   const filter = ui.hs.filter;
   return ui.hs.queue.filter(i => filter === 'all' || i.status === filter ||
-    (filter === 'open' && ['pending', 'approved', 'failed'].includes(i.status))).slice(0, 100);
+    (filter === 'open' && ['pending', 'approved', 'failed'].includes(i.status)));
 }
 function hubspotQueuePreview(item) {
-  const preview = item.preview;
-  if (!preview) return '';
-  const { lead, activity } = preview;
-  const values = [
-    lead.name && '보호자 ' + lead.name, lead.phone, lead.email,
-    lead.child?.name && '학생 ' + lead.child.name, lead.child?.grade, lead.child?.birth,
-    lead.channel, lead.inspection?.type, lead.inspection?.date,
-    activity?.text, activity?.at
-  ].filter(Boolean);
-  return values.length ? '<div class="small mt8">' + esc(values.join(' · ')) + '</div>' : '';
+  if (!item.preview?.writes) return '';
+  const labels = {
+    contactCreate: '연락처가 없을 때 생성', contactUpdate: '기존 연락처 수정',
+    dealCreate: '딜이 없을 때 생성', dealUpdate: '기존 딜 수정', note: '노트 생성'
+  };
+  return Object.entries(item.preview.writes).map(([kind, properties]) =>
+    '<div class="small mt8 hs-preview"><b>' + esc(labels[kind]) + '</b>' +
+    (Object.keys(properties).length ? '<ul>' + Object.entries(properties).map(([key, value]) =>
+      '<li><strong>' + esc(key) + '</strong> ' + (value === '' ? '<em>비움</em>' : esc(value)) + '</li>'
+    ).join('') + '</ul>' : '<div>전송 속성 없음</div>') + '</div>'
+  ).join('');
 }
 function autoSyncHtml(status) {
   const a = status && status.automation;
@@ -984,6 +985,15 @@ async function autoSyncAction(body) {
   } catch (e) { if (session === activeSession) ui.hs.err = e.message; }
   finally { if (session === activeSession) { ui.hs.busy = ''; render(); } }
 }
+async function approveVisibleQueue(items, activeSession) {
+  const total = { changed: 0, stale: 0, held: 0 };
+  // D1 요청당 쿼리 한도 안에서 화면에 표시된 판만 차례로 처리한다.
+  for (let start = 0; start < items.length && session === activeSession; start += 20) {
+    const result = await api('/api/hubspot/queue', { op: 'approveAll', items: items.slice(start, start + 20) });
+    for (const key of Object.keys(total)) total[key] += Number(result[key]) || 0;
+  }
+  return total;
+}
 async function hsAction(kind, arg) {
   if (ui.hs.busy) return;
   if (kind === 'queue' && arg.op === 'reject' && ui.hs.queue.some(i => arg.ids.includes(i.id) && i.status === 'failed')) {
@@ -1012,7 +1022,7 @@ async function hsAction(kind, arg) {
       toast('반영 ' + r.done + '건' + (r.failed ? ' · 실패 ' + r.failed : '') + (r.remaining ? ' · 남은 ' + r.remaining + '건(다시 누르세요)' : '') + (r.stopped ? ' · 중단: ' + r.stopped : ''));
       await loadAll();
     } else if (kind === 'queue') {
-      const r = await api('/api/hubspot/queue', arg);
+      const r = arg.op === 'approveAll' ? await approveVisibleQueue(arg.items, session) : await api('/api/hubspot/queue', arg);
       if (r.review) ui.hs.filter = 'pending';
       if (r.stale || r.review || r.held) toast([
         r.changed && '처리 ' + r.changed + '건',
@@ -1029,7 +1039,7 @@ function saveMapping() {
   const cur = Object.assign({}, settings());
   const hs = Object.assign({}, cur.hubspot || {}, { map });
   queueChange('settings', 'main', Object.assign({}, cur, { hubspot: hs }));
-  toast('매핑을 저장했습니다 — 반영 대기 중인 딜이 이 매핑으로 갑니다');
+  toast('매핑을 저장했습니다 — 승인한 딜의 매핑이 바뀌면 다시 검토합니다');
 }
 function setAutoQuick(on) {
   const cur = Object.assign({}, settings());

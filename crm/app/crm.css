@@ -176,6 +176,8 @@ select.in { appearance: auto; }
 .qitem { display: flex; gap: 8px; align-items: flex-start; padding: 9px 0; border-bottom: 1px solid var(--soft); font-size: 13px; flex-wrap: wrap; }
 .qitem:last-child { border-bottom: none; }
 .qitem .grow { flex: 1; min-width: 160px; }
+.hs-preview { overflow-wrap: anywhere; }
+.hs-preview ul { margin: 3px 0 0; padding-left: 18px; white-space: pre-wrap; }
 .qitem .err { color: var(--bad); font-size: 12px; white-space: pre-wrap; word-break: break-word; margin-top: 2px; }
 
 /* 로그인·모달·토스트 */
