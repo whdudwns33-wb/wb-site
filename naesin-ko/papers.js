@@ -6,7 +6,9 @@
   const levels={any:'난이도 제한 없음',basic:'기본',standard:'표준',advanced:'심화',unclassified:'미분류'};
   const state={catalog:[], students:[], paper:null, attempt:null, answers:{}, dirty:false, opening:0};
   const back=admin?'/admin/naesin-ko-admin.html':'/?app=naesin-ko';
+  const paperSession='/api/naesin-ko/paper-staff-session';
   let redirectingToLogin=false;
+  let personalSession=false;
   function openAdminLogin() {
     if (redirectingToLogin) return;
     redirectingToLogin=true;
@@ -37,16 +39,26 @@
     } catch {return null;}
   }
   async function api(path, body) {
-    const key=token();
-    if(!key)throw inlineError(401,'국어브레인에 로그인해 주세요.');
+    const key=personalSession?null:token();
+    if(!admin&&!key)throw inlineError(401,'국어브레인에 로그인해 주세요.');
     const response=await fetch('/api'+path,{method:body?'POST':'GET',cache:'no-store',
-      headers:{Authorization:'Bearer '+key,...(body?{'Content-Type':'application/json'}:{})},
+      headers:{...(key?{Authorization:'Bearer '+key}:{}),...(body?{'Content-Type':'application/json'}:{})},
       ...(body?{body:JSON.stringify(body)}:{})});
     if (admin && response.status===401) openAdminLogin();
     const value=await response.json().catch(()=>({}));
     if(!response.ok)throw inlineError(response.status,value.error||'시험지 정보를 불러오지 못했습니다.',value.availability);
     return value;
   }
+
+  $('paper-logout').addEventListener('click',async()=>{
+    const button=$('paper-logout');
+    button.disabled=true;
+    try {
+      const response=await fetch(paperSession,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'logout'})});
+      if(!response.ok)throw new Error('로그아웃하지 못했습니다. 다시 시도해 주세요.');
+      openAdminLogin();
+    } catch(error) { message('status',error.message,true); button.disabled=false; }
+  });
   function inlineError(status,text,availability) {
     return Object.assign(new Error(text),{status,availability});
   }
@@ -377,13 +389,17 @@
   $('submit').addEventListener('click',()=>save(true));
 
   async function start() {
-    if (admin && !token()) {
-      openAdminLogin();
-      return;
-    }
     try {
       if(admin) {
-        const [{packs},{students}]=await Promise.all([api('/naesin-ko/admin/papers/catalog'),api('/admin/overview')]);
+        const identity=await fetch(paperSession,{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
+        personalSession=Boolean(identity?.name);
+        if(!personalSession&&!token()){openAdminLogin();return;}
+        if(personalSession){
+          $('back').href='/naesin-ko/papers.html?admin';
+          $('paper-teacher').textContent=identity.name;
+          $('paper-account').hidden=false;
+        }
+        const [{packs},{students}]=await Promise.all([api('/naesin-ko/admin/papers/catalog'),api('/naesin-ko/admin/papers/students')]);
         state.catalog=packs;
         state.students=students.filter(student=>student.name);
         const grades=gradeOrder.filter(grade=>packs.some(pack=>pack.grade===grade));

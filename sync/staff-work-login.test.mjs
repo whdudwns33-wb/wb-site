@@ -5,7 +5,8 @@ import { DatabaseSync } from 'node:sqlite';
 import worker from './worker.js';
 import {
   deriveStaffPinHash, guardStaffWorkAccess, handleStaffProfile, handleStaffWorkSession,
-  handleManagerInspectionSession, resolveManagerInspectionAuth, handleStaffLogin
+  handleManagerInspectionSession, resolveManagerInspectionAuth, handleStaffLogin,
+  verifyPaperTeacherPin, paperTeacherPinIsCurrent,
 } from './staff-work-login.js';
 
 class Statement {
@@ -75,6 +76,26 @@ async function gate(env, token, path = '/sync', auth = teacher, extra = {}) {
   const response = await guardStaffWorkAccess(env, input, auth, path, '*', json);
   return response ? { status: response.status, data: await response.json() } : null;
 }
+
+test('paper credential verification never clocks in or issues a Task device', async () => {
+  const env = await fixture({ WB_KO_PAPER_TEACHER_IDS: 'teacher-a' });
+  const sql = env.DB.db;
+  sql.prepare('INSERT INTO staff_login_ids(app,staff_id,login_id,updated_at) VALUES(?,?,?,?)').run('task', teacher.id, 'wb합성교사', now);
+  assert.equal((await verifyPaperTeacherPin(env, 'wb합성교사', '8351')).status, 401);
+  const login = await verifyPaperTeacherPin(env, 'wb합성교사'.normalize('NFD'), pin);
+  assert.equal(login.status, 200);
+  assert.equal(login.staffId, teacher.id);
+  assert.equal(await paperTeacherPinIsCurrent(env, login.staffId, login.revision), true);
+  assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM checks').get().n, 0);
+  assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM tokens').get().n, 3);
+  assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM staff_work_sessions').get().n, 0);
+  sql.prepare('UPDATE staff_login_ids SET must_change=1 WHERE staff_id=?').run(teacher.id);
+  assert.equal((await verifyPaperTeacherPin(env, 'wb합성교사', pin)).status, 403);
+  assert.equal(await paperTeacherPinIsCurrent(env, login.staffId, login.revision), false);
+  env.WB_KO_PAPER_TEACHER_IDS = '';
+  assert.equal((await verifyPaperTeacherPin(env, 'wb합성교사', pin)).status, 401);
+  sql.close();
+});
 
 test('login records server clock, binds opaque session to durable device, and logout preserves first punches', async () => {
   const env = await fixture();

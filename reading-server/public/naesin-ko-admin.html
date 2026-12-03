@@ -23,6 +23,9 @@
     .btn.ghost{background:#fff;border:1.5px solid #c6d5c4;color:var(--green)}
     .btn.sm{min-height:34px;padding:4px 12px;font-size:13px}
     .btn:disabled{opacity:.45;cursor:default}
+    .paper-signin-form{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+    .paper-signin-form label{flex:1 1 180px;min-width:0}
+    .paper-signin-form input,.paper-signin-form button{min-height:44px}
     .tag{display:inline-block;padding:3px 9px;border-radius:999px;background:var(--soft);color:var(--acc);font-size:12px;font-weight:800}
     .tag.ok{background:#e7f6f0;color:var(--ok)}.tag.bad{background:#fff0ef;color:var(--bad)}.tag.warn{background:#fff4e6;color:var(--warn)}.tag.muted{background:#eef2ee;color:var(--muted)}
     .stats{display:flex;gap:10px;flex-wrap:wrap;margin:6px 0}
@@ -64,6 +67,7 @@
       .student-table th:nth-child(2){width:36px}
       .student-table th:last-child{width:71px}
       .student-table .btn{width:100%;min-height:42px;padding:4px}
+      .paper-signin-form label,.paper-signin-form button{flex-basis:100%}
     }
     /* 준비도 — 반 그림은 평균 하나가 아니라 분포와 '누가 위험한가'다 */
     .rdbar{display:flex;height:10px;border-radius:999px;overflow:hidden;background:#eef2ee;margin:8px 0 4px}
@@ -173,6 +177,7 @@ let ADMIN_EPOCH = 0, SCRUB = null, BOARD_LOAD = 0;
 let BOARD = { pack: null, overlay: null, scope: '' };
 let ADMIN_TAB = 'studentPanel';
 const ADMIN_TABS = [['studentPanel', '학생'], ['packPanel', '팩·시험'], ['essayPanel', '서술형'], ['classPanel', '수업']];
+const PAPER_SESSION = '/api/naesin-ko/paper-staff-session';
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -198,7 +203,39 @@ function renderLogin(msg){
   
   /* 로그인 폼은 공용 모듈이 그린다(아이디·비밀번호 기본, PIN 갈래로 전환) — reading-server/public/admin-login.js */
   $('#app').innerHTML='<div class="card" id="loginCard"><h2>강사 로그인</h2><div id="loginHost"></div></div>';
-  WBAdminLogin.mount({host:'#loginHost',message:msg||'',classes:{btn:'btn'},onToken:function(t){TOKEN=t;try{localStorage.setItem('wbr.admin.token',TOKEN);}catch(e){}refresh();}});
+  const host=$('#loginHost');
+  const shared=()=>WBAdminLogin.mount({host,message:msg||'',classes:{btn:'btn'},onToken:function(t){TOKEN=t;try{localStorage.setItem('wbr.admin.token',TOKEN);}catch(e){}refresh();}});
+  if (new URLSearchParams(location.search).get('open') !== 'paper') { shared(); return; }
+  fetch(PAPER_SESSION,{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null).then(session=>{
+    if ($('#loginHost')!==host) return;
+    if (session?.name) { location.replace('/naesin-ko/papers.html?admin'); return; }
+    if (!session?.enabled) { shared(); return; }
+    $('#btnLogout').hidden=true;
+    host.innerHTML='<p>업무지시서에서 쓰는 아이디와 비밀번호로 로그인하세요.</p>'+
+      '<form id="paperTeacherLogin" class="paper-signin-form">'+
+      '<label>아이디 <input name="username" placeholder="wb선생님이름" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="64" required></label>'+
+      '<label>비밀번호 <input name="password" type="password" autocomplete="current-password" maxlength="128" required></label>'+
+      '<button type="submit" class="btn">로그인</button></form><p id="paperTeacherError" class="err" role="alert" hidden></p>'+
+      '<p><button type="button" id="paperSharedLogin" class="btn ghost">기존 관리자 로그인</button></p>';
+    const form=host.querySelector('#paperTeacherLogin');
+    const error=host.querySelector('#paperTeacherError');
+    if (msg) { error.textContent=msg; error.hidden=false; }
+    host.querySelector('#paperSharedLogin').onclick=shared;
+    form.onsubmit=async event=>{
+      event.preventDefault();
+      const fields=new FormData(form);
+      const button=form.querySelector('button');
+      button.disabled=true;
+      error.hidden=true;
+      try {
+        const response=await fetch(PAPER_SESSION,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:fields.get('username'),password:fields.get('password')})});
+        const body=await response.json().catch(()=>({}));
+        if (!response.ok || !body.ok) throw new Error(body.error||'로그인하지 못했습니다. 다시 시도해 주세요.');
+        form.reset();
+        location.replace('/naesin-ko/papers.html?admin');
+      } catch (failure) { error.textContent=failure.message; error.hidden=false; button.disabled=false; }
+    };
+  });
 }
 
 async function refresh() {

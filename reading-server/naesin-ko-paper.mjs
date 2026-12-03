@@ -324,6 +324,17 @@ export async function handleKoPapers({path,method,who,getBody,query,store,papers
     const packs=(await store.getPackIds()||[]).map(packOption).filter(Boolean);
     return j(200,{packs});
   }
+  if (route==='admin/papers/students' && method==='GET') {
+    const students=[];
+    for (const code of await store.listStudentCodes()) {
+      if (!CODE.test(code)) continue;
+      const student=await store.getStudent(code);
+      if (enrolled(student) && typeof student.name==='string' && student.name) {
+        students.push({code,name:student.name,grade:student.grade||'',cls:student.cls||''});
+      }
+    }
+    return j(200,{students:students.sort((a,b)=>a.name.localeCompare(b.name,'ko')||a.code.localeCompare(b.code))});
+  }
   if (!papers) return fail(503,'시험지 저장소를 준비 중입니다.');
   const id=query?.get('id');
   if (method==='GET') {
