@@ -11,7 +11,7 @@ const BOOKS = {
   'mirae-minbyeonggon':'미래엔(민병곤)', 'mirae-shinyoungsik':'미래엔(신유식)', 'mirae-bangminho':'미래엔(방민호)',
   'bisang-kimjinsu':'비상(김진수)', 'bisang-parkyeongmin':'비상(박영민)', 'bisang-parkhyeonsuk':'비상(박현숙)',
   'bisang-kanghoyeong':'비상(강호영)', 'bisang-choiinyeong':'비상(최인영)', 'bisang-leegwangyu':'비상(이관규)',
-  'jihak-lisamhyeong':'지학사(이삼형)', 'jihak-seohyeok':'지학사(서혁)', 'changbi-leedoyeong':'창비(이도영)',
+  'jihak-lisamhyeong':'지학사(이삼형)', 'donga-lisamhyeong':'동아(이삼형)', 'jihak-seohyeok':'지학사(서혁)', 'changbi-leedoyeong':'창비(이도영)',
   'changbi-choiwonsik':'창비(최원식)', 'changbi-choihyeongyong':'창비(최형용)', 'cheonjae-nomisuk':'천재(노미숙)',
   'cheonjae-parkyeongmok':'천재(박영목)', 'cheonjae-jeonghoung':'천재(정호웅)', 'cheonjae-kimsuhak':'천재(김수학)',
   'cheonjae-cheongyeongnok':'천재(천경록)', 'haenaem-kangyanghui':'해냄(강양희)', 'haenaem-songseunghun':'해냄(송승훈)',
@@ -48,16 +48,30 @@ function packOption(id) {
 }
 
 function level(item) {
-  const series = item.source?.series;
-  if (['기본문제','수준별_기본'].includes(series)) return 'basic';
-  if (['발전문제','최상위 공략'].includes(series)) return 'advanced';
+  const series = typeof item.source?.series==='string'?item.source.series.trim().replace(/\s+/g,' '):'';
+  if (['기본문제','기본 문제','수준별_기본','개념완성','개념완성 step1.이해전략','개념완성 step2.풀이전략'].includes(series)) return 'basic';
+  if (['발전문제','최상위 공략','최상위'].includes(series)) return 'advanced';
   if (['대표유형','실력완성','풀이완성'].includes(series)) return 'standard';
   return 'unclassified';
 }
 
+const STEM_ENTITIES={'&amp;':'&','&lt;':'<','&gt;':'>','&quot;':'"','&apos;':"'",'&#39;':"'"};
+function parseStem(value) {
+  if (typeof value!=='string' || value.length>12000) return [];
+  let bold=false;
+  const parts=[];
+  // 추출기가 만든 발문의 <b>만 표시 정보로 쓰고, 나머지는 모두 일반 텍스트다.
+  for (const chunk of value.trim().split(/(<\/?b>)/ig)) {
+    if (/^<\/?b>$/i.test(chunk)) {bold=chunk[1]!=='/';continue;}
+    if (chunk) parts.push({text:chunk.replace(/&(?:amp|lt|gt|quot|apos|#39);/g,entity=>STEM_ENTITIES[entity]),...(bold?{bold:true}:{})});
+  }
+  return parts;
+}
+
 function eligibleQuestion(pack, item, indexes) {
   const {format,id,setId,workId} = item;
-  const stem = text(item.stem);
+  const stemParts=parseStem(item.stem);
+  const stem=stemParts.map(part=>part.text).join('').trim();
   if (!stem || !FORMATS.includes(format) || typeof id!=='string') return null;
   const {sets,works,rendered}=indexes;
   const group=setId?'set/'+setId:workId?'work/'+workId:null;
@@ -68,11 +82,12 @@ function eligibleQuestion(pack, item, indexes) {
     rendered.set(group,complete?render.passageHtml(pack,item):'');
   }
   const passage=rendered.get(group)||'';
-  if (setId && !passage) return null;
-  if (!passage && (item.refMarks?.length || item.targetLabels?.length)) return null;
+  if (!passage && (group || item.refMarks?.length || item.targetLabels?.length)) return null;
   const explanation = text(item.explanation?.main);
+  const perChoice=Object.fromEntries([1,2,3,4,5].map(no=>[no,text(item.explanation?.perChoice?.[no])]).filter(([,value])=>value));
   const bogi = text(item.bogi?.text);
-  const question = {id,format,stem, ...(bogi?{bogi}:{}), ...(explanation?{explanation}:{})};
+  const question = {id,format,stem,...(stemParts.some(part=>part.bold)?{stemParts}:{}), ...(bogi?{bogi}:{}), ...(explanation?{explanation}:{}),
+    ...(Object.keys(perChoice).length?{perChoice}:{})};
   if (format==='mc5') {
     const choices = (item.choices || []).map(({no,text:label})=>({no,text:text(label)}));
     if (choices.length!==5 || choices.some((choice,index)=>choice.no!==index+1 || !choice.text) ||
@@ -83,7 +98,8 @@ function eligibleQuestion(pack, item, indexes) {
     Object.assign(question,{answer:item.answer,points:1});
   } else {
     if (!Array.isArray(item.rubric) || !item.rubric.length || !Number.isInteger(item.totalPoints) || item.totalPoints<1) return null;
-    const rubric = item.rubric.map(row=>({element:text(row.element,300),points:row.points}));
+    const rubric = item.rubric.map(row=>({element:text(row.element,300),points:row.points,
+      keywords:(Array.isArray(row.keywords)?row.keywords:[]).map(keyword=>text(keyword,120)).filter(Boolean)}));
     if (rubric.some(row=>!row.element || !Number.isInteger(row.points) || row.points<1) ||
       rubric.reduce((sum,row)=>sum+row.points,0)!==item.totalPoints) return null;
     const conditions = (item.conditions||[]).map(conditionText).filter(Boolean);
@@ -147,7 +163,9 @@ function buildPaper(packs, input) {
       works:new Map((pack.works||[]).map(work=>[work.workId,work])),rendered:new Map()};
     const options=Object.fromEntries(FORMATS.map(format=>[format,[]]));
     for (const item of pack.items) {
-      if (input.difficulty!=='any' && input.difficulty!==level(item)) continue;
+      const difficulty=level(item);
+      if (input.difficulty!=='any' && input.difficulty!==difficulty &&
+        !(input.includeUnclassifiedEssays && item.format==='essay' && difficulty==='unclassified')) continue;
       const candidate=eligibleQuestion(pack,item,indexes);
       if (!candidate) continue;
       const {question,passage}=candidate;
@@ -184,10 +202,15 @@ function buildPaper(packs, input) {
 }
 
 function studentPaper(paper) {
-  return {...paper,items:paper.items.map(({number,format,stem,points,bogi,conditions,choices,passageId})=>
-    ({number,format,stem,points,bogi,conditions,choices,passageId}))};
+  return {...paper,items:paper.items.map(({number,format,stem,stemParts,points,bogi,conditions,choices,passageId})=>
+    ({number,format,stem,stemParts,points,bogi,conditions,choices,passageId}))};
 }
 
+function studentAttempt(attempt) {
+  if (!attempt.score) return attempt;
+  const {objective,...score}=attempt.score;
+  return {...attempt,score};
+}
 const emptyAttempt = () => ({revision:0,answers:{},submittedAt:null});
 const decode = (row, column) => row ? JSON.parse(row[column]) : null;
 
@@ -246,15 +269,15 @@ export function createKoPaperStore(sql) {
       return updateAttempt(id,student,revision,next) ? j(200,{attempt:next})
         : fail(409,'다른 기기에서 답안이 바뀌었습니다. 최신 답안을 다시 열어 주세요.');
     }
-    if (action==='open') return j(200,{paper:studentPaper(chosen),attempt:current});
+    if (action==='open') return j(200,{paper:studentPaper(chosen),attempt:studentAttempt(current)});
     if (action!=='save') return fail(404,'없는 기능이에요.');
-    if (current.submittedAt) return submit?j(200,{attempt:current}):fail(409,'이미 제출한 답안입니다.');
+    if (current.submittedAt) return submit?j(200,{attempt:studentAttempt(current)}):fail(409,'이미 제출한 답안입니다.');
     if (revision!==current.revision) return fail(409,'다른 기기에서 답안이 바뀌었습니다. 최신 답안을 다시 열어 주세요.');
     const answers=validateAnswers(chosen,args.answers);
     if (!answers) return fail(400,'답안 형식을 확인해 주세요.');
     const next={revision:current.revision+1,answers,submittedAt:submit?new Date().toISOString():null};
     if (submit) next.score=scorePaper(chosen,answers);
-    return updateAttempt(id,student,revision,next) ? j(200,{attempt:next})
+    return updateAttempt(id,student,revision,next) ? j(200,{attempt:studentAttempt(next)})
       : fail(409,'다른 기기에서 답안이 바뀌었습니다. 최신 답안을 다시 열어 주세요.');
   };
 }
@@ -334,7 +357,7 @@ export async function handleKoPapers({path,method,who,getBody,query,store,papers
     const packs=(await Promise.all(packIds.map(value=>store.getPack(value)))).map(record=>record?.pack);
     if (packs.some((pack,index)=>pack?.packId!==packIds[index] || !Array.isArray(pack.items)))
       return fail(409,'문제은행에서 단원을 불러오지 못했습니다. 다시 선택해 주세요.');
-    const {items,passages,availability,sources}=buildPaper(packs,{counts,difficulty});
+    const {items,passages,availability,sources}=buildPaper(packs,{counts,difficulty,includeUnclassifiedEssays:body.includeUnclassifiedEssays===true});
     if (preview) return j(200,{availability});
     if (!items) return fail(422,'선택 범위에 요청한 문항이 부족합니다.',{availability});
     const paper={id:crypto.randomUUID(),title,createdAt:new Date().toISOString(),scope:options,difficulty,items,passages,sources};

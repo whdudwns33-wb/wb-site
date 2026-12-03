@@ -29,6 +29,7 @@
           </select></label>
         </div>
         <p class="muted">난이도는 문제은행의 원자료 분류를 기준으로 적용합니다.</p>
+        <label class="option"><input type="checkbox" name="includeUnclassifiedEssays"> 난이도를 제한해도 미분류 서술형 포함</label>
         <fieldset><legend>단원 (최대 20개)</legend><div id="units" class="options"></div></fieldset>
         <fieldset class="columns">
           <legend>문항 수</legend>
@@ -63,6 +64,7 @@
     <section id="student-actions" class="card actions" aria-label="답안 저장 및 제출" hidden>
       <button id="save" type="button">답안 저장</button>
       <button id="submit" type="button" class="primary">제출하고 채점</button>
+      <button id="reload-answers" type="button" hidden>최신 답안 열기</button>
       <p id="answer-status" role="status" aria-live="polite"></p>
     </section>
   </main>

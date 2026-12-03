@@ -121,7 +121,7 @@
   }
   function paperInfo(paper) {
     const first=paper.scope[0];
-    return first.grade+' · '+first.book+' · '+paper.scope.map(pack=>pack.unit).join(', ')+' · '+levels[paper.difficulty];
+    return first.grade+' · '+first.book+(first.edition?' · '+first.edition+' 개정':'')+' · '+paper.scope.map(pack=>pack.unit).join(', ')+' · '+levels[paper.difficulty];
   }
   function addPassage(host, html) {
     if(!html)return;
@@ -138,10 +138,20 @@
     if(admin)host.append(el('p','이름 ____________________','print-fields'));
     let passageId=null;
     for(const item of paper.items) {
-      if(item.passageId && item.passageId!==passageId) addPassage(host,paper.passages[item.passageId]);
+      if(item.passageId && item.passageId!==passageId) {
+        const last=paper.items.filter(question=>question.passageId===item.passageId).at(-1).number;
+        host.append(el('h3',last===item.number?item.number+'번 지문':item.number+'~'+last+'번 지문','passage-range'));
+        addPassage(host,paper.passages[item.passageId]);
+      } else if(!item.passageId && passageId) host.append(el('h3','독립 문항','passage-range'));
       passageId=item.passageId;
       const group=el('fieldset',undefined,'question');
-      group.append(el('legend',item.number+'. '+item.stem+' ('+item.points+'점)'));
+      const legend=el('legend',item.number+'. ');
+      if (item.stemParts) for (const part of item.stemParts) {
+        legend.append(part.bold?el('strong',part.text):document.createTextNode(part.text));
+      }
+      else legend.append(document.createTextNode(item.stem));
+      legend.append(document.createTextNode(' ('+item.points+'점)'));
+      group.append(legend);
       if(item.bogi)group.append(el('p','<보기> '+item.bogi,'bogi'));
       if(item.format==='essay') {
         for(const condition of item.conditions||[])group.append(el('p',condition,'muted'));
@@ -169,10 +179,9 @@
             radio.addEventListener('change',()=>{state.answers[item.number]=choice.no;state.dirty=true;});
             label.append(radio);
           }
-          label.append(el('span',(item.format==='mc5'?choice.no+'. ':'')+choice.text));
+          label.append(el('span',(item.format==='mc5'?'①②③④⑤'[choice.no-1]+' ':'')+choice.text));
           group.append(label);
         }
-        if(attempt?.submittedAt) group.append(el('p',attempt.score.objective[item.number]?'정답':'오답 또는 미응답','meta'));
       }
       host.append(group);
     }
@@ -181,6 +190,7 @@
     $('student-actions').hidden=admin;
     if(!admin) {
       $('save').disabled=$('submit').disabled=Boolean(attempt?.submittedAt);
+      $('reload-answers').hidden=true;
       if(attempt?.submittedAt) {
         message('answer-status',scoreLabel(attempt.score));
       } else message('answer-status','다른 기기에서 이어 풀려면 답안을 저장하세요.');
@@ -194,9 +204,15 @@
       const section=el('section',undefined,'question');
       const answer=item.format==='ox'?(item.answer?'O':'X'):item.format==='essay'?'서술형':item.answer+'번';
       section.append(el('h3',item.number+'번 · '+answer+' ('+item.points+'점)'));
-      if(item.explanation)section.append(el('p',item.explanation,'response-text'));
-      for(const value of item.modelAnswers||[])section.append(el('p',value,'response-text'));
-      for(const row of item.rubric||[])section.append(el('p',row.element+' · '+row.points+'점','response-text'));
+      if(item.explanation)section.append(el('p','해설 '+item.explanation,'response-text'));
+      for(const [no,value] of Object.entries(item.perChoice||{})) {
+        section.append(el('p','①②③④⑤'[Number(no)-1]+' '+value,'response-text'));
+      }
+      for(const value of item.modelAnswers||[])section.append(el('p','예시 답안 '+value,'response-text'));
+      for(const row of item.rubric||[]) {
+        const keywords=row.keywords?.length?' · 핵심어 '+row.keywords.join(', '):'';
+        section.append(el('p','채점 기준 '+row.element+' · '+row.points+'점'+keywords,'response-text'));
+      }
       host.append(section);
     }
     if(paper.sources?.length)host.append(el('p','문항 출처 '+paper.sources.join(' · '),'meta'));
@@ -265,7 +281,8 @@
     const packIds=form.getAll('pack');
     if(!packIds.length)throw new Error('단원을 하나 이상 선택하세요.');
     const counts=Object.fromEntries(Object.keys(formats).map(format=>[format,Number(form.get(format))]));
-    return {title:form.get('title'),packIds,counts,difficulty:form.get('difficulty')};
+    return {title:form.get('title'),packIds,counts,difficulty:form.get('difficulty'),
+      includeUnclassifiedEssays:form.has('includeUnclassifiedEssays')};
   }
   const describeAvailability=counts=>Object.entries(counts).map(([format,n])=>formats[format]+' '+n+'문항').join(' · ');
   $('check-availability').addEventListener('click',async event=>{
@@ -340,11 +357,15 @@
         void loadList();
       } else message('answer-status','답안을 저장했습니다.');
     } catch(error) {
-      if(state.paper.id===id)message('answer-status',error.message,true);
+      if(state.paper.id===id) {
+        message('answer-status',error.message,true);
+        $('reload-answers').hidden=error.status!==409;
+      }
     } finally {
       if(state.paper.id===id)$('save').disabled=$('submit').disabled=Boolean(state.attempt?.submittedAt);
     }
   }
+  $('reload-answers').addEventListener('click',()=>openPaper(state.paper.id));
   $('save').addEventListener('click',()=>save(false));
   $('submit').addEventListener('click',()=>save(true));
 
