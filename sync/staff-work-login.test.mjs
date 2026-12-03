@@ -526,3 +526,29 @@ test('a new device token is cleaned up when something fails after it was issued'
     assert.equal(live.n, 0);
   });
 });
+
+test('a login with three devices connected adds this device without cutting any other', async () => {
+  const env = await fixture();
+  env.DB.db.exec(`CREATE TABLE bootstrap_codes (app TEXT NOT NULL, code_hash TEXT NOT NULL, staff_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, consumed_at INTEGER, revoked INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (app, code_hash))`);
+  await withNow(now, async () => {
+    await admin(env, 'set_login', teacher.id);
+    const insert = env.DB.db.prepare('INSERT INTO tokens VALUES(?,?,?,?,0)');
+    insert.run('task', 'sha256:' + 'a'.repeat(64), teacher.id, now - 2000); insert.run('task', 'sha256:' + 'b'.repeat(64), teacher.id, now - 1000);
+    const live = () => env.DB.db.prepare("SELECT token FROM tokens WHERE app='task' AND staff_id='teacher-a' AND revoked=0").all().map(r => r.token);
+    const login = () => worker.fetch(new Request('https://test.invalid/staff-login', { method: 'POST',
+      headers: { 'content-type': 'application/json' }, body: JSON.stringify({ app: 'task', action: 'login', loginId: 'wbteacher-a', pin }) }), env, {});
+    assert.equal(live().length, 3);
+    // 출근이 실패하면 새 연결만 지우고 기존 세 기기는 그대로다(실제 Worker 교환 경로).
+    env.DB.db.exec("DELETE FROM app_data_generations");
+    assert.notEqual((await login()).status, 200);
+    assert.equal(live().length, 3);
+    env.DB.db.exec("INSERT INTO app_data_generations VALUES('task',2)");
+    const response = await login();
+    const data = await response.json();
+    assert.equal(response.status, 200, JSON.stringify(data));
+    const left = live();
+    assert.equal(left.length, 4);
+    assert.ok(['sha256:' + 'a'.repeat(64), 'sha256:' + 'b'.repeat(64), 'device-teacher-a'].every(token => left.includes(token)));
+  });
+});

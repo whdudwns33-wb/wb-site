@@ -24,6 +24,7 @@ function runtime(options = {}) {
     return nodes.get(id);
   };
   const context = vm.createContext({ operationsSnapshot:null, operationsLoadedAt:0, rosterDb:null, rosterLoadGeneration:0, window: { WBStaffWorkSessionCore: core },
+    location: { pathname: '/task/', search: '?u=fixture-staff' },
     document: { querySelectorAll: () => [] }, sessionStorage: {
       getItem: key => storage.get(key) || null, setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key)
     }, setTimeout, clearTimeout, Date, $: get, esc: String,
@@ -66,6 +67,8 @@ test('startup blocks cached data, status is read-only, and login records server 
   assert.equal(await app.eval('ensureStaffWorkStatus(false)'), false);
   assert.equal(app.calls[0].body.action, 'status');
   assert.match(app.eval('viewStaffWorkLogin()'), /출근하고 로그인/);
+  // 다른 사람 기기로 연결된 패드에서도 아이디 로그인 화면(?u 없는 주소)으로 갈 수 있어야 한다.
+  assert.match(app.eval('viewStaffWorkLogin()'), /<a class="btn btn-ghost btn-block mt14" href="\/task\/">다른 아이디로 로그인<\/a>/);
   app.respond(async () => result({ active: true, workSession: 'synthetic-work', expiresAt: Date.now() + 10000, attendance: attendance() }));
   app.get('#staffWorkPin').value = '0123';
   await app.eval('loginStaffWork(null)');

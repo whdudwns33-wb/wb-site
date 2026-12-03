@@ -2152,7 +2152,9 @@ function viewStaffWorkLogin() {
       '<div class="hint mt14">비밀번호를 잊었으면 관리자에게 재설정을 요청해 주세요.</div>' :
       '<div class="hint mt14">' + (staffWork.checked ? '개인 비밀번호가 아직 설정되지 않았습니다. 관리자에게 연락해 주세요.' : '출근 로그인 상태를 확인하고 있습니다.') + '</div>') +
     '<button class="btn btn-ghost btn-block mt14" data-act="managerinspectopen"' + (typeof managerInspection !== 'undefined' && managerInspection.busy ? ' disabled' : '') + '>관리자 로그인</button>' +
-    '<button class="btn btn-ghost btn-block mt14" data-act="staffworkretry"' + (staffWork.busy ? ' disabled' : '') + '>기존 연결로 다시 접속</button></div>';
+    '<button class="btn btn-ghost btn-block mt14" data-act="staffworkretry"' + (staffWork.busy ? ' disabled' : '') + '>기존 연결로 다시 접속</button>' +
+    // 기록은 사람마다 따로 저장(?u=)되므로 로그인 화면으로 가도 이 선생님 기록은 지워지지 않는다.
+    '<a class="btn btn-ghost btn-block mt14" href="' + esc(location.pathname) + '">다른 아이디로 로그인</a></div>';
 }
 function openManagerInspectionModal() {
   const host = $('#modalHost');
@@ -19182,7 +19184,7 @@ function transportConfigRowHtml(config, locked) {
     '<button class="btn btn-sm btn-ghost mt8" data-act="transportconfigadd" data-kind="vehicle"' + disabled + '>+ 차량 추가</button></div></details>';
   const targetRoute = (config.routes || []).find(item => String(item.id) === String(transportDriverTargetRoute || ''));
   h += '<details data-transport-drivers' + (transportDriverTargetRoute ? ' open' : '') + '><summary>기사 등록</summary><div class="transport-config-list">' +
-    '<div class="hint">신규 기사만 여기서 직원으로 등록합니다. 기존 직원은 각 노선의 기사 선택에서 바로 고르고, 태블릿 연결 QR은 직원 관리에서 발급합니다.' +
+    '<div class="hint">신규 기사만 여기서 직원으로 등록합니다. 기존 직원은 각 노선의 기사 선택에서 바로 고르고, 태블릿에서는 기사 아이디와 출근 비밀번호로 로그인합니다(아이디는 직원 관리 → 연락처 · 로그인 관리 → 아이디 만들기).' +
       (targetRoute ? '<br>등록 후 <b>' + esc(targetRoute.name || '선택한 노선') + '</b>의 기사로 자동 선택합니다.' : '') + '</div>' +
     '<div class="row mt8"><input class="in" data-transport-driver-name data-transport-focus="driver-name" placeholder="기사 이름"' + disabled + '>' +
       '<button class="btn btn-sm btn-primary" data-act="transportdriveradd"' + disabled + '>기사 등록</button></div></div></details>';
@@ -23905,13 +23907,12 @@ async function openPersonalDevices() {
   try {
     const data = await sync.post('/personal-devices',{app:SYNC_APP,auth:sync.auth(),action:'list'});
     modal('내 기기 추가·재연결',
-      '<p>휴대폰·태블릿·PC를 최대 세 대까지 연결합니다. 출퇴근 로그아웃으로 연결이 끊기지 않습니다.</p>' +
+      '<p>아이디와 출근 비밀번호로 로그인한 휴대폰·태블릿·PC가 내 기기로 연결됩니다. 출퇴근 로그아웃으로 연결이 끊기지 않습니다.</p>' +
       '<p class="small muted">브라우저 데이터를 지우거나 관리자가 연결을 해제한 경우에는 다시 연결해야 합니다. 연결 날짜를 보고 사용하지 않는 기기만 해제해 주세요.</p>' +
       data.devices.map((d,i) => '<div class="card"><b>기기 ' + (i+1) + (d.current?' · 현재 기기':'') +
         '</b><div>연결: ' + esc(new Date(d.connectedAt).toLocaleString('ko-KR')) + '</div>' +
         (!d.current?'<button class="btn btn-ghost" data-act="personaldevicerevoke" data-id="'+esc(d.id)+'">이 연결 해제</button>':'') + '</div>').join(''),
-      data.devices.length < data.limit ? '<p>새 기기는 그 기기에서 아이디와 출근 비밀번호로 로그인하면 연결됩니다.</p>' :
-        '<p>세 대가 연결되어 있습니다. 교체할 기기를 먼저 해제해 주세요. 다른 기기는 자동으로 해제되지 않습니다.</p>');
+      '<p>새 기기는 그 기기에서 아이디와 출근 비밀번호로 로그인하면 연결됩니다. 연결이 많으면 쓰지 않는 기기를 해제해 주세요.</p>');
   } catch(error) { toast(error.message || '기기 목록을 확인하지 못했습니다'); }
 }
 

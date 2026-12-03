@@ -361,7 +361,8 @@ export async function handleStaffLogin(env, app, body, origin, json, deps) {
       ? body.previousTokenHashes.filter(h => typeof h === 'string' && /^[a-f0-9]{64}$/.test(h)).slice(0, 10) : [];
     // 같은 기기의 기존 연결은 출근까지 성공한 뒤에 끊는다(실패하면 기존 연결이 그대로 남는다).
     const previousHash = await deps.previousTokenHash(staffId, hashes);
-    const exchanged = await deps.issueDeviceToken(staffId, previousHash, { keepPrevious: true });
+    // 아이디·비밀번호를 맞힌 로그인은 기기 3대 한도에 막히지 않는다. 다른 기기는 끊지 않아 그 기기의 기록이 지워지지 않는다(2026-12-03 대표).
+    const exchanged = await deps.issueDeviceToken(staffId, previousHash, { keepPrevious: true, ignoreLimit: true });
     if (!exchanged.ok) return exchanged;
     const device = await exchanged.json();
     try {

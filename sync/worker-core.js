@@ -2252,7 +2252,7 @@ function loginDeviceDeps(env, app, okOrigin) {
     // QR 연결과 같은 길(1회용 code → 교환)을 거쳐 기기 수 제한·같은 기기 교체 규칙을 그대로 쓴다.
     issueDeviceToken: async (staffId, previousHash, options = {}) => handleExchange(env, app,
       { staffId, code: await issueLoginCode(env, app, staffId) }, okOrigin,
-      { previousHash, keepPrevious: !!options.keepPrevious, studentRevision: options.studentRevision }),
+      { previousHash, keepPrevious: !!options.keepPrevious, studentRevision: options.studentRevision, ignoreLimit: !!options.ignoreLimit }),
     revokeStoredToken: async hash => env.DB.prepare('UPDATE tokens SET revoked=1 WHERE app=? AND token=?').bind(app, String(hash || '')).run(),
     revokeDeviceToken: async token => env.DB.prepare('UPDATE tokens SET revoked=1 WHERE app=? AND token=?')
       .bind(app, tokenStorageValue(await sha256Hex(String(token || '')))).run()
@@ -2300,7 +2300,8 @@ async function handleExchange(env, app, body, origin, internal = {}) {
       'AND (created_at>=? OR substr(token,1,7)<>?) AND token<>?)<3)' +
       // 학생 아이디 로그인: 검증한 비밀번호 버전이 그대로일 때만 같은 트랜잭션에서 연결·기기 정리를 한다.
       (studentRevision === null ? '' : ' AND EXISTS (SELECT 1 FROM consult_student_logins WHERE student_id=? AND revision=?)')
-    ).bind(consumeMarker, app, codeHash, staffId, consumedAt, app, 'task', app, staffId, cutoff, 'sha256:', previousHash,
+    // ignoreLimit: 아이디·비밀번호를 맞힌 로그인은 기기 3대 한도에 막히지 않는다(다른 기기는 끊지 않는다).
+    ).bind(consumeMarker, app, codeHash, staffId, consumedAt, app, internal.ignoreLimit ? '' : 'task', app, staffId, cutoff, 'sha256:', previousHash,
       ...(studentRevision === null ? [] : [staffId, studentRevision])),
     env.DB.prepare(
       'INSERT INTO tokens(app,token,staff_id,created_at,revoked) ' +
