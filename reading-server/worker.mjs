@@ -275,9 +275,9 @@ function naesinTgStore(env) {
   };
 }
 
-function koPapers(env) {
+function koPapers(env, objectName = 'wb-naesin-ko') {
   if (!env.NAESIN_KO_PAPERS) return null;
-  const object=env.NAESIN_KO_PAPERS.get(env.NAESIN_KO_PAPERS.idFromName('wb-naesin-ko'));
+  const object=env.NAESIN_KO_PAPERS.get(env.NAESIN_KO_PAPERS.idFromName(objectName));
   return async (action,args)=>{
     const response=await object.fetch('https://papers.internal/operate',{method:'POST',body:JSON.stringify({action,args})});
     if (!response.ok) throw new Error('Paper storage unavailable');
@@ -779,11 +779,13 @@ export default {
         return json(out.status, out.body);
       }
 
-      if (p === PAPER_TEACHER_SESSION_PATH) return await handlePaperTeacherSession(req, env.TASK_PAPER_AUTH, koPapers(env));
+      if (p === PAPER_TEACHER_SESSION_PATH) {
+        return await handlePaperTeacherSession(req, env.TASK_PAPER_AUTH, koPapers(env, 'wb-naesin-ko-teacher-sessions'));
+      }
 
       let who = await auth(env, req);
       if (!who && /^\/api\/naesin-ko\/admin\/papers(?:\/|$)/.test(p)) {
-        const identity = await resolvePaperTeacher(req, env.TASK_PAPER_AUTH, koPapers(env));
+        const identity = await resolvePaperTeacher(req, env.TASK_PAPER_AUTH, koPapers(env, 'wb-naesin-ko-teacher-sessions'));
         if (identity) {
           if (req.method !== 'GET' && !isPaperTeacherOrigin(req)) return json(403, { error: '요청 출처를 확인해 주세요.' });
           who = { admin: true, staffId: identity.staffId };

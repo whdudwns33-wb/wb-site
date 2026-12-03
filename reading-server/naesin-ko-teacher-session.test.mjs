@@ -22,7 +22,8 @@ test('Task teacher cookie has exam-only authority, rechecks revocation and suppo
     let verifies = 0;
     const env = {
       DB: { get: async key => rows[key] || null, list: async () => ({ list_complete: true, keys: Object.keys(rows).map(name => ({name})) }) },
-      NAESIN_KO_PAPERS: { idFromName: name => name, get: () => ({ fetch: async (_url, options) => {
+      NAESIN_KO_PAPERS: { idFromName: name => name, get: name => ({ fetch: async (_url, options) => {
+        assert.equal(name, 'wb-naesin-ko-teacher-sessions');
         const {action,args} = JSON.parse(options.body);
         return Response.json(sessions(action,args));
       } }) },
