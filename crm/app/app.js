@@ -617,7 +617,7 @@ function viewLead(id) {
     '<dt>담당</dt><dd>' + esc(staffName(l.owner)) + '</dd>' +
     '<dt>문의일</dt><dd>' + esc(l.createdAt || '') + '</dd>' +
     (l.inspection && (l.inspection.type || l.inspection.date) ? '<dt>검사</dt><dd>' + esc([l.inspection.type, l.inspection.date].filter(Boolean).join(' · ')) + (l.retestDue ? ' <span class="tag">재검사 ' + esc(l.retestDue) + '</span>' : '') + '</dd>' : '') +
-    (l.mungil ? '<dt>문길 문의 경로</dt><dd>' + esc(l.mungil.channel) + '</dd><dt>문길 예약</dt><dd>' + esc([String(l.mungil.bookedAt || '').replace('T', ' '), l.mungil.test === 'attention' ? '주의력' : '', l.mungil.status === 'cancelled' ? '취소' : ''].filter(Boolean).join(' · ')) + '</dd>' : '') +
+    (l.mungil ? '<dt>문길 문의 경로</dt><dd>' + esc(C.mungilChannelLabel(l.mungil.channel)) + ' <span class="muted small">(' + esc(l.mungil.channel) + ')</span></dd><dt>문길 예약</dt><dd>' + esc([String(l.mungil.bookedAt || '').replace('T', ' '), l.mungil.test === 'attention' ? '주의력' : '', l.mungil.status === 'cancelled' ? '취소' : ''].filter(Boolean).join(' · ')) + '</dd>' : '') +
     (l.consultedAt ? '<dt>상담 완료</dt><dd>' + esc(l.consultedAt) + ' <span class="muted small">(D+' + C.daysBetween(l.consultedAt, t) + ')</span></dd>' : '') +
     (l.strength ? '<dt>강점</dt><dd>' + esc(l.strength) + '</dd>' : '') +
     (l.partnerId ? '<dt>파트너</dt><dd>' + esc(partnerById(l.partnerId) ? partnerById(l.partnerId).name : '(삭제됨)') + ' <span class="muted small">소개로 접수</span></dd>' : '') +
@@ -669,12 +669,15 @@ function viewLead(id) {
   if (session.canApprove) h += '<div class="right"><button class="btn btn-sm btn-danger" data-act="delete-lead" data-id="' + esc(id) + '">고객 삭제</button></div>';
   return h;
 }
+function syncStatusLabel(item) {
+  return item.status === 'pending' && item.error ? '다시 검토' : C.SYNC_STATUS_LABEL[item.status];
+}
 function leadQueueHtml(id) {
   const items = ui.leadQueue[id];
   if (!Array.isArray(items) || !items.length) return '';
   const open = items.filter(i => i.status === 'pending' || i.status === 'approved' || i.status === 'failed');
   if (!open.length) return '';
-  return '<div class="small mt8">' + open.map(i => '<span class="tag' + (i.status === 'failed' ? ' bad' : i.status === 'approved' ? ' acc' : ' warn') + '">' + esc(C.SYNC_KIND_LABEL[i.kind]) + ' ' + esc(C.SYNC_STATUS_LABEL[i.status]) + '</span>').join(' ') +
+  return '<div class="small mt8">' + open.map(i => '<span class="tag' + (i.status === 'failed' ? ' bad' : i.status === 'approved' ? ' acc' : ' warn') + '">' + esc(C.SYNC_KIND_LABEL[i.kind]) + ' ' + esc(syncStatusLabel(i)) + '</span>').join(' ') +
     (session.canApprove ? ' <button class="btn btn-sm btn-ghost" data-act="go" data-r="hubspot">승인하러</button>' : '') + '</div>';
 }
 async function loadLeadQueue(id) {
@@ -920,7 +923,7 @@ function viewHubspot() {
   h += items.length ? items.slice(0, 100).map(i => {
     const l = leadById(i.leadId);
     const what = i.kind === 'deal' ? esc(C.PIPELINE_LABEL[i.payload.pipeline] || '') + ' → ' + esc(C.stageLabel(i.payload.pipeline, i.payload.stage)) : i.kind === 'contact' ? '연락처 ' + esc((i.payload.fields || []).join(', ')) : '기록(노트)';
-    return '<div class="qitem"><div class="grow"><b data-act="open-lead" data-id="' + esc(i.leadId) + '" style="cursor:pointer">' + esc(l ? C.leadLabel(l) : i.leadId) + '</b> <span class="tag' + (i.track === 'review' ? ' warn' : '') + '">' + esc(C.SYNC_TRACK_LABEL[i.track]) + '</span> <span class="tag' + (i.status === 'done' ? ' ok' : i.status === 'failed' ? ' bad' : i.status === 'approved' ? ' acc' : '') + '">' + esc(C.SYNC_STATUS_LABEL[i.status]) + '</span>' +
+    return '<div class="qitem"><div class="grow"><b data-act="open-lead" data-id="' + esc(i.leadId) + '" style="cursor:pointer">' + esc(l ? C.leadLabel(l) : i.leadId) + '</b> <span class="tag' + (i.track === 'review' ? ' warn' : '') + '">' + esc(C.SYNC_TRACK_LABEL[i.track]) + '</span> <span class="tag' + (i.status === 'done' ? ' ok' : i.status === 'failed' ? ' bad' : i.status === 'approved' ? ' acc' : '') + '">' + esc(syncStatusLabel(i)) + '</span>' +
       '<div class="small">' + esc(C.SYNC_KIND_LABEL[i.kind]) + ' · ' + what + ' <span class="muted">· ' + esc(staffName(i.createdBy)) + ' · ' + esc(new Date(i.createdAt).toLocaleString('ko-KR')) + '</span></div>' + (i.error ? '<div class="err">' + esc(i.error) + '</div>' : '') + '</div>' +
       '<div class="row">' + (i.status === 'pending' ? '<button class="btn btn-sm btn-good" data-act="hs-q" data-op="approve" data-id="' + esc(i.id) + '">승인</button><button class="btn btn-sm btn-danger" data-act="hs-q" data-op="reject" data-id="' + esc(i.id) + '">반려</button>' : '') +
       (i.status === 'approved' ? '<button class="btn btn-sm btn-ghost" data-act="hs-q" data-op="unapprove" data-id="' + esc(i.id) + '">승인 취소</button>' : '') +

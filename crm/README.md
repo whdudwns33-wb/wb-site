@@ -118,7 +118,7 @@ HubSpot에 **새 연락처를 생성**하려면 [이름 또는 이메일이 필�
 | `POST /api/partner/link-exchange` · `GET /api/partner/me` · `GET\|POST /api/partner/referrals` · `POST /api/partner/referrals/<id>/status` · `POST /api/partner/logout` | 파트너 토큰 | 포털(`partner-api.mjs`). 파트너 토큰으로는 다른 `/api/*` 가 열리지 않고, 직원 토큰으로는 `/api/partner/*` 가 열리지 않는다 |
 | `GET /api/export` | 원장 | 전체 백업 JSON(토큰 없음) |
 | `GET /api/portal/link?leadId=` · `POST /api/portal/link {leadId,familyId,expectedUpdatedAt}` · `POST /api/portal/refresh {leadId,expectedUpdatedAt}` | 조회·갱신 직원, 연결 변경 원장 | 센터앱 고객번호 연결과 읽기 전용 요약. 연결은 버전 필수(신규 0), 새 번호 연결 시 이전 요약을 비움 |
-| `POST /api/integrations/mungil/booking` | 문길 전용 Bearer 키 | 예약·취소 한 건. 성공 시 `{ok, leadId, merged}` |
+| `POST /api/integrations/mungil/booking` | 문길 전용 Bearer 키 | 버전이 있는 예약·취소 한 건. 수신 결과는 §13 참고 |
 
 동기화 실행 결과를 정상적으로 반환하면 일부 보류가 있어도 `ok:true`이며 실제 처리 상태는 `automation.error`와 `lastResult`로 판단한다. 보류·실패가 있으면 이전 `lastSuccessAt`을 유지한다. 인증·입력·활성화 조건 거절은 별도 오류 응답이다.
 
@@ -219,12 +219,14 @@ Cloudflare 설정 근거: [공식 로컬 터널 생성 가이드](https://develo
 
 ## 13. 문길 예약 받기
 
-문길은 `Authorization: Bearer <문길 전용 키>`와 `Content-Type: application/json`으로 Worker에 8 KiB 이내의 JSON 객체 한 건을 보낸다. 예약은 `portal_payload`와 같은 키를 쓰며 `ref`는 `mungil-<번호>`, `bookedAt`은 한국 시각 `YYYY-MM-DDTHH:MM`, 취소는 `ref`와 `status: "cancelled"`만 보낸다. 예약금·환불·플랫폼 예약번호는 수신 형식에 포함할 수 있다.
+문길은 `Authorization: Bearer <문길 전용 키>`와 `Content-Type: application/json`으로 Worker에 8 KiB 이내의 JSON 객체 한 건을 보낸다. 예약은 `portal_payload`에 필수 `version`을 더한다. `ref`는 `mungil-<번호>`, `bookedAt`은 한국 시각 `YYYY-MM-DDTHH:MM[:SS]`로 보낸다. 취소 본문에는 `ref`, `status: "cancelled"`, `version`을 보낸다. 예약금·환불·플랫폼 예약번호도 본문에 포함할 수 있다.
 
-- 처음 온 예약은 열린 고객의 전화 숫자열을 대조한다. 전화가 비어 있으면 예약 참조로만 연결한다. 같은 번호의 열린 고객이 여럿이면 가장 최근 수정한 고객을 선택한다. `merged`는 최초에 기존 고객에 붙였는지를 뜻한다. 재전송에서도 같은 값을 돌려준다.
-- 이미 처리한 참조의 동일한 내용은 저장을 반복하지 않는다. 취소는 검사 여정을 미성사로 바꾸고 활동을 추가한다. 이미 학원 등록 여정으로 넘어간 고객의 취소는 활동에 기록한다. 연결이 없는 취소는 `leadId: null`로 응답한다.
-- 문의 경로 원문과 예약 시각은 고객 상세에서 볼 수 있다. 목록에서는 전화 → 센터폰, 지인 소개 → 지인추천, 카카오·네이버·방문·나머지 → 기타로 표시한다. 기존 파트너 연결 고객은 파트너 분류를 유지한다.
-- 문길 고객의 검사 여정에서 신규문의·연락완료·예약확정은 읽기 전용이다. 예약 변경은 검사완료 이후의 진행 단계를 유지한다. 예약 입력으로 인한 HubSpot 큐 생성은 0건이며, 기존 센터앱 연결 고객의 HubSpot 보류 규칙을 따른다.
-- `401`은 키 오류·만료, `400/413/415`는 본문 교정, `409 LEAD_DELETED`는 삭제된 고객 확인, `503`은 재시도 대상이다. 같은 `ref`의 변경은 문길에서 발생한 순서대로 보낸다.
+- `version`은 참조별로 1부터 시작하는 양의 안전 정수다. 문길이 해당 예약을 변경할 때 1을 더하고, 재전송에는 같은 버전을 쓴다. 수신기가 보관한 최고 버전 이하의 유효 요청은 `{ok:true, stale:true}`로 응답한다. 연결 전에 도착한 취소도 버전을 저장하고 `leadId: null`을 반환한다. 이후 더 높은 버전으로 예약할 수 있다.
+- 새 참조는 전화 숫자가 같고 정규화한 학생 이름이 같은 열린 리드에 붙인다. 양쪽에 생년월일이 있으면 날짜도 같아야 한다. 일치 후보 중에는 생년월일이 확인된 리드와 최근 수정한 리드를 우선한다. 기존 리드의 아이 정보는 보존한다. 전화만 겹치면 새 리드를 만들고 활동과 응답의 `possibleDuplicates`에 후보 ID를 남긴다. 전화가 비어 있으면 참조로만 연결한다. 유효 요청의 응답은 `{ok, leadId, merged}`이며 `merged`는 최초 연결 때 기존 리드를 사용했는지 뜻한다.
+- 취소는 받은 참조의 예약만 취소한다. 남은 예약이 있으면 리드 단계를 유지하며, 가장 최근에 받은 유효 예약을 상세에 표시한다. 모두 취소되면 검사 여정은 미성사로 표시한다. 학원 등록 여정까지 진행한 고객은 취소 활동과 예약 상태를 기록한다.
+- 고객 상세에는 문의 경로의 한글 이름을 먼저 표시하고 원문 코드도 남긴다. 목록은 전화 → 센터폰, 지인 소개 → 지인추천, 카카오·네이버·방문·나머지 → 기타로 표시한다. 파트너 연결 고객은 파트너 분류를 유지한다. `attention`은 공통 검사 종류의 ‘주의력’으로 저장한다.
+- 문길 고객의 신규문의·연락완료·예약확정 단계는 문길이 관리한다. HubSpot 가져오기도 이 세 단계로 이동시키거나 CRM 검사일·검사 종류를 덮지 않는다. 검사완료 이후의 단계 변경은 기존 흐름을 따른다.
+- 문길 수신은 HubSpot 큐를 새로 만들지 않는다. 기존 큐는 승인 시점의 값을 보내며, 문길 예약으로 리드 정보가 바뀌면 승인된 큐는 다시 승인 대기로 돌아간다. 승인 당시 값이 없는 기존 큐도 실행 시 재검토를 기다린다. 센터앱 연결 고객의 HubSpot 보류 규칙을 유지한다. 실제 전송에 앞서 허브스팟 탭의 속성 만들기 기능으로 기존 `wb_inspection_type`에 ‘주의력’ 선택지를 추가할 수 있다.
+- `401`은 키 오류·만료, `400/413/415`는 본문 교정, `409 LEAD_DELETED`는 삭제된 고객 확인, `503`은 같은 버전으로 재시도할 대상이다.
 
-키는 `node crm/mungil-key-cli.mjs <발급SQL 파일> [키 파일]`로 만든다. 두 파일은 새 경로에 0600 권한으로 생성되며 키 파일을 생략하면 원문은 표준출력에 한 번 나온다. SQL에는 90일 만료와 해시만 있다. `004_mcp_keys.sql`이 적용된 D1에 발급 SQL을 적용한 뒤 키 파일을 문길의 보호된 설정으로 전달한다. 폐기할 때는 발급 ID와 `owner='mungil'`로 대상을 한정해 `wb_mcp_keys.revoked_at`에 현재 Unix 밀리초를 기록한다. 예약 참조용 마이그레이션은 `005_mungil_bookings.sql`이다.
+키는 `node crm/mungil-key-cli.mjs <발급SQL 파일> [키 파일]`로 만든다. 두 파일은 새 경로에 0600 권한으로 생성되며 키 파일을 생략하면 원문은 표준출력에 한 번 나온다. SQL에는 90일 만료와 해시만 있다. `004_mcp_keys.sql`이 적용된 D1에 발급 SQL을 적용한 뒤 키 파일을 문길의 보호된 설정으로 전달한다. 폐기할 때는 발급 ID와 `owner='mungil'`로 대상을 한정해 `wb_mcp_keys.revoked_at`에 현재 Unix 밀리초를 기록한다. 예약 참조와 HubSpot 승인 스냅숏의 마이그레이션은 각각 `005_mungil_bookings.sql`, `006_hubspot_approvals.sql`이다.

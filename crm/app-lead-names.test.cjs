@@ -62,7 +62,7 @@ test('문길 고객은 앞 단계가 읽기 전용이고 검사완료부터 이�
   assert.match(markup, /<option value="contacted" disabled>/);
   assert.match(markup, /<option value="booked" selected disabled>/);
   assert.match(markup, /<option value="tested">/);
-  assert.match(markup, /문길 문의 경로<\/dt><dd>phone<\/dd>/);
+  assert.match(markup, /문길 문의 경로<\/dt><dd>전화 <span class="muted small">\(phone\)<\/span><\/dd>/);
   h.run("moveStage('qa_student','contacted')");
   assert.equal(h.writes.length, 0);
   h.run("moveStage('qa_student','tested')");

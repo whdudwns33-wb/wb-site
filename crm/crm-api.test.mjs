@@ -117,7 +117,7 @@ async function saveMapping(env, token, hs) {
 
 const MUNGIL_PATH = '/api/integrations/mungil/booking';
 function booking(overrides = {}) {
-  return { ref: 'mungil-1', status: 'booked', childName: '가상학생', grade: '초3', dob: '2017-04-15', guardianName: '가상보호자',
+  return { ref: 'mungil-1', version: 1, status: 'booked', childName: '가상학생', grade: '초3', dob: '2017-04-15', guardianName: '가상보호자',
     phone: '010-0000-0001', test: 'wechsler', bookedAt: '2026-12-05T14:30', deposit: { amount: 0 }, refund: null,
     channel: 'naver_booking', platformRef: 'synthetic', ...overrides };
 }
@@ -163,9 +163,10 @@ test('문길 예약 — 실제 바이트 상한, 선언된 길이 상한, 단일
 
 test('문길 예약 — 동시 재전송, 예약 변경, 취소 멱등과 재예약', async () => {
   const env = envFor(), admin = await setupAdmin(env), key = await mungilKey(env);
-  const [first, retry] = await Promise.all([intake(env, key), intake(env, key)]);
-  assert.equal(first.status, 200);
-  assert.deepEqual(first.body, retry.body);
+  const results = await Promise.all([intake(env, key), intake(env, key)]);
+  assert.ok(results.every(result => result.status === 200));
+  const first = results.find(result => !result.body.stale);
+  assert.deepEqual(results.find(result => result.body.stale).body, { ok: true, stale: true });
   const { leadId } = first.body;
   assert.deepEqual(first.body, { ok: true, leadId, merged: false });
   const [initial] = await bookingDocs(env, admin, 'leads');
@@ -176,15 +177,15 @@ test('문길 예약 — 동시 재전송, 예약 변경, 취소 멱등과 재예
   assert.deepEqual(initial.data.mungil, { channel: 'naver_booking', bookedAt: '2026-12-05T14:30', test: 'wechsler', status: 'booked' });
   assert.deepEqual(initial.data.inspection, { type: '웩슬러', date: '2026-12-05' });
   assert.equal(Object.hasOwn(initial.data, 'platformRef'), false);
-  const update = booking({ bookedAt: '2026-12-06T15:00', channel: 'synthetic_unknown' });
+  const update = booking({ version: 2, bookedAt: '2026-12-06T15:00', channel: 'synthetic_unknown' });
   assert.deepEqual((await intake(env, key, update)).body, first.body);
   const [updated] = await bookingDocs(env, admin, 'leads');
   assert.equal(updated.data.inspection.date, '2026-12-06');
   assert.equal(updated.data.mungil.channel, 'synthetic_unknown');
   assert.equal(updated.data.channel, '기타');
-  const cancellation = { ref: update.ref, status: 'cancelled' };
+  const cancellation = { ref: update.ref, status: 'cancelled', version: 3 };
   assert.deepEqual((await intake(env, key, cancellation)).body, first.body);
-  assert.deepEqual((await intake(env, key, cancellation)).body, first.body);
+  assert.deepEqual((await intake(env, key, cancellation)).body, { ok: true, stale: true });
   const [cancelled] = await bookingDocs(env, admin, 'leads');
   assert.equal(cancelled.id, leadId);
   assert.equal(cancelled.data.stage, 'lost');
@@ -192,31 +193,33 @@ test('문길 예약 — 동시 재전송, 예약 변경, 취소 멱등과 재예
   assert.equal(cancelled.data.outcome.note, '문길 예약 취소');
   assert.deepEqual((await bookingDocs(env, admin, 'activities')).map(d => d.data.text), ['문길에서 넘어옴', '문길 예약 취소']);
   assert.deepEqual((await intake(env, key, booking({ ref: 'mungil-2', status: 'cancelled' }))).body, { ok: true, leadId: null, merged: false });
-  assert.deepEqual((await intake(env, key, update)).body, first.body);
+  assert.deepEqual((await intake(env, key, { ...update, version: 4 })).body, first.body);
   assert.equal((await bookingDocs(env, admin, 'leads'))[0].data.stage, 'booked');
   assert.equal((await queue(env, admin)).items.length, 0);
   const exported = await call(env, 'GET', '/api/export', { token: admin });
-  assert.equal(exported.body.mungilBookings.length, 1);
+  assert.equal(exported.body.mungilBookings.length, 2);
   assert.equal(exported.body.mungilBookings[0].lead_id, leadId);
+  assert.equal(exported.body.mungilBookings[0].version, 4);
+  assert.equal(exported.body.mungilBookings[1].lead_id, null);
 });
 
 test('문길 예약 — 같은 전화의 진행 고객에 붙이고 센터앱 연결과 기존 큐를 보존한다', async () => {
   const env = envFor(), admin = await setupAdmin(env), key = await mungilKey(env);
   await putDoc(env, admin, 'leads', 'closed', lead({ phone: '01000000001', stage: 'won' }));
-  await putDoc(env, admin, 'leads', 'existing', lead({ phone: '010 0000 0001', memo: '기존 업무 메모' }));
+  await putDoc(env, admin, 'leads', 'existing', lead({ phone: '010 0000 0001', child: { name: '가상학생' }, memo: '기존 업무 메모' }));
   const linked = await call(env, 'POST', '/api/portal/link', { token: admin, body: { leadId: 'existing', familyId: '101', expectedUpdatedAt: 0 } });
   assert.equal(linked.status, 200);
   const before = await queue(env, admin);
   const r = await intake(env, key, booking({ phone: '(010) 0000-0001', channel: 'referral' }));
   assert.deepEqual(r.body, { ok: true, leadId: 'existing', merged: true });
-  assert.deepEqual((await intake(env, key, booking({ phone: '01000000001', channel: 'referral' }))).body, r.body);
+  assert.deepEqual((await intake(env, key, booking({ phone: '01000000001', channel: 'referral' }))).body, { ok: true, stale: true });
   const docs = await bookingDocs(env, admin, 'leads');
   assert.equal(docs.length, 2);
   const existing = docs.find(d => d.id === 'existing');
   assert.equal(existing.data.stage, 'booked');
   assert.equal(existing.data.channel, '지인추천');
   assert.equal(existing.data.memo, '기존 업무 메모');
-  assert.deepEqual(await queue(env, admin), before);
+  assert.deepEqual((await queue(env, admin)).items.map(i => [i.id, i.status]), before.items.map(i => [i.id, i.status]));
   const rejected = await call(env, 'POST', '/api/hubspot/queue', { token: admin, body: { op: 'approve', ids: [before.items.find(q => q.leadId === 'existing').id] } });
   assert.equal(rejected.body.code, 'PORTAL_LINKED');
 
@@ -233,7 +236,7 @@ test('문길 예약 — 같은 전화의 진행 고객에 붙이고 센터앱 �
   const withoutPhone = await intake(env, key, noPhone);
   assert.equal(withoutPhone.status, 200);
   assert.equal(withoutPhone.body.merged, false);
-  assert.deepEqual((await intake(env, key, noPhone)).body, withoutPhone.body);
+  assert.deepEqual((await intake(env, key, noPhone)).body, { ok: true, stale: true });
   assert.equal((await bookingDocs(env, admin, 'leads')).find(d => d.id === withoutPhone.body.leadId).data.phone, '');
 });
 
@@ -246,7 +249,7 @@ test('문길 예약 — 직원 단계 잠금, 이후 단계 편집, 원본 메�
   assert.equal((await edit('contacted')).status, 409);
   assert.equal((await edit('tested', { mungil: { channel: 'forged' } })).status, 200);
   assert.equal((await edit('booked')).status, 409);
-  assert.equal((await intake(env, key, booking({ bookedAt: '2026-12-05T15:00' }))).status, 200);
+  assert.equal((await intake(env, key, booking({ version: 2, bookedAt: '2026-12-05T15:00' }))).status, 200);
   const [after] = await bookingDocs(env, admin, 'leads');
   assert.equal(after.data.stage, 'tested');
   assert.equal(after.data.mungil.channel, before.data.mungil.channel);
@@ -255,10 +258,144 @@ test('문길 예약 — 직원 단계 잠금, 이후 단계 편집, 원본 메�
   assert.equal(forged.status, 200);
   assert.equal((await bookingDocs(env, admin, 'leads')).find(d => d.id === 'unrelated').data.mungil, undefined);
   assert.equal((await edit('trial', { pipeline: 'academy' })).status, 200);
-  assert.equal((await intake(env, key, { ref: 'mungil-1', status: 'cancelled' })).status, 200);
+  assert.equal((await intake(env, key, { ref: 'mungil-1', status: 'cancelled', version: 3 })).status, 200);
   const converted = (await bookingDocs(env, admin, 'leads')).find(d => d.id === leadId);
   assert.equal(converted.data.stage, 'trial');
   assert.equal(converted.data.mungil.status, 'cancelled');
+});
+
+test('문길 검수 1 — 같은 전화의 형제와 생년월일이 다른 동명이인에게 자동 연결하지 않는다', async () => {
+  const env = envFor(), admin = await setupAdmin(env), key = await mungilKey(env);
+  const child = { name: '가상 학생', birth: '2017-04-15', grade: '초2', school: '가상학교' };
+  const phone = '010-0000-0001';
+  await putDoc(env, admin, 'leads', 'same-child', lead({ phone, child }));
+  await putDoc(env, admin, 'leads', 'sibling', lead({ phone, child: { name: '가상형제' } }));
+  await putDoc(env, admin, 'leads', 'same-name', lead({ phone, child: { ...child, birth: '2018-04-15' } }));
+  assert.equal((await call(env, 'POST', '/api/portal/link', { token: admin, body: {
+    leadId: 'sibling', familyId: '101', expectedUpdatedAt: 0
+  } })).status, 200);
+  assert.deepEqual((await intake(env, key)).body, { ok: true, leadId: 'same-child', merged: true });
+  const newBooking = await intake(env, key, booking({ ref: 'mungil-2', dob: '2019-04-15' }));
+  assert.equal(newBooking.body.merged, false);
+  assert.deepEqual(newBooking.body.possibleDuplicates.sort(), ['same-child', 'same-name', 'sibling']);
+  const docs = await bookingDocs(env, admin, 'leads');
+  assert.deepEqual(docs.find(d => d.id === 'same-child').data.child, child);
+  assert.equal(docs.find(d => d.id === 'sibling').data.child.name, '가상형제');
+  assert.equal(docs.find(d => d.id === 'same-name').data.child.birth, '2018-04-15');
+  assert.ok((await bookingDocs(env, admin, 'activities')).some(d =>
+    d.data.leadId === newBooking.body.leadId && d.data.text.includes('같은 전화 리드 있음: #')));
+});
+
+test('문길 검수 1 — 한 예약을 취소하면 다른 예약을 남기고 모두 취소된 뒤에만 미성사 처리한다', async () => {
+  const env = envFor(), admin = await setupAdmin(env), key = await mungilKey(env);
+  const a = await intake(env, key);
+  const b = await intake(env, key, booking({ ref: 'mungil-2', bookedAt: '2026-12-07T13:00', test: 'attention' }));
+  assert.equal(a.body.leadId, b.body.leadId);
+  const cancel = ref => intake(env, key, { ref, status: 'cancelled', version: 2 });
+  assert.equal((await cancel('mungil-2')).status, 200);
+  const [remaining] = await bookingDocs(env, admin, 'leads');
+  assert.equal(remaining.data.stage, 'booked');
+  assert.equal(remaining.data.mungil.status, 'booked');
+  assert.equal(remaining.data.inspection.date, '2026-12-05');
+  assert.equal((await cancel('mungil-1')).status, 200);
+  assert.equal((await bookingDocs(env, admin, 'leads'))[0].data.stage, 'lost');
+});
+
+test('문길 검수 2 — 낮거나 같은 버전과 취소 뒤 도착한 예약을 무시한다', async () => {
+  const env = envFor(), admin = await setupAdmin(env), key = await mungilKey(env);
+  assert.equal((await intake(env, key)).status, 200);
+  assert.equal((await intake(env, key, booking({ version: 2, bookedAt: '2026-12-06T15:00', test: 'attention' }))).status, 200);
+  assert.deepEqual((await intake(env, key)).body, { ok: true, stale: true });
+  assert.deepEqual((await intake(env, key, booking({ version: 2 }))).body, { ok: true, stale: true });
+  assert.deepEqual((await bookingDocs(env, admin, 'leads'))[0].data.inspection, { type: '주의력', date: '2026-12-06' });
+  assert.equal((await intake(env, key, { ref: 'mungil-2', version: 3, status: 'cancelled' })).body.leadId, null);
+  assert.deepEqual((await intake(env, key, booking({ ref: 'mungil-2', version: 2 }))).body, { ok: true, stale: true });
+  assert.equal((await bookingDocs(env, admin, 'leads')).length, 1);
+  assert.equal((await intake(env, key, booking({ ref: 'mungil-2', version: 4 }))).status, 200);
+  for (const version of [undefined, 0, 1.5, '1', Number.MAX_SAFE_INTEGER + 1]) {
+    assert.equal((await intake(env, key, booking({ ref: 'mungil-3', version }))).status, 400);
+  }
+});
+
+test('문길 검수 3 — 바뀐 고객의 승인 큐는 재검토까지 전송하지 않는다', async () => {
+  const hs = fakeHubspot(), env = envFor(hs), admin = await setupAdmin(env), key = await mungilKey(env);
+  await saveMapping(env, admin, hs);
+  await putDoc(env, admin, 'leads', 'review-mungil', lead({ phone: booking().phone, child: { name: '가상학생' } }));
+  const approve = () => call(env, 'POST', '/api/hubspot/queue', { token: admin, body: { op: 'approveAll' } });
+  assert.equal((await approve()).body.changed, 2);
+  assert.equal((await intake(env, key)).body.leadId, 'review-mungil');
+  assert.equal((await flushQueue(env, 5)).done, 0);
+  assert.equal(hs.calls.filter(c => c.method === 'POST' && c.path === '/crm/v3/objects/contacts').length, 0);
+  const reviewed = (await queue(env, admin)).items;
+  assert.equal(reviewed.length, 2);
+  assert.ok(reviewed.every(i => i.status === 'pending' && i.error.includes('다시 검토')));
+  assert.equal(reviewed.find(i => i.kind === 'deal').payload.stage, 'booked');
+  assert.equal((await approve()).body.changed, 2);
+  assert.equal((await flushQueue(env, 5)).done, 2);
+  assert.equal(hs.calls.find(c => c.path === '/crm/v3/objects/contacts' && c.method === 'POST').body.properties.firstname, '가상보호자');
+});
+
+test('문길 검수 3 — 연락처를 만들 때도 승인 당시의 값을 쓴다', async () => {
+  const hs = fakeHubspot(), env = envFor(hs), admin = await setupAdmin(env);
+  await saveMapping(env, admin, hs);
+  await putDoc(env, admin, 'leads', 'snapshot', lead());
+  const deal = (await queue(env, admin)).items.find(i => i.kind === 'deal');
+  await call(env, 'POST', '/api/hubspot/queue', { token: admin, body: { op: 'reject', ids: [(await queue(env, admin)).items.find(i => i.kind === 'contact').id] } });
+  await call(env, 'POST', '/api/hubspot/queue', { token: admin, body: { op: 'approve', ids: [deal.id] } });
+  env.DB.database.prepare("UPDATE crm_documents SET data=json_set(data,'$.name','승인 이후 보호자') WHERE collection='leads' AND id='snapshot'").run();
+  assert.equal((await flushQueue(env, 5)).done, 1);
+  assert.equal(hs.calls.find(c => c.path === '/crm/v3/objects/contacts' && c.method === 'POST').body.properties.firstname, '보호자A');
+});
+
+test('HubSpot 기존 승인 큐에 스냅숏이 없으면 쓰기 없이 다시 검토로 돌아간다', async () => {
+  const hs = fakeHubspot(), env = envFor(hs), admin = await setupAdmin(env);
+  await saveMapping(env, admin, hs);
+  await putDoc(env, admin, 'leads', 'before-snapshot', lead());
+  await call(env, 'POST', '/api/hubspot/queue', { token: admin, body: { op: 'approveAll' } });
+  env.DB.database.exec("DROP TRIGGER crm_hs_approval_on_update; UPDATE crm_sync_queue SET payload=json_remove(payload,'$._approval')");
+  const sent = await flushQueue(env, 5);
+  assert.deepEqual([sent.done, sent.failed, sent.counts.pending], [0, 0, 2]);
+  assert.ok((await queue(env, admin)).items.every(i => i.error.includes('다시 검토')));
+  assert.equal(hs.calls.filter(c => c.path === '/crm/v3/objects/contacts' && c.method === 'POST').length, 0);
+});
+
+test('HubSpot 자동 승인 노트도 승인 당시의 작성자 표시를 보낸다', async () => {
+  const hs = fakeHubspot(), env = envFor(hs), admin = await setupAdmin(env);
+  const map = await saveMapping(env, admin, hs);
+  await putDoc(env, admin, 'settings', 'main', { hubspot: { enabled: true, autoApproveQuick: true, map } });
+  const staff = await makeStaff(env, admin, '가상직원');
+  await putDoc(env, staff.token, 'leads', 'note-snapshot', lead());
+  await putDoc(env, staff.token, 'activities', 'snap-note', { leadId: 'note-snapshot', type: 'note', text: '가상 기록' });
+  assert.equal((await call(env, 'POST', '/api/staff', { token: admin,
+    body: { op: 'rename', staffId: staff.id, name: '변경한 직원' } })).status, 200);
+  assert.equal((await flushQueue(env, 5)).done, 3);
+  const note = hs.calls.find(c => c.path === '/crm/v3/objects/notes');
+  assert.match(note.body.properties.hs_note_body, /가상직원/);
+});
+
+test('문길 검수 4 — 가져오기는 예약 정보를 보존하고 검사완료부터 갱신한다', async () => {
+  let stage = 'appointmentscheduled';
+  const contact = { id: '801', properties: { firstname: '가상보호자', phone: booking().phone, wb_child_name: '가상학생',
+    wb_inspection_date: '2026-12-01', wb_inspection_type: '복합' } };
+  const hs = fakeHubspot({
+    'POST /crm/v3/objects/contacts/search': () => ({ results: [contact] }),
+    'POST /crm/v4/associations/contacts/deals/batch/read': () => ({ results: [{ from: { id: '801' }, to: [{ toObjectId: 901 }] }] }),
+    'POST /crm/v3/objects/deals/batch/read': () => ({ results: [{ id: '901', properties: { pipeline: 'default', dealstage: stage } }] })
+  });
+  const env = envFor(hs), admin = await setupAdmin(env), key = await mungilKey(env);
+  await saveMapping(env, admin, hs);
+  const pull = () => call(env, 'POST', '/api/hubspot/pull', { token: admin, body: { full: true } });
+  assert.equal((await pull()).body.created, 1);
+  assert.equal((await intake(env, key)).body.leadId, 'hs_801');
+  assert.equal((await pull()).status, 200);
+  let [local] = await bookingDocs(env, admin, 'leads');
+  assert.equal(local.data.stage, 'booked');
+  assert.deepEqual(local.data.inspection, { type: '웩슬러', date: '2026-12-05' });
+  stage = 'decisionmakerboughtin';
+  assert.equal((await pull()).status, 200);
+  [local] = await bookingDocs(env, admin, 'leads');
+  assert.equal(local.data.stage, 'tested');
+  assert.deepEqual(local.data.inspection, { type: '웩슬러', date: '2026-12-05' });
 });
 
 function portalFixture(familyId = '101') {
@@ -650,6 +787,9 @@ test('반영 큐 — 리드 생성은 contact(quick)+deal(quick), 단계 전이�
   await putDoc(env, staff.token, 'leads', 'l1', lead({ stage: 'lost', phone: '010-0000-1111' }));
   const again = (await queue(env, admin, '?leadId=l1')).items.find(i => i.kind === 'deal');
   assert.deepEqual([again.id, again.status, again.payload.stage], [deal.id, 'pending', 'lost'], '승인 없이 다른 단계가 나가면 안 된다');
+  const contact = (await queue(env, admin, '?status=pending')).items.find(i => i.kind === 'contact');
+  assert.ok(contact, '연락처 속성도 변경 값을 다시 승인해야 한다');
+  await call(env, 'POST', '/api/hubspot/queue', { token: admin, body: { op: 'approve', ids: [contact.id] } });
   await call(env, 'POST', '/api/hubspot/queue', { token: admin, body: { op: 'approve', ids: [deal.id] } });
   await putDoc(env, staff.token, 'leads', 'l1', lead({ stage: 'lost', phone: '010-0000-1111', memo: '같은 단계' }));
   assert.equal((await queue(env, admin, '?leadId=l1')).items.find(i => i.kind === 'deal').status, 'approved', '단계가 그대로면 승인은 유지');
@@ -1059,6 +1199,32 @@ test('파트너 포털 — 소개 보내기 → 센터 리드(채널 파트너)�
   assert.equal((await call(env, 'POST', '/api/partners', { token: admin, body: { op: 'link', partnerId: partner.id } })).status, 409);
   const rv = await call(env, 'POST', '/api/partners', { token: admin, body: { op: 'revoke', partnerId: partner.id } });
   assert.equal(rv.body.revokedTokens, 1);
+});
+
+test('문길 수신은 파트너 소개의 리드 저장과 자동 승인 사이에 끼어들지 않는다', async () => {
+  const env = envFor(), admin = await setupAdmin(env), key = await mungilKey(env);
+  const partner = await makePartner(env, admin, '가상수학');
+  await putDoc(env, admin, 'settings', 'main', { hubspot: { enabled: true, autoApproveQuick: true } });
+  const incoming = booking();
+  let concurrent;
+  const prepare = env.DB.prepare.bind(env.DB);
+  env.DB.prepare = sql => {
+    const statement = prepare(sql);
+    if (!sql.startsWith('INSERT INTO crm_documents(collection,id,data,updated_at,updated_by,deleted) VALUES')) return statement;
+    const run = statement.run.bind(statement);
+    statement.run = async () => {
+      const saved = await run();
+      if (statement.args[0] === 'leads') concurrent = await intake(env, key, incoming);
+      return saved;
+    };
+    return statement;
+  };
+  const referral = await call(env, 'POST', '/api/partner/referrals', { token: partner.token,
+    body: { consent: true, name: '가상 소개 보호자', phone: incoming.phone, childName: incoming.childName } });
+  assert.equal(referral.status, 200);
+  assert.equal(concurrent.status, 503);
+  assert.equal((await intake(env, key, incoming)).status, 200);
+  assert.ok((await queue(env, admin)).items.every(i => i.status === 'pending' && i.error.includes('다시 검토')));
 });
 
 test('나가는 소개 — 직원이 동의와 함께 만들고, 파트너는 자기 것만 보고 상태·메모만 바꾼다, 리드·파트너 존재 검사', async () => {

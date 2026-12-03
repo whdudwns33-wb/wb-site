@@ -53,6 +53,14 @@ test('허브스팟 오류 메시지는 HTML로 실행되지 않는다', () => {
 });
 
 const automation = { enabled: false, intervalMinutes: 15, lastRunAt: 0, lastSuccessAt: 0, lastResult: null, error: '', running: false };
+test('다시 검토할 HubSpot 큐는 상태를 표시하고 수동 승인할 수 있다', () => {
+  const h = harness();
+  h.run("ui.hs.queue=[{ id:'q_fixture', leadId:'qa_lead', kind:'contact', track:'quick', status:'pending', payload:{fields:['name']}, error:'문길 예약으로 고객 정보가 바뀌었습니다. 다시 검토해 주세요' }];");
+  const html = h.run('viewHubspot()');
+  assert.match(html, />다시 검토<\/span>/);
+  assert.match(html, /data-op="approve" data-id="q_fixture"/);
+});
+
 function prepareAutomation(h, overrides = {}) {
   h.context.automationFixture = { ...automation, ...overrides };
   h.run('ui.hs.status={connected:true,automation:automationFixture}; loadHubspotPanel=async()=>{}; loadAll=async()=>{};');

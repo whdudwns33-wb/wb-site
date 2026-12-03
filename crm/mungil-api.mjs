@@ -1,8 +1,9 @@
 // 문길 예약 전용 입구. 직원 저장과 달리 HubSpot 반영 큐를 만들지 않는다.
 import CORE from './crm-core.js';
 import { hashKey } from '../shared/read-mcp.mjs';
+import { dealName } from './hubspot.mjs';
 import { apiKey } from './mcp-keys.mjs';
-import { changesOf, fail, findPii, isPlainObject, json, kstToday, parseJson, sha256Hex } from './crm-shared.mjs';
+import { changesOf, fail, findPii, isPlainObject, json, kstToday, parseJson, same } from './crm-shared.mjs';
 
 export const MUNGIL_KEY_PREFIX = 'mgl_';
 export const MUNGIL_KEY_OWNER = 'mungil';
@@ -11,8 +12,9 @@ const CHANNELS = {
   phone: '센터폰', kakao: '기타', kakao_booking: '기타', naver_booking: '기타',
   referral: '지인추천', visit: '기타', other: '기타'
 };
-const TEST_TYPES = { wechsler: '웩슬러', temperament: '성향기질', holland: '성향기질', full: '복합' };
+const TEST_TYPES = { wechsler: '웩슬러', temperament: '성향기질', holland: '성향기질', full: '복합', attention: '주의력' };
 const CANCEL_NOTE = '문길 예약 취소';
+const REVIEW_NOTE = '문길 예약으로 고객 정보가 바뀌었습니다. 다시 검토해 주세요';
 // ponytail: 기존 리드의 전화는 숫자·하이픈으로 정규화된다. 조회가 느려지면 전화 숫자열에 인덱스를 추가한다.
 const OPEN_PHONE = `collection='leads' AND deleted=0 AND json_extract(data,'$.status')='open'
   AND json_extract(data,'$.stage') NOT IN ('won','lost','churned')
@@ -56,9 +58,10 @@ async function readBooking(request) {
 }
 
 function bookingOf(body) {
-  const { ref, status } = body;
+  const { ref, status, version } = body;
   if (typeof ref !== 'string' || !/^mungil-[1-9]\d{0,18}$/.test(ref) || !['booked', 'cancelled'].includes(status)) return null;
-  if (status === 'cancelled') return { ref, status };
+  if (!Number.isSafeInteger(version) || version < 1) return null;
+  if (status === 'cancelled') return { ref, status, version };
   const { childName, guardianName, dob, grade, phone, test, bookedAt, channel } = body;
   if ([childName, guardianName, dob, grade, phone, test, bookedAt, channel].some(v => v != null && typeof v !== 'string')) return null;
   const digits = (phone || '').replace(/\D/g, '');
@@ -66,31 +69,32 @@ function bookingOf(body) {
   if (!/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(bookedAt || '') || !CORE.validYmd(bookedAt.slice(0, 10))) return null;
   if (channel && (channel.length > 80 || /[\x00-\x1f\x7f]/.test(channel) || CORE.hasPii(channel))) return null;
   // 금액과 외부 예약 식별자는 계약상 받아도 CRM에 저장할 목적이 없다.
-  const testCode = Object.hasOwn(TEST_TYPES, test) || test === 'attention' ? test : 'unknown';
-  return { ref, status, childName, guardianName: guardianName || '', dob: dob || '', grade: grade || '', digits, test: testCode, bookedAt, channel: channel || 'other' };
+  const testCode = Object.hasOwn(TEST_TYPES, test) ? test : 'unknown';
+  return { ref, status, version, childName, guardianName: guardianName || '', dob: dob || '', grade: grade || '', digits, test: testCode, bookedAt, channel: channel || 'other' };
 }
 
-function bookedLead(previous, booking, today, link) {
-  const { childName, guardianName, dob, grade, digits, test, bookedAt, channel } = booking;
-  const type = Object.hasOwn(TEST_TYPES, test) ? TEST_TYPES[test] : '';
-  const date = bookedAt.slice(0, 10);
+function withBooking(lead, mungil) {
+  const type = TEST_TYPES[mungil.test] || '';
+  const date = mungil.bookedAt.slice(0, 10);
+  return { ...lead, inspection: { type, date }, retestDue: CORE.retestDue(date, type), mungil };
+}
+
+function bookedLead(previous, booking, mungil, today) {
+  const { childName, guardianName, dob, grade, digits, channel } = booking;
   const keepStage = previous && (previous.pipeline !== 'inspection' ||
-    (!CORE.isMungilBookingStage(previous.stage) && !(previous.stage === 'lost' && link?.status === 'cancelled' && previous.outcome?.note === CANCEL_NOTE)));
-  return {
+    (!CORE.isMungilBookingStage(previous.stage) && !(previous.stage === 'lost' && previous.mungil?.status === 'cancelled' && previous.outcome?.note === CANCEL_NOTE)));
+  return withBooking({
     ...previous,
     ...(keepStage ? {} : { pipeline: 'inspection', stage: 'booked', stageAt: previous?.stage === 'booked' ? previous.stageAt : today, status: 'open', outcome: null }),
     owner: previous?.owner || 'admin',
     name: guardianName || previous?.name,
     phone: digits || previous?.phone,
-    child: { ...previous?.child, name: childName, birth: dob || previous?.child?.birth, grade: grade || previous?.child?.grade },
+    child: previous?.child || { name: childName, birth: dob, grade },
     interests: [...new Set([...(previous?.interests || []), '검사'])],
     // 기존 파트너 관계는 보존하고 문길 경로는 원문으로 표시한다.
     channel: previous?.channel === '파트너' && previous.partnerId ? previous.channel :
-      Object.hasOwn(CHANNELS, channel) ? CHANNELS[channel] : '기타',
-    inspection: { type, date },
-    retestDue: CORE.retestDue(date, type),
-    mungil: { channel, bookedAt, test, status: 'booked' }
-  };
+      Object.hasOwn(CHANNELS, channel) ? CHANNELS[channel] : '기타'
+  }, mungil);
 }
 
 function cancelLead(previous, today) {
@@ -100,60 +104,91 @@ function cancelLead(previous, today) {
   return { ...previous, mungil, stage: 'lost', stageAt: today, status: 'lost', outcome: { status: 'lost', at: today, reason: 'U', note: CANCEL_NOTE }, followups };
 }
 
+function sameChild(data, { childName, dob }) {
+  const normalize = name => CORE.clean(name, Infinity).replace(/\s+/g, '').toLowerCase();
+  const child = data?.child;
+  return !!child?.name && normalize(child.name) === normalize(childName) && (!child.birth || !dob || child.birth === dob);
+}
+
 async function saveBooking(db, booking) {
-  const hash = await sha256Hex(JSON.stringify(booking));
   const cancelled = booking.status === 'cancelled';
-  const reply = (leadId, merged) => json({ ok: true, leadId, merged });
+  const bookingData = cancelled ? null : { channel: booking.channel, bookedAt: booking.bookedAt, test: booking.test, status: 'booked' };
+  const openPhone = "SELECT id,data,updated_at FROM crm_documents WHERE " + OPEN_PHONE + " ORDER BY updated_at DESC,id";
   for (let attempt = 0; attempt < 4; attempt++) {
     const link = await db.prepare('SELECT * FROM crm_mungil_bookings WHERE ref=?').bind(booking.ref).first();
-    if (cancelled && !link) return reply(null, false);
-    const columns = 'SELECT id,data,updated_at FROM crm_documents WHERE ';
-    const row = link
-      ? await db.prepare(columns + "collection='leads' AND id=? AND deleted=0").bind(link.lead_id).first()
-      : booking.digits && await db.prepare(columns + OPEN_PHONE + ' ORDER BY updated_at DESC,id LIMIT 1').bind(booking.digits).first();
-    if (link && !row) {
-      if (cancelled) return reply(link.lead_id, !!link.merged);
-      return fail('LEAD_DELETED', '연결된 고객이 삭제되었습니다', 409);
-    }
-    if (link?.payload_hash === hash) return reply(link.lead_id, !!link.merged);
-    const previous = row ? parseJson(row.data) : null;
-    const leadId = row?.id || 'ld_' + crypto.randomUUID();
-    const merged = link ? !!link.merged : !!row;
-    const today = kstToday();
-    const next = cancelled ? cancelLead(previous, today) : bookedLead(previous, booking, today, link);
-    const verdict = CORE.validateLead(next, { today, allowMissingChildName: cancelled });
-    if (!verdict.ok) return fail('INVALID', '예약 고객 정보가 올바르지 않습니다');
-    const data = { ...previous, ...verdict.data, mungil: next.mungil };
-    if (findPii(data, '', ['phone', 'email', 'hubspot', 'creditBalanceHs'])) return fail('INVALID', '예약 고객 정보가 올바르지 않습니다');
+    if (booking.version <= Number(link?.version || 0)) return json({ ok: true, stale: true });
+    const checkPhone = !link?.lead_id && !cancelled && !!booking.digits;
+    const candidates = checkPhone ? (await db.prepare(openPhone).bind(booking.digits).all()).results : [];
+    const matches = candidates.filter(candidate => sameChild(parseJson(candidate.data), booking));
+    const row = link?.lead_id
+      ? await db.prepare("SELECT id,data,updated_at FROM crm_documents WHERE collection='leads' AND id=? AND deleted=0").bind(link.lead_id).first()
+      : matches.find(candidate => booking.dob && parseJson(candidate.data).child.birth === booking.dob) || matches[0];
+    if (link?.lead_id && !row && !cancelled) return fail('LEAD_DELETED', '연결된 고객이 삭제되었습니다', 409);
+    const leadId = row?.id || link?.lead_id || (cancelled ? null : 'ld_' + crypto.randomUUID());
+    const merged = link?.lead_id ? !!link.merged : !!row;
+    const duplicates = row ? [] : candidates.map(candidate => candidate.id);
     const currentAt = row?.updated_at || 0;
     const now = Date.now(), updatedAt = Math.max(now, currentAt + 1);
     const eventId = crypto.randomUUID();
-    // 연결표가 자기 버전과 리드 버전을 동시에 선점한다. 새 고객이면 그 사이 같은 전화 리드가 생겼는지도 확인한다.
-    // 뒤 문장은 이번 event_id가 반영됐을 때만 쓰므로 경쟁에서 밀린 배치와 실패한 배치는 일부만 남지 않는다.
-    const selectEvent = `EXISTS (SELECT 1 FROM crm_mungil_bookings WHERE ref=? AND event_id=?)`;
-    const checkPhone = !row && !!booking.digits;
-    const guards = checkPhone ? ` AND NOT EXISTS (SELECT 1 FROM crm_documents WHERE ${OPEN_PHONE})` : '';
+    // 참조 버전, 리드 버전, 처음 대조한 전화 후보가 그대로일 때만 이 배치가 반영된다.
+    const selectEvent = 'EXISTS (SELECT 1 FROM crm_mungil_bookings WHERE ref=? AND event_id=?)';
+    const guards = checkPhone ? ' AND (SELECT json_group_array(json_array(id,updated_at)) FROM (' + openPhone + '))=?' : '';
     const statements = [
-      db.prepare(`INSERT INTO crm_mungil_bookings(ref,lead_id,merged,status,payload_hash,event_id)
-        SELECT ?,?,?,?,?,? WHERE COALESCE((SELECT event_id FROM crm_mungil_bookings WHERE ref=?),'')=?
+      db.prepare(`INSERT INTO crm_mungil_bookings(ref,lead_id,merged,status,version,booking,updated_at,event_id)
+        SELECT ?,?,?,?,?,?,?,? WHERE COALESCE((SELECT version FROM crm_mungil_bookings WHERE ref=?),0)=?
         AND COALESCE((SELECT updated_at FROM crm_documents WHERE collection='leads' AND id=? AND deleted=0),0)=?
         AND NOT EXISTS (SELECT 1 FROM crm_hs_inflight WHERE lead_id=? AND expires_at>?)${guards}
-        ON CONFLICT(ref) DO UPDATE SET status=excluded.status,payload_hash=excluded.payload_hash,event_id=excluded.event_id`)
-        .bind(booking.ref, leadId, Number(merged), booking.status, hash, eventId, booking.ref, link?.event_id || '', leadId, currentAt, leadId, now,
-          ...(checkPhone ? [booking.digits] : [])),
-      db.prepare(`INSERT INTO crm_documents(collection,id,data,updated_at,updated_by,deleted)
+        ON CONFLICT(ref) DO UPDATE SET lead_id=excluded.lead_id,merged=excluded.merged,status=excluded.status,
+          version=excluded.version,booking=COALESCE(excluded.booking,crm_mungil_bookings.booking),updated_at=excluded.updated_at,event_id=excluded.event_id`)
+        .bind(booking.ref, leadId, Number(merged), booking.status, booking.version, bookingData && JSON.stringify(bookingData), updatedAt, eventId,
+          booking.ref, Number(link?.version || 0), leadId, currentAt, leadId, now,
+          ...(checkPhone ? [booking.digits, JSON.stringify(candidates.map(item => [item.id, item.updated_at]))] : []))
+    ];
+    if (row || !cancelled) {
+      const today = kstToday();
+      const previous = row ? parseJson(row.data) : null;
+      let next;
+      if (cancelled && link.status === 'cancelled') {
+        next = previous;
+      } else if (cancelled) {
+        const remaining = await db.prepare(`SELECT booking FROM crm_mungil_bookings
+          WHERE lead_id=? AND status='booked' AND ref<>? ORDER BY updated_at DESC,ref LIMIT 1`).bind(leadId, booking.ref).first();
+        const active = remaining && parseJson(remaining.booking);
+        next = !active ? cancelLead(previous, today) : same(active, previous.mungil) ? previous : withBooking(previous, active);
+      } else {
+        next = bookedLead(previous, booking, bookingData, today);
+      }
+      const verdict = CORE.validateLead(next, { today, allowMissingChildName: cancelled });
+      if (!verdict.ok) return fail('INVALID', '예약 고객 정보가 올바르지 않습니다');
+      const data = { ...previous, ...verdict.data, child: previous?.child || verdict.data.child, mungil: next.mungil };
+      if (findPii(data, '', ['phone', 'email', 'hubspot', 'creditBalanceHs'])) return fail('INVALID', '예약 고객 정보가 올바르지 않습니다');
+      statements.push(db.prepare(`INSERT INTO crm_documents(collection,id,data,updated_at,updated_by,deleted)
         SELECT 'leads',?,?,?,'mungil',0 WHERE ${selectEvent}
         ON CONFLICT(collection,id) DO UPDATE SET data=excluded.data,updated_at=excluded.updated_at,updated_by=excluded.updated_by`)
-        .bind(leadId, JSON.stringify(data), updatedAt, booking.ref, eventId)
-    ];
-    if (link?.status !== booking.status) {
-      const activity = CORE.validateActivity({ leadId, type: 'note', text: cancelled ? CANCEL_NOTE : '문길에서 넘어옴', at: today, ts: updatedAt, by: 'mungil' }, { today }).data;
-      statements.push(db.prepare(`INSERT INTO crm_documents(collection,id,data,updated_at,updated_by,deleted)
-        SELECT 'activities',?,?,?,'mungil',0 WHERE ${selectEvent}`)
-        .bind('ac_' + eventId, JSON.stringify(activity), updatedAt, booking.ref, eventId));
+        .bind(leadId, JSON.stringify(data), updatedAt, booking.ref, eventId));
+      if (previous && !same(data, previous)) {
+        statements.push(db.prepare(`UPDATE crm_sync_queue SET
+          payload=CASE WHEN kind='deal' AND json_extract(payload,'$.pipeline')=?
+            THEN json_set(json_remove(payload,'$._approval'),'$.stage',?,'$.dealName',?)
+            ELSE json_remove(payload,'$._approval') END,
+          error=CASE WHEN status='approved' THEN ? ELSE error END,
+          decided_at=CASE WHEN status='approved' THEN NULL ELSE decided_at END,
+          decided_by=CASE WHEN status='approved' THEN NULL ELSE decided_by END,
+          status='pending', updated_at=MAX(?,updated_at+1)
+          WHERE lead_id=? AND status IN ('pending','approved') AND ${selectEvent}`)
+          .bind(data.pipeline, data.stage, dealName(data, data.pipeline), REVIEW_NOTE, now, leadId, booking.ref, eventId));
+      }
+      if (link?.status !== booking.status || !link?.lead_id) {
+        const text = cancelled ? CANCEL_NOTE : ['문길에서 넘어옴',
+          ...(duplicates.length ? ['같은 전화 리드 있음: ' + duplicates.map(id => '#' + id).join(', ')] : [])].join('\n');
+        const activity = CORE.validateActivity({ leadId, type: 'note', text, at: today, ts: updatedAt, by: 'mungil' }, { today }).data;
+        statements.push(db.prepare(`INSERT INTO crm_documents(collection,id,data,updated_at,updated_by,deleted)
+          SELECT 'activities',?,?,?,'mungil',0 WHERE ${selectEvent}`)
+          .bind('ac_' + eventId, JSON.stringify(activity), updatedAt, booking.ref, eventId));
+      }
     }
     const [saved] = await db.batch(statements);
-    if (changesOf(saved)) return reply(leadId, merged);
+    if (changesOf(saved)) return json({ ok: true, leadId, merged, ...(duplicates.length ? { possibleDuplicates: duplicates } : {}) });
   }
   return fail('BUSY', '고객 저장이 진행 중입니다. 잠시 후 다시 보내 주세요', 503);
 }
