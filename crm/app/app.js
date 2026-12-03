@@ -49,6 +49,7 @@ function pct(v) { return v === null || v === undefined ? '—' : v + '%'; }
 function staffName(id) {
   if (!id || id === 'admin') return '원장';
   if (id === 'hubspot') return 'HubSpot';
+  if (id === 'mungil') return '문길';
   if (String(id).startsWith('partner:')) { const p = partnerById(String(id).slice(8)); return '파트너 ' + (p ? p.name : ''); }
   const s = state.staff.find(x => String(x.id) === String(id));
   return s ? String(s.name) : '직원';
@@ -601,10 +602,11 @@ function viewLead(id) {
   h += '<div class="lead-layout"><section class="card lead-profile" aria-label="고객 정보"><div class="between wraprow"><div><h1 class="page student-name">' + esc(names.student || '학생 이름 미입력') + '</h1>' + (l.child && l.child.grade ? '<p class="card-sub student-grade">' + esc(l.child.grade) + '</p>' : '') + '<p class="guardian-info">' + esc(guardianSummary(l, names)) + '</p>' +
     '<div class="row wraprow mt8">' + (l.hot && l.status === 'open' ? '<span class="pill hot">HOT</span>' : '') + '<span class="pill acc">' + esc(C.PIPELINE_LABEL[l.pipeline]) + '</span><span class="pill">' + esc(C.stageLabel(l.pipeline, l.stage)) + (dis !== null ? ' · ' + dis + '일' : '') + '</span>' + statusPill(l) + '<span class="tag">' + esc(l.channel) + (l.channelNote ? ' · ' + esc(l.channelNote) : '') + '</span></div></div>' +
     '<div class="row wraprow"><button class="btn btn-sm btn-ghost" data-act="edit-lead" data-id="' + esc(id) + '">정보 수정</button></div></div>';
-  h += '<div class="row wraprow mt14"><label class="fl" style="margin:0" for="f-stage">단계</label><select class="in" id="f-stage" data-id="' + esc(id) + '" style="width:auto">' + stages.map(s => '<option value="' + s + '"' + (s === l.stage ? ' selected' : '') + '>' + esc(C.stageLabel(l.pipeline, s)) + (legacy && s === l.stage ? ' (이전 상태 · 영업 단계 확인 필요)' : '') + '</option>').join('') +
+  h += '<div class="row wraprow mt14"><label class="fl" style="margin:0" for="f-stage">단계</label><select class="in" id="f-stage" data-id="' + esc(id) + '" style="width:auto">' + stages.map(s => '<option value="' + s + '"' + (s === l.stage ? ' selected' : '') + (l.mungil && l.pipeline === 'inspection' && C.isMungilBookingStage(s) ? ' disabled' : '') + '>' + esc(C.stageLabel(l.pipeline, s)) + (legacy && s === l.stage ? ' (이전 상태 · 영업 단계 확인 필요)' : '') + '</option>').join('') +
     (l.pipeline === 'inspection' ? '<option value="__academy">→ 학원 등록 파이프라인으로(레벨테스트·체험)</option>' : '') + '</select>' +
     (!legacy && l.status === 'open' ? '<button class="btn btn-sm btn-warn" data-act="outcome" data-id="' + esc(id) + '" data-kind="hold">장기보류</button>' : '') +
     (!legacy && l.status === 'hold' ? '<button class="btn btn-sm btn-ghost" data-act="unhold" data-id="' + esc(id) + '">보류 해제</button>' : '') + '</div>' +
+    (l.mungil && l.pipeline === 'inspection' ? '<div class="hint mt8">예약까지의 단계는 문길에서 관리합니다.</div>' : '') +
     (legacy ? '<div class="hint mt8">이전 학원 상태입니다. 영업 단계를 확인해 선택한 뒤 보류·해제를 처리해 주세요.</div>' : '');
   h += '<dl class="kv mt14">' +
     '<dt>고객 등급</dt><dd>' + (customerGradePill(l) || '<span class="muted">미분류</span>') + '</dd>' +
@@ -615,6 +617,7 @@ function viewLead(id) {
     '<dt>담당</dt><dd>' + esc(staffName(l.owner)) + '</dd>' +
     '<dt>문의일</dt><dd>' + esc(l.createdAt || '') + '</dd>' +
     (l.inspection && (l.inspection.type || l.inspection.date) ? '<dt>검사</dt><dd>' + esc([l.inspection.type, l.inspection.date].filter(Boolean).join(' · ')) + (l.retestDue ? ' <span class="tag">재검사 ' + esc(l.retestDue) + '</span>' : '') + '</dd>' : '') +
+    (l.mungil ? '<dt>문길 문의 경로</dt><dd>' + esc(l.mungil.channel) + '</dd><dt>문길 예약</dt><dd>' + esc([String(l.mungil.bookedAt || '').replace('T', ' '), l.mungil.test === 'attention' ? '주의력' : '', l.mungil.status === 'cancelled' ? '취소' : ''].filter(Boolean).join(' · ')) + '</dd>' : '') +
     (l.consultedAt ? '<dt>상담 완료</dt><dd>' + esc(l.consultedAt) + ' <span class="muted small">(D+' + C.daysBetween(l.consultedAt, t) + ')</span></dd>' : '') +
     (l.strength ? '<dt>강점</dt><dd>' + esc(l.strength) + '</dd>' : '') +
     (l.partnerId ? '<dt>파트너</dt><dd>' + esc(partnerById(l.partnerId) ? partnerById(l.partnerId).name : '(삭제됨)') + ' <span class="muted small">소개로 접수</span></dd>' : '') +
@@ -1440,6 +1443,7 @@ function resolveLeadConflict(id, keepMine) {
     const value = leadField(conflict.draft, path);
     if (value === undefined) delete target[field]; else target[field] = JSON.parse(JSON.stringify(value));
   });
+  if (C.mungilStageLocked(current, data.pipeline, data.stage)) return toast('예약까지의 검사 단계는 문길에서 관리합니다.');
   delete ui.leadConflicts[key];
   queueChange('leads', id, data, false, conflictEdit.at, current);
   closeModal(true); render(); toast('검토한 변경을 저장 중입니다');
@@ -1468,6 +1472,7 @@ function saveLeadForm(id) {
   const pii = C.findPii(v.data, '', ['phone', 'email', 'hubspot', 'creditBalanceHs']);
   if (pii) return toast((pii === 'source' ? '문의 원문' : pii === 'memo' ? '메모' : pii) + '에 전화번호·이메일이 있습니다 — 전화는 전화 칸에만 적고 본문에서는 지워 주세요');
   const out = Object.assign(v.data, { hubspot: prev ? prev.hubspot : {} });
+  if (prev?.mungil) out.mungil = prev.mungil;
   const newId = id || uid('ld');
   queueChange('leads', newId, out, false, edit ? edit.at : undefined, prev);
   if (!prev && out.source) addActivity(newId, { type: 'note', text: '문의 원문\n' + out.source, at: today() });
@@ -1489,9 +1494,11 @@ function updateLead(id, patch, note) {
     toast('영업 단계를 먼저 확인해 주세요'); return null;
   }
   const next = Object.assign(JSON.parse(JSON.stringify(l)), { academyStatus: C.academyStatusOf(l) }, patch);
+  if (C.mungilStageLocked(l, next.pipeline, next.stage)) return null;
   const v = C.validateLead(next, { today: today() });
   if (!v.ok) { toast(v.error); return null; }
   const out = Object.assign(v.data, { hubspot: l.hubspot || {} });
+  if (l.mungil) out.mungil = l.mungil;
   queueChange('leads', id, out);
   if (note) toast(note);
   return out;
@@ -1502,6 +1509,7 @@ function moveStage(id, target, selectEl) {
   if (target === '__academy') { reset(); return openOutcome(id, 'won', true); }
   if (target === l.stage) return;
   if (!C.stagesOf(l.pipeline).includes(target)) { reset(); return; }
+  if (C.mungilStageLocked(l, l.pipeline, target)) { reset(); return; }
   if (target === 'won') { reset(); return openOutcome(id, 'won'); }
   if (target === 'lost') { reset(); return openOutcome(id, 'lost', false, target); }
   const from = l.stage;

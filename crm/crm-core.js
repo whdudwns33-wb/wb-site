@@ -323,6 +323,11 @@
   /* ── 상태·단계 ───────────────────────────────────── */
 
   function stagesOf(pipeline) { return STAGES[str(pipeline)] || []; }
+  function isMungilBookingStage(stage) { return ['inquiry', 'contacted', 'booked'].includes(stage); }
+  function mungilStageLocked(lead, pipeline, stage) {
+    return !!lead?.mungil && pipeline === 'inspection' && isMungilBookingStage(stage) &&
+      (lead.pipeline !== pipeline || lead.stage !== stage);
+  }
   function stageLabel(pipeline, stage) { return (pipeline === 'academy' && ACADEMY_STAGE_LABEL[stage]) || STAGE_LABEL[stage] || str(stage); }
   function isLegacyAcademyStage(stage) { return Object.hasOwn(LEGACY_ACADEMY_STATUS, str(stage)); }
   function academyStatusOf(lead) {
@@ -888,6 +893,7 @@
 
   return {
     PIPELINES: PIPELINES, PIPELINE_LABEL: PIPELINE_LABEL, STAGES: STAGES, STAGE_LABEL: STAGE_LABEL, STAGE_ALIASES: STAGE_ALIASES,
+    isMungilBookingStage: isMungilBookingStage, mungilStageLocked: mungilStageLocked,
     CLOSED_STAGES: CLOSED_STAGES, STATUSES: STATUSES, STATUS_LABEL: STATUS_LABEL, ACADEMY_STATUS: ACADEMY_STATUS,
     CUSTOMER_GRADES: CUSTOMER_GRADES, CUSTOMER_GRADE_LABEL: CUSTOMER_GRADE_LABEL,
     stageLabel: stageLabel, isLegacyAcademyStage: isLegacyAcademyStage, academyStatusOf: academyStatusOf,

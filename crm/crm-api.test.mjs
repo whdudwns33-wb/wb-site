@@ -8,6 +8,7 @@ import { handleApi, flushQueue, runHubspotSync } from './crm-api.mjs';
 import worker from './worker.mjs';
 import { portalSummary, claimHubspot, releaseHubspot } from './portal-api.mjs';
 import { sha256Hex } from './crm-shared.mjs';
+import { hashKey, makeKey } from '../shared/read-mcp.mjs';
 
 const migrationDir = new URL('./migrations/', import.meta.url);
 const migration = fs.readdirSync(migrationDir).filter(n => n.endsWith('.sql')).sort().map(n => fs.readFileSync(new URL(n, migrationDir), 'utf8')).join('\n');
@@ -113,6 +114,152 @@ async function saveMapping(env, token, hs) {
   assert.equal(r.status, 200, JSON.stringify(r.body));
   return p.body.suggested;
 }
+
+const MUNGIL_PATH = '/api/integrations/mungil/booking';
+function booking(overrides = {}) {
+  return { ref: 'mungil-1', status: 'booked', childName: '가상학생', grade: '초3', dob: '2017-04-15', guardianName: '가상보호자',
+    phone: '010-0000-0001', test: 'wechsler', bookedAt: '2026-12-05T14:30', deposit: { amount: 0 }, refund: null,
+    channel: 'naver_booking', platformRef: 'synthetic', ...overrides };
+}
+async function mungilKey(env, { expiresIn = 60_000, scope = 'write', owner = 'mungil', revoked = null } = {}) {
+  const key = makeKey('mgl_'), now = Date.now();
+  await env.DB.prepare('INSERT INTO wb_mcp_keys (id,owner,token_hash,name,scope,created_at,expires_at,revoked_at) VALUES (?,?,?,?,?,?,?,?)')
+    .bind(crypto.randomUUID(), owner, await hashKey(key), '합성 시험', scope, now - 120_000, now + expiresIn, revoked).run();
+  return key;
+}
+function intake(env, token, body = booking()) {
+  return call(env, 'POST', MUNGIL_PATH, { token, body });
+}
+async function bookingDocs(env, token, collection) {
+  return (await call(env, 'GET', '/api/docs', { token })).body.docs.filter(d => d.c === collection && !d.deleted);
+}
+
+test('문길 예약 — 전용 쓰기 키만 허용하고 다른 API·만료·폐기 키를 격리한다', async () => {
+  const env = envFor(), admin = await setupAdmin(env);
+  const tokens = [undefined, admin, makeKey('mgl_'), await mungilKey(env, { scope: 'read' }),
+    await mungilKey(env, { owner: 'admin' }), await mungilKey(env, { expiresIn: -1 }), await mungilKey(env, { revoked: Date.now() })];
+  for (const token of tokens) assert.equal((await intake(env, token)).status, 401);
+  const key = await mungilKey(env);
+  assert.equal((await call(env, 'GET', '/api/docs', { token: key })).status, 401);
+  assert.equal((await call(env, 'GET', MUNGIL_PATH, { token: key })).status, 405);
+  assert.equal((await intake(env, key, [])).status, 400);
+  assert.equal((await intake(env, key, booking({ bookedAt: '2026-02-30T14:30' }))).status, 400);
+  assert.equal((await intake(env, key)).status, 200);
+});
+
+test('문길 예약 — 실제 바이트 상한, 선언된 길이 상한, 단일 JSON 객체만 받는다', async () => {
+  const env = envFor(), key = await mungilKey(env);
+  const request = (body, headers = {}, duplex) => worker.fetch(new Request(BASE + MUNGIL_PATH, {
+    method: 'POST', body, duplex, headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', ...headers }
+  }), env, {});
+  const large = new TextEncoder().encode(JSON.stringify(booking({ extra: '한'.repeat(3000) })));
+  const stream = new ReadableStream({ start(c) { c.enqueue(large.slice(0, 1024)); c.enqueue(large.slice(1024)); c.close(); } });
+  assert.equal((await request(stream, {}, 'half')).status, 413);
+  assert.equal((await request('{}', { 'Content-Length': '8193' })).status, 413);
+  assert.equal((await request('{}{}')).status, 400);
+  assert.equal((await request('{}', { 'Content-Type': 'text/plain' })).status, 415);
+  assert.equal(env.DB.database.prepare('SELECT COUNT(*) AS n FROM crm_mungil_bookings').get().n, 0);
+});
+
+test('문길 예약 — 동시 재전송, 예약 변경, 취소 멱등과 재예약', async () => {
+  const env = envFor(), admin = await setupAdmin(env), key = await mungilKey(env);
+  const [first, retry] = await Promise.all([intake(env, key), intake(env, key)]);
+  assert.equal(first.status, 200);
+  assert.deepEqual(first.body, retry.body);
+  const { leadId } = first.body;
+  assert.deepEqual(first.body, { ok: true, leadId, merged: false });
+  const [initial] = await bookingDocs(env, admin, 'leads');
+  assert.equal(initial.data.stage, 'booked');
+  assert.deepEqual(initial.data.interests, ['검사']);
+  assert.deepEqual(initial.data.child, { name: '가상학생', grade: '초3', birth: '2017-04-15', school: '' });
+  assert.equal(initial.data.channel, '기타');
+  assert.deepEqual(initial.data.mungil, { channel: 'naver_booking', bookedAt: '2026-12-05T14:30', test: 'wechsler', status: 'booked' });
+  assert.deepEqual(initial.data.inspection, { type: '웩슬러', date: '2026-12-05' });
+  assert.equal(Object.hasOwn(initial.data, 'platformRef'), false);
+  const update = booking({ bookedAt: '2026-12-06T15:00', channel: 'synthetic_unknown' });
+  assert.deepEqual((await intake(env, key, update)).body, first.body);
+  const [updated] = await bookingDocs(env, admin, 'leads');
+  assert.equal(updated.data.inspection.date, '2026-12-06');
+  assert.equal(updated.data.mungil.channel, 'synthetic_unknown');
+  assert.equal(updated.data.channel, '기타');
+  const cancellation = { ref: update.ref, status: 'cancelled' };
+  assert.deepEqual((await intake(env, key, cancellation)).body, first.body);
+  assert.deepEqual((await intake(env, key, cancellation)).body, first.body);
+  const [cancelled] = await bookingDocs(env, admin, 'leads');
+  assert.equal(cancelled.id, leadId);
+  assert.equal(cancelled.data.stage, 'lost');
+  assert.equal(cancelled.data.mungil.status, 'cancelled');
+  assert.equal(cancelled.data.outcome.note, '문길 예약 취소');
+  assert.deepEqual((await bookingDocs(env, admin, 'activities')).map(d => d.data.text), ['문길에서 넘어옴', '문길 예약 취소']);
+  assert.deepEqual((await intake(env, key, booking({ ref: 'mungil-2', status: 'cancelled' }))).body, { ok: true, leadId: null, merged: false });
+  assert.deepEqual((await intake(env, key, update)).body, first.body);
+  assert.equal((await bookingDocs(env, admin, 'leads'))[0].data.stage, 'booked');
+  assert.equal((await queue(env, admin)).items.length, 0);
+  const exported = await call(env, 'GET', '/api/export', { token: admin });
+  assert.equal(exported.body.mungilBookings.length, 1);
+  assert.equal(exported.body.mungilBookings[0].lead_id, leadId);
+});
+
+test('문길 예약 — 같은 전화의 진행 고객에 붙이고 센터앱 연결과 기존 큐를 보존한다', async () => {
+  const env = envFor(), admin = await setupAdmin(env), key = await mungilKey(env);
+  await putDoc(env, admin, 'leads', 'closed', lead({ phone: '01000000001', stage: 'won' }));
+  await putDoc(env, admin, 'leads', 'existing', lead({ phone: '010 0000 0001', memo: '기존 업무 메모' }));
+  const linked = await call(env, 'POST', '/api/portal/link', { token: admin, body: { leadId: 'existing', familyId: '101', expectedUpdatedAt: 0 } });
+  assert.equal(linked.status, 200);
+  const before = await queue(env, admin);
+  const r = await intake(env, key, booking({ phone: '(010) 0000-0001', channel: 'referral' }));
+  assert.deepEqual(r.body, { ok: true, leadId: 'existing', merged: true });
+  assert.deepEqual((await intake(env, key, booking({ phone: '01000000001', channel: 'referral' }))).body, r.body);
+  const docs = await bookingDocs(env, admin, 'leads');
+  assert.equal(docs.length, 2);
+  const existing = docs.find(d => d.id === 'existing');
+  assert.equal(existing.data.stage, 'booked');
+  assert.equal(existing.data.channel, '지인추천');
+  assert.equal(existing.data.memo, '기존 업무 메모');
+  assert.deepEqual(await queue(env, admin), before);
+  const rejected = await call(env, 'POST', '/api/hubspot/queue', { token: admin, body: { op: 'approve', ids: [before.items.find(q => q.leadId === 'existing').id] } });
+  assert.equal(rejected.body.code, 'PORTAL_LINKED');
+
+  const [a, b] = await Promise.all([
+    intake(env, key, booking({ ref: 'mungil-2', phone: '010-0000-0002' })),
+    intake(env, key, booking({ ref: 'mungil-3', phone: '010-0000-0002' }))
+  ]);
+  assert.equal(a.status, 200);
+  assert.equal(b.status, 200);
+  assert.equal(a.body.leadId, b.body.leadId);
+  assert.deepEqual([a.body.merged, b.body.merged].sort(), [false, true]);
+
+  const noPhone = booking({ ref: 'mungil-4', phone: '' });
+  const withoutPhone = await intake(env, key, noPhone);
+  assert.equal(withoutPhone.status, 200);
+  assert.equal(withoutPhone.body.merged, false);
+  assert.deepEqual((await intake(env, key, noPhone)).body, withoutPhone.body);
+  assert.equal((await bookingDocs(env, admin, 'leads')).find(d => d.id === withoutPhone.body.leadId).data.phone, '');
+});
+
+test('문길 예약 — 직원 단계 잠금, 이후 단계 편집, 원본 메타데이터 보호', async () => {
+  const env = envFor(), admin = await setupAdmin(env), staff = await makeStaff(env, admin, '가상직원'), key = await mungilKey(env);
+  const { body: { leadId } } = await intake(env, key);
+  const [before] = await bookingDocs(env, admin, 'leads');
+  const edit = (stage, patch = {}) => putDoc(env, staff.token, 'leads', leadId, { ...before.data, ...patch, stage });
+  assert.equal((await edit('inquiry', { mungil: null })).body.code, 'MUNGIL_STAGE_LOCKED');
+  assert.equal((await edit('contacted')).status, 409);
+  assert.equal((await edit('tested', { mungil: { channel: 'forged' } })).status, 200);
+  assert.equal((await edit('booked')).status, 409);
+  assert.equal((await intake(env, key, booking({ bookedAt: '2026-12-05T15:00' }))).status, 200);
+  const [after] = await bookingDocs(env, admin, 'leads');
+  assert.equal(after.data.stage, 'tested');
+  assert.equal(after.data.mungil.channel, before.data.mungil.channel);
+  assert.equal(after.data.mungil.bookedAt, '2026-12-05T15:00');
+  const forged = await putDoc(env, staff.token, 'leads', 'unrelated', lead({ mungil: before.data.mungil }));
+  assert.equal(forged.status, 200);
+  assert.equal((await bookingDocs(env, admin, 'leads')).find(d => d.id === 'unrelated').data.mungil, undefined);
+  assert.equal((await edit('trial', { pipeline: 'academy' })).status, 200);
+  assert.equal((await intake(env, key, { ref: 'mungil-1', status: 'cancelled' })).status, 200);
+  const converted = (await bookingDocs(env, admin, 'leads')).find(d => d.id === leadId);
+  assert.equal(converted.data.stage, 'trial');
+  assert.equal(converted.data.mungil.status, 'cancelled');
+});
 
 function portalFixture(familyId = '101') {
   return { schemaVersion: 1, familyId, hubspot: { contactId: '501', appointments: [{ appointmentId: '301', dealId: '701' }, { appointmentId: '302', dealId: null }] },

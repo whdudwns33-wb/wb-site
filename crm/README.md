@@ -118,6 +118,7 @@ HubSpot에 **새 연락처를 생성**하려면 [이름 또는 이메일이 필�
 | `POST /api/partner/link-exchange` · `GET /api/partner/me` · `GET\|POST /api/partner/referrals` · `POST /api/partner/referrals/<id>/status` · `POST /api/partner/logout` | 파트너 토큰 | 포털(`partner-api.mjs`). 파트너 토큰으로는 다른 `/api/*` 가 열리지 않고, 직원 토큰으로는 `/api/partner/*` 가 열리지 않는다 |
 | `GET /api/export` | 원장 | 전체 백업 JSON(토큰 없음) |
 | `GET /api/portal/link?leadId=` · `POST /api/portal/link {leadId,familyId,expectedUpdatedAt}` · `POST /api/portal/refresh {leadId,expectedUpdatedAt}` | 조회·갱신 직원, 연결 변경 원장 | 센터앱 고객번호 연결과 읽기 전용 요약. 연결은 버전 필수(신규 0), 새 번호 연결 시 이전 요약을 비움 |
+| `POST /api/integrations/mungil/booking` | 문길 전용 Bearer 키 | 예약·취소 한 건. 성공 시 `{ok, leadId, merged}` |
 
 동기화 실행 결과를 정상적으로 반환하면 일부 보류가 있어도 `ok:true`이며 실제 처리 상태는 `automation.error`와 `lastResult`로 판단한다. 보류·실패가 있으면 이전 `lastSuccessAt`을 유지한다. 인증·입력·활성화 조건 거절은 별도 오류 응답이다.
 
@@ -215,3 +216,15 @@ Windows 작업 `WB_Salesdesk_Server`·`WB_Salesdesk_Tunnel`은 사용자 로그�
 검증: `node scripts/check.mjs --only crm` 및 전체 검사. 가상 API 테스트는 아이디 누락/오류·원본 비밀번호 거절·Bearer 전달·쿠키 제외·고정 원본·호스트/Origin·파일 차단·본문 상한·실패 메시지·시도 제한을 확인한다. 실제 공개 후 HTTPS 화면/health와 비인증 고객 조회 401을 확인한다. 성공 로그인은 원장이 화면에서 직접 입력해 확인한다. PC 전원·인터넷·Windows 사용자 로그인이 필요하며 PC가 꺼져도 기존 Worker 주소는 쓸 수 있다.
 
 Cloudflare 설정 근거: [공식 로컬 터널 생성 가이드](https://developers.cloudflare.com/tunnel/features/locally-managed-tunnels/create-local-tunnel/), [ingress 설정](https://developers.cloudflare.com/tunnel/features/locally-managed-tunnels/configuration-file/).
+
+## 13. 문길 예약 받기
+
+문길은 `Authorization: Bearer <문길 전용 키>`와 `Content-Type: application/json`으로 Worker에 8 KiB 이내의 JSON 객체 한 건을 보낸다. 예약은 `portal_payload`와 같은 키를 쓰며 `ref`는 `mungil-<번호>`, `bookedAt`은 한국 시각 `YYYY-MM-DDTHH:MM`, 취소는 `ref`와 `status: "cancelled"`만 보낸다. 예약금·환불·플랫폼 예약번호는 수신 형식에 포함할 수 있다.
+
+- 처음 온 예약은 열린 고객의 전화 숫자열을 대조한다. 전화가 비어 있으면 예약 참조로만 연결한다. 같은 번호의 열린 고객이 여럿이면 가장 최근 수정한 고객을 선택한다. `merged`는 최초에 기존 고객에 붙였는지를 뜻한다. 재전송에서도 같은 값을 돌려준다.
+- 이미 처리한 참조의 동일한 내용은 저장을 반복하지 않는다. 취소는 검사 여정을 미성사로 바꾸고 활동을 추가한다. 이미 학원 등록 여정으로 넘어간 고객의 취소는 활동에 기록한다. 연결이 없는 취소는 `leadId: null`로 응답한다.
+- 문의 경로 원문과 예약 시각은 고객 상세에서 볼 수 있다. 목록에서는 전화 → 센터폰, 지인 소개 → 지인추천, 카카오·네이버·방문·나머지 → 기타로 표시한다. 기존 파트너 연결 고객은 파트너 분류를 유지한다.
+- 문길 고객의 검사 여정에서 신규문의·연락완료·예약확정은 읽기 전용이다. 예약 변경은 검사완료 이후의 진행 단계를 유지한다. 예약 입력으로 인한 HubSpot 큐 생성은 0건이며, 기존 센터앱 연결 고객의 HubSpot 보류 규칙을 따른다.
+- `401`은 키 오류·만료, `400/413/415`는 본문 교정, `409 LEAD_DELETED`는 삭제된 고객 확인, `503`은 재시도 대상이다. 같은 `ref`의 변경은 문길에서 발생한 순서대로 보낸다.
+
+키는 `node crm/mungil-key-cli.mjs <발급SQL 파일> [키 파일]`로 만든다. 두 파일은 새 경로에 0600 권한으로 생성되며 키 파일을 생략하면 원문은 표준출력에 한 번 나온다. SQL에는 90일 만료와 해시만 있다. `004_mcp_keys.sql`이 적용된 D1에 발급 SQL을 적용한 뒤 키 파일을 문길의 보호된 설정으로 전달한다. 폐기할 때는 발급 ID와 `owner='mungil'`로 대상을 한정해 `wb_mcp_keys.revoked_at`에 현재 Unix 밀리초를 기록한다. 예약 참조용 마이그레이션은 `005_mungil_bookings.sql`이다.

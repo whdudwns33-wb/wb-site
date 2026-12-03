@@ -13,6 +13,7 @@ import { SYSTEM_ID, SETTINGS_ID, DOC_ID, PII_ALLOWED_PATHS, json, fail, hasPii, 
 import { manageMcpKey } from './mcp-keys.mjs';
 import { MCP_OWNER, MCP_PREFIX } from './salesdesk-mcp.mjs';
 import { handlePartnerApi, partnerOp } from './partner-api.mjs';
+import { handleMungilBooking } from './mungil-api.mjs';
 import { handlePortalApi, portalLinked, portalOwnsContact, portalOwnsDeal, claimHubspot, releaseHubspot, canWriteHubspot, PORTAL_HOLD } from './portal-api.mjs';
 
 const APP_NAME = 'wb-crm';
@@ -227,6 +228,8 @@ function ruleLeads(data, ctx) {
   const v = CORE.validateLead(data, { today });
   if (!v.ok) return bad('INVALID', v.error);
   const out = v.data;
+  if (CORE.mungilStageLocked(prev, out.pipeline, out.stage)) return bad('MUNGIL_STAGE_LOCKED', '예약까지의 검사 단계는 문길에서 관리합니다', 409);
+  if (prev?.mungil) out.mungil = prev.mungil;
   if (prev?.pipeline === 'academy' && CORE.isLegacyAcademyStage(prev.stage) && out.pipeline === prev.pipeline && out.stage === prev.stage) {
     out.status = prev.status;
     out.outcome = prev.outcome;
@@ -420,6 +423,10 @@ async function applyChangeLocked(env, auth, change, settings) {
   }
   const exists = !!row && !Number(row.deleted);
   const previous = exists ? parseJson(row.data) : null;
+  if (c === 'leads' && row && !exists && !wantDelete &&
+      await env.DB.prepare('SELECT 1 FROM crm_mungil_bookings WHERE lead_id=? LIMIT 1').bind(id).first()) {
+    return reject('LEAD_DELETED', '삭제된 문길 고객은 다시 저장할 수 없습니다', 409);
+  }
   let data = {};
   let relationshipRule;
   if (!wantDelete) {
@@ -914,6 +921,7 @@ async function pullContactsLocked(env, body) {
         if (!v.ok || findPii(v.data, '', LEAD_PII_SKIP)) { retry.add(contact.id); return 'invalid'; }
         const data = v.data;
         if (!data.owner) data.owner = existing?.owner || ADMIN_ID;
+        if (existing?.mungil) data.mungil = existing.mungil;
         if (lead.creditBalanceHs !== undefined) data.creditBalanceHs = lead.creditBalanceHs;
         const comparable = { ...data, hubspot: { ...data.hubspot, syncedAt: existing?.hubspot?.syncedAt } };
         if (existing && same(comparable, existing)) { retry.delete(contact.id); return 'unchanged'; }
@@ -1052,6 +1060,7 @@ async function exportAll(env) {
   const queue = await env.DB.prepare('SELECT * FROM crm_sync_queue ORDER BY created_at').all();
   const links = await env.DB.prepare('SELECT contact_id,lead_id,linked_at FROM crm_hs_links').all();
   const portalLinks = await env.DB.prepare('SELECT lead_id,family_id,snapshot,checked_at,updated_at,updated_by FROM crm_portal_links ORDER BY lead_id').all();
+  const mungilBookings = await env.DB.prepare('SELECT ref,lead_id,merged,status,payload_hash,event_id FROM crm_mungil_bookings ORDER BY ref').all();
   const partnerCodes = await env.DB.prepare('SELECT partner_id, COUNT(*) AS n FROM crm_partner_tokens WHERE revoked=0 GROUP BY partner_id').all();
   const now = Date.now();
   return json({
@@ -1059,6 +1068,7 @@ async function exportAll(env) {
     staff: (staff.results || []).map(r => Object.assign(staffView(r), { createdAt: Number(r.created_at), updatedAt: Number(r.updated_at) })),
     queue: (queue.results || []).map(queueView), links: (links.results || []).map(r => ({ contactId: String(r.contact_id), leadId: String(r.lead_id), linkedAt: Number(r.linked_at) })),
     portalLinks: (portalLinks.results || []).map(r => ({ leadId: r.lead_id, familyId: r.family_id, snapshot: r.snapshot ? parseJson(r.snapshot) : null, checkedAt: r.checked_at, updatedAt: r.updated_at, updatedBy: r.updated_by })),
+    mungilBookings: mungilBookings.results || [],
     partnerDevices: (partnerCodes.results || []).map(r => ({ partnerId: String(r.partner_id), devices: Number(r.n) }))
   }, 200, { 'Content-Disposition': 'attachment; filename="wb-crm-export-' + new Date(now).toISOString().slice(0, 10) + '.json"' });
 }
@@ -1077,6 +1087,7 @@ export async function handleApi(request, env, ctx) {
     if (path === '/api/setup') return method === 'POST' ? setup(env, await readJson(request)) : methodNotAllowed();
     if (path === '/api/login') return method === 'POST' ? login(env, await readJson(request)) : methodNotAllowed();
     if (path === '/api/link-exchange') return method === 'POST' ? linkExchange(env, await readJson(request)) : methodNotAllowed();
+    if (path === '/api/integrations/mungil/booking') return method === 'POST' ? handleMungilBooking(request, env) : methodNotAllowed();
 
     // 파트너 포털 API — 파트너 토큰만 받고 직원 토큰과 섞이지 않는다(partner-api.mjs). 다른 /api/* 는 파트너 토큰으로 열리지 않는다.
     if (path === '/api/partner' || path.startsWith('/api/partner/')) return handlePartnerApi(request, env, ctx);
