@@ -55,7 +55,8 @@ function page(studentFixture) {
   const storage = new Map();
   const context = vm.createContext({
     window: {}, document: { querySelector: (s) => s === '.admin-tabs' ? elements.get('app') : elements.get(s.slice(1)) || null, querySelectorAll: () => [] },
-    location: { origin: 'https://fixture.invalid' },
+    location: { origin: 'https://fixture.invalid', search: '' },
+    URLSearchParams,
     WBQR: { svg: (link) => `<svg><title>${link}</title></svg>` },
     FormData: class extends URLSearchParams { constructor(form) { super(form.fields); } },
     localStorage: { getItem: (k) => storage.get(k) || null, setItem: (k, v) => storage.set(k, v), removeItem: (k) => storage.delete(k) },
@@ -222,6 +223,20 @@ const overlay = {
     p.reply({ dryRun: true, records: 1, touched: 0, labels: 0 }); await p.el('btnScrubCount').onclick();
     assert.match(p.el('scrubMsg').textContent, /지울 발문이 없/);
     assert.ok(p.el('btnScrubRun').disabled && !p.el('btnScrubCount').disabled);
+  });
+
+  await t('시험지 바로가기는 강사 인증이 확인된 뒤 시험지 만들기를 연다', async () => {
+    const p = page();
+    const redirects = [];
+    p.context.location.search = '?open=paper';
+    p.context.location.replace = (url) => redirects.push(url);
+    p.reply({ error: 'expired' }, 401); p.reply({ packs: ['own'] });
+    await p.context.refresh();
+    assert.deepStrictEqual(redirects, []);
+    vm.runInContext("TOKEN = 'next-admin';", p.context);
+    p.reply({ students: [] }); p.reply({ packs: ['own'] });
+    await p.context.refresh();
+    assert.deepStrictEqual(redirects, ['/naesin-ko/papers.html?admin']);
   });
 
   await t('새로고침과 로그아웃 뒤 도착한 옛 카운트는 삭제를 허용하지 않는다', async () => {

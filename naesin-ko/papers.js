@@ -6,6 +6,12 @@
   const levels={any:'난이도 제한 없음',basic:'기본',standard:'표준',advanced:'심화',unclassified:'미분류'};
   const state={catalog:[], students:[], paper:null, attempt:null, answers:{}, dirty:false, opening:0};
   const back=admin?'/admin/naesin-ko-admin.html':'/?app=naesin-ko';
+  let redirectingToLogin=false;
+  function openAdminLogin() {
+    if (redirectingToLogin) return;
+    redirectingToLogin=true;
+    location.replace(back+'?open=paper');
+  }
   if(admin) {
     $('page-title').textContent='시험지 만들기';
     $('space-label').textContent='시험 관리';
@@ -36,6 +42,7 @@
     const response=await fetch('/api'+path,{method:body?'POST':'GET',cache:'no-store',
       headers:{Authorization:'Bearer '+key,...(body?{'Content-Type':'application/json'}:{})},
       ...(body?{body:JSON.stringify(body)}:{})});
+    if (admin && response.status===401) openAdminLogin();
     const value=await response.json().catch(()=>({}));
     if(!response.ok)throw inlineError(response.status,value.error||'시험지 정보를 불러오지 못했습니다.',value.availability);
     return value;
@@ -370,6 +377,10 @@
   $('submit').addEventListener('click',()=>save(true));
 
   async function start() {
+    if (admin && !token()) {
+      openAdminLogin();
+      return;
+    }
     try {
       if(admin) {
         const [{packs},{students}]=await Promise.all([api('/naesin-ko/admin/papers/catalog'),api('/admin/overview')]);
@@ -384,6 +395,7 @@
       }
       await loadList();
     } catch(error) {
+      if (redirectingToLogin) return;
       message('status',error.message,true);
       if(error.status===401) {
         const link=el('a',' 로그인 화면으로 이동');
