@@ -512,38 +512,135 @@ async function queueCounts(env) {
   (rows.results || []).forEach(r => { out[String(r.status)] = Number(r.n); });
   return out;
 }
-async function listQueue(env, url) {
+const QUEUE_REVIEW_ROWS = `SELECT q.*, v.snapshot FROM crm_sync_queue q
+  LEFT JOIN crm_hs_approval_values v ON v.id=q.id`;
+const QUEUE_UNLOCKED = `NOT EXISTS (SELECT 1 FROM crm_hs_inflight h
+  WHERE h.lead_id=crm_sync_queue.lead_id AND h.expires_at>?)`;
+const QUEUE_NO_PORTAL = `NOT EXISTS (SELECT 1 FROM crm_portal_links p WHERE p.lead_id=crm_sync_queue.lead_id)`;
+const QUEUE_REVIEW_NOTE = '승인 당시 정보와 달라졌습니다. 다시 검토해 주세요';
+
+function queueVersion(row) {
+  return sha256Hex(JSON.stringify([row.id, row.updated_at, row.payload, row.snapshot]));
+}
+
+function retryNeedsReview(row) {
+  const current = parseJson(row.snapshot);
+  const approved = parseJson(row.payload)?._approval;
+  if (!current?.lead || !approved?.lead || !approved.extra) return true;
+  delete current.at;
+  delete approved.at;
+  return !same(current, approved);
+}
+
+async function listQueue(env, auth, url) {
   const status = String(url.searchParams.get('status') || '');
   const leadId = String(url.searchParams.get('leadId') || '');
   const where = [], bind = [];
-  if (status) { if (!CORE.SYNC_STATUS.includes(status)) return fail('INVALID', '모르는 상태입니다'); where.push('status=?'); bind.push(status); }
-  if (leadId) { if (!DOC_ID.test(leadId)) return fail('INVALID', '리드 id 형식'); where.push('lead_id=?'); bind.push(leadId); }
+  if (status) { if (!CORE.SYNC_STATUS.includes(status)) return fail('INVALID', '모르는 상태입니다'); where.push('q.status=?'); bind.push(status); }
+  if (leadId) { if (!DOC_ID.test(leadId)) return fail('INVALID', '리드 id 형식'); where.push('q.lead_id=?'); bind.push(leadId); }
   const limit = Math.min(Math.max(Number(url.searchParams.get('limit')) || 100, 1), 300);
-  const rows = await env.DB.prepare('SELECT * FROM crm_sync_queue' + (where.length ? ' WHERE ' + where.join(' AND ') : '') + ' ORDER BY created_at DESC LIMIT ' + limit).bind(...bind).all();
-  return json({ ok: true, items: (rows.results || []).map(queueView), counts: await queueCounts(env) });
+  const review = auth.role === 'admin';
+  const rows = await env.DB.prepare((review ? QUEUE_REVIEW_ROWS : 'SELECT q.* FROM crm_sync_queue q') +
+    (where.length ? ' WHERE ' + where.join(' AND ') : '') + ' ORDER BY q.created_at DESC LIMIT ' + limit).bind(...bind).all();
+  const items = await Promise.all((rows.results || []).map(async row => {
+    const item = queueView(row);
+    if (review && row.status === 'pending' && row.snapshot) {
+      item.version = await queueVersion(row);
+      item.preview = parseJson(row.snapshot);
+    }
+    if (review && row.status === 'failed' && !/^UNCERTAIN/.test(item.error)) item.needsReview = retryNeedsReview(row);
+    return item;
+  }));
+  return json({ ok: true, items, counts: await queueCounts(env) });
 }
+
+async function approveQueue(env, auth, body, now) {
+  const items = body.items;
+  if (!Array.isArray(items) || !items.length || items.length > 100 || items.some(i =>
+    typeof i?.id !== 'string' || !QUEUE_ID.test(i.id) || typeof i.version !== 'string' || !/^[a-f0-9]{64}$/.test(i.version))) {
+    return fail('INVALID', '검토한 항목의 판이 필요합니다. 다시 확인해 주세요');
+  }
+  const versions = new Map(items.map(i => [i.id, i.version]));
+  if (versions.size !== items.length) return fail('INVALID', '같은 승인 대상이 중복되었습니다');
+  const rows = await env.DB.prepare(QUEUE_REVIEW_ROWS + ` WHERE q.id IN (SELECT value FROM json_each(?))`)
+    .bind(JSON.stringify([...versions.keys()])).all();
+  let changed = 0, stale = items.length - rows.results.length, held = 0;
+  for (const row of rows.results) {
+    if (row.status !== 'pending' || !row.snapshot || versions.get(row.id) !== await queueVersion(row)) {
+      stale++;
+      continue;
+    }
+    if (await portalLinked(env, row.lead_id)) {
+      if (body.op === 'approve') return fail('PORTAL_LINKED', PORTAL_HOLD, 409);
+      held++;
+      continue;
+    }
+    // 승인 스냅숏을 만드는 트리거와 같은 SQL 문에서 검토한 원본을 다시 대조한다.
+    const r = await env.DB.prepare(`UPDATE crm_sync_queue SET status='approved',decided_at=?,decided_by=?,error=NULL,
+      payload=json_remove(payload,'$._approval'),updated_at=MAX(?,updated_at+1)
+      WHERE id=? AND status='pending' AND updated_at=? AND payload=?
+      AND (SELECT snapshot FROM crm_hs_approval_values WHERE id=crm_sync_queue.id)=?
+      AND ${QUEUE_NO_PORTAL} AND ${QUEUE_UNLOCKED} RETURNING id`)
+      .bind(now, auth.staffId, now, row.id, row.updated_at, row.payload, row.snapshot, now).all();
+    changed += r.results.length;
+    stale += 1 - r.results.length;
+  }
+  return json({ ok: true, changed, stale, held, counts: await queueCounts(env) });
+}
+
+async function retryQueue(env, ids, now) {
+  const rows = await env.DB.prepare(QUEUE_REVIEW_ROWS + ` WHERE q.id IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(ids)).all();
+  if (rows.results.some(row => /^UNCERTAIN/.test(row.error || ''))) {
+    return fail('UNCERTAIN', '외부 반영 결과가 미확정입니다. HubSpot 원본을 확인한 뒤 처리해 주세요', 409);
+  }
+  let changed = 0, review = 0, stale = 0;
+  for (const row of rows.results) {
+    if (row.status !== 'failed') continue;
+    if (await portalLinked(env, row.lead_id)) return fail('PORTAL_LINKED', PORTAL_HOLD, 409);
+    const needsReview = retryNeedsReview(row);
+    let payload = row.payload;
+    if (needsReview) {
+      const current = parseJson(row.snapshot)?.lead;
+      const next = parseJson(payload) || {};
+      delete next._approval;
+      // 전환용 딜은 자체 단계를 유지하고, 현재 파이프라인의 딜만 최신 단계로 보여 준다.
+      if (row.kind === 'deal' && current && current.pipeline === next.pipeline) {
+        next.stage = current.stage;
+        next.dealName = dealName(current, current.pipeline);
+      }
+      payload = JSON.stringify(next);
+    }
+    const r = await env.DB.prepare(`UPDATE crm_sync_queue SET status=?,error=?,payload=?,
+      decided_at=?,decided_by=?,updated_at=MAX(?,updated_at+1)
+      WHERE id=? AND status='failed' AND updated_at=? AND payload=? AND COALESCE(error,'') NOT LIKE 'UNCERTAIN%'
+      AND (SELECT snapshot FROM crm_hs_approval_values WHERE id=crm_sync_queue.id) IS ?
+      AND ${QUEUE_NO_PORTAL} AND ${QUEUE_UNLOCKED} RETURNING id`)
+      .bind(needsReview ? 'pending' : 'approved', needsReview ? QUEUE_REVIEW_NOTE : null, payload,
+        needsReview ? null : row.decided_at, needsReview ? null : row.decided_by,
+        now, row.id, row.updated_at, row.payload, row.snapshot, now).all();
+    if (needsReview) review += r.results.length;
+    else changed += r.results.length;
+    stale += 1 - r.results.length;
+  }
+  return json({ ok: true, changed, review, stale, counts: await queueCounts(env) });
+}
+
 async function queueOp(env, auth, body) {
   if (auth.role !== 'admin') return fail('FORBIDDEN', 'HubSpot 반영 승인은 원장만 합니다', 403);
   const op = body ? String(body.op || '') : '';
   const now = Date.now();
-  if (op === 'approveAll') {
-    // D1의 meta.changes에는 승인 스냅숏 트리거의 쓰기도 들어간다.
-    const r = await env.DB.prepare("UPDATE crm_sync_queue SET status='approved',decided_at=?,decided_by=?,error=NULL,payload=json_remove(payload,'$._approval'),updated_at=MAX(?,updated_at+1) WHERE status='pending' AND NOT EXISTS (SELECT 1 FROM crm_portal_links p WHERE p.lead_id=crm_sync_queue.lead_id) AND NOT EXISTS (SELECT 1 FROM crm_hs_inflight h WHERE h.lead_id=crm_sync_queue.lead_id AND h.expires_at>?) RETURNING id")
-      .bind(now, auth.staffId, now, now).all();
-    return json({ ok: true, changed: r.results.length, counts: await queueCounts(env) });
-  }
+  if (op === 'approveAll' || op === 'approve') return approveQueue(env, auth, body, now);
   const ids = (body && Array.isArray(body.ids) ? body.ids : []).map(String).filter(x => QUEUE_ID.test(x)).slice(0, 200);
   if (!ids.length) return fail('INVALID', '대상 id 가 없습니다');
-  if (op === 'retry' && await env.DB.prepare("SELECT id FROM crm_sync_queue WHERE id IN (" + ids.map(() => '?').join(',') + ") AND error LIKE 'UNCERTAIN%' LIMIT 1").bind(...ids).first()) return fail('UNCERTAIN', '외부 반영 결과가 미확정입니다. HubSpot 원본을 확인한 뒤 처리해 주세요', 409);
+  if (op === 'retry') return retryQueue(env, ids, now);
   if (op === 'reject' && body.reviewed !== true && await env.DB.prepare("SELECT id FROM crm_sync_queue WHERE id IN (" + ids.map(() => '?').join(',') + ") AND status='failed' LIMIT 1").bind(...ids).first()) return fail('REVIEW_REQUIRED', 'HubSpot 원본과 로컬 변경을 확인한 뒤 반영 취소를 확인해 주세요', 409);
-  const TRANSITION = { approve: ['pending', 'approved'], reject: ['pending', 'rejected'], retry: ['failed', 'approved'], unapprove: ['approved', 'pending'] };
+  const TRANSITION = { reject: ['pending', 'rejected'], unapprove: ['approved', 'pending'] };
   const t = TRANSITION[op];
   if (!t) return fail('INVALID', '지원하지 않는 작업입니다');
-  if (t[1] === 'approved' && await env.DB.prepare('SELECT q.id FROM crm_sync_queue q JOIN crm_portal_links p ON p.lead_id=q.lead_id WHERE q.id IN (' + ids.map(() => '?').join(',') + ') LIMIT 1').bind(...ids).first()) return fail('PORTAL_LINKED', PORTAL_HOLD, 409);
   let changed = 0;
   for (const id of ids) {
-    const r = await env.DB.prepare('UPDATE crm_sync_queue SET status=?,decided_at=?,decided_by=?,error=CASE WHEN ?=\'approved\' THEN NULL ELSE error END,payload=json_remove(payload,\'$._approval\'),updated_at=MAX(?,updated_at+1) WHERE id=? AND (status=? OR (?=1 AND status=\'failed\')) AND NOT EXISTS (SELECT 1 FROM crm_hs_inflight h WHERE h.lead_id=crm_sync_queue.lead_id AND h.expires_at>?) RETURNING id')
-      .bind(t[1], now, auth.staffId, t[1], now, id, t[0], op === 'reject' ? 1 : 0, now).all();
+    const r = await env.DB.prepare('UPDATE crm_sync_queue SET status=?,decided_at=?,decided_by=?,payload=json_remove(payload,\'$._approval\'),updated_at=MAX(?,updated_at+1) WHERE id=? AND (status=? OR (?=1 AND status=\'failed\')) AND NOT EXISTS (SELECT 1 FROM crm_hs_inflight h WHERE h.lead_id=crm_sync_queue.lead_id AND h.expires_at>?) RETURNING id')
+      .bind(t[1], now, auth.staffId, now, id, t[0], op === 'reject' ? 1 : 0, now).all();
     changed += r.results.length;
   }
   return json({ ok: true, changed, counts: await queueCounts(env) });
@@ -1136,7 +1233,7 @@ export async function handleApi(request, env, ctx) {
       return adminOnly(auth) || exportAll(env);
     }
     if (path === '/api/hubspot/queue') {
-      if (method === 'GET') return listQueue(env, url);
+      if (method === 'GET') return listQueue(env, auth, url);
       if (method === 'POST') return queueOp(env, auth, await readJson(request));
       return methodNotAllowed();
     }

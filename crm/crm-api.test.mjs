@@ -115,6 +115,13 @@ async function saveMapping(env, token, hs) {
   return p.body.suggested;
 }
 
+async function approveQueue(env, admin, ids) {
+  const { items } = await queue(env, admin, '?status=pending');
+  const viewed = items.filter(item => !ids || ids.includes(item.id));
+  return call(env, 'POST', '/api/hubspot/queue', { token: admin, body: {
+    op: ids ? 'approve' : 'approveAll', items: viewed.map(({ id, version }) => ({ id, version }))
+  } });
+}
 const MUNGIL_PATH = '/api/integrations/mungil/booking';
 function booking(overrides = {}) {
   return { ref: 'mungil-1', version: 1, status: 'booked', childName: '가상학생', grade: '초3', dob: '2017-04-15', guardianName: '가상보호자',
@@ -220,7 +227,7 @@ test('문길 예약 — 같은 전화의 진행 고객에 붙이고 센터앱 �
   assert.equal(existing.data.channel, '지인추천');
   assert.equal(existing.data.memo, '기존 업무 메모');
   assert.deepEqual((await queue(env, admin)).items.map(i => [i.id, i.status]), before.items.map(i => [i.id, i.status]));
-  const rejected = await call(env, 'POST', '/api/hubspot/queue', { token: admin, body: { op: 'approve', ids: [before.items.find(q => q.leadId === 'existing').id] } });
+  const rejected = await approveQueue(env, admin, [before.items.find(q => q.leadId === 'existing').id]);
   assert.equal(rejected.body.code, 'PORTAL_LINKED');
 
   const [a, b] = await Promise.all([
@@ -321,7 +328,7 @@ test('문길 검수 3 — 바뀐 고객의 승인 큐는 재검토까지 전송�
   const hs = fakeHubspot(), env = envFor(hs), admin = await setupAdmin(env), key = await mungilKey(env);
   await saveMapping(env, admin, hs);
   await putDoc(env, admin, 'leads', 'review-mungil', lead({ phone: booking().phone, child: { name: '가상학생' } }));
-  const approve = () => call(env, 'POST', '/api/hubspot/queue', { token: admin, body: { op: 'approveAll' } });
+  const approve = () => approveQueue(env, admin);
   assert.equal((await approve()).body.changed, 2);
   assert.equal((await intake(env, key)).body.leadId, 'review-mungil');
   assert.equal((await flushQueue(env, 5)).done, 0);
@@ -341,7 +348,7 @@ test('문길 검수 3 — 연락처를 만들 때도 승인 당시의 값을 쓴
   await putDoc(env, admin, 'leads', 'snapshot', lead());
   const deal = (await queue(env, admin)).items.find(i => i.kind === 'deal');
   await call(env, 'POST', '/api/hubspot/queue', { token: admin, body: { op: 'reject', ids: [(await queue(env, admin)).items.find(i => i.kind === 'contact').id] } });
-  await call(env, 'POST', '/api/hubspot/queue', { token: admin, body: { op: 'approve', ids: [deal.id] } });
+  await approveQueue(env, admin, [deal.id]);
   env.DB.database.prepare("UPDATE crm_documents SET data=json_set(data,'$.name','승인 이후 보호자') WHERE collection='leads' AND id='snapshot'").run();
   assert.equal((await flushQueue(env, 5)).done, 1);
   assert.equal(hs.calls.find(c => c.path === '/crm/v3/objects/contacts' && c.method === 'POST').body.properties.firstname, '보호자A');
@@ -351,7 +358,7 @@ test('HubSpot 기존 승인 큐에 스냅숏이 없으면 쓰기 없이 다시 �
   const hs = fakeHubspot(), env = envFor(hs), admin = await setupAdmin(env);
   await saveMapping(env, admin, hs);
   await putDoc(env, admin, 'leads', 'before-snapshot', lead());
-  await call(env, 'POST', '/api/hubspot/queue', { token: admin, body: { op: 'approveAll' } });
+  await approveQueue(env, admin);
   env.DB.database.exec("DROP TRIGGER crm_hs_approval_on_update; UPDATE crm_sync_queue SET payload=json_remove(payload,'$._approval')");
   const sent = await flushQueue(env, 5);
   assert.deepEqual([sent.done, sent.failed, sent.counts.pending], [0, 0, 2]);
@@ -510,7 +517,7 @@ test('센터앱 연결 고객의 HubSpot 신규 큐·기존 승인 큐·가져�
   const hs = fakeHubspot(), env = envFor(hs), admin = await setupAdmin(env);
   await saveMapping(env, admin, hs);
   await putDoc(env, admin, 'leads', 'p1', lead());
-  await call(env, 'POST', '/api/hubspot/queue', { token: admin, body: { op: 'approveAll' } });
+  await approveQueue(env, admin);
   await call(env, 'POST', '/api/portal/link', { token: admin, body: { leadId: 'p1', familyId: '101', expectedUpdatedAt: 0 } });
   const updated = await putDoc(env, admin, 'leads', 'p1', lead({ stage: 'booked' }));
   assert.equal(updated.body.results[0].queued, 0);
@@ -568,7 +575,7 @@ test('연결하지 않은 다른 리드도 확인된 센터앱 연락처·예약
     if (id === 'found') hs.routes['POST /crm/v3/objects/contacts/search'] = () => ({ total: 1, results: [{ id: '501', properties: {} }] });
     if (id === 'deal_only') env.DB.database.prepare("UPDATE crm_documents SET data=json_set(data,'$.hubspot.contactId','999','$.hubspot.deals.inspection.dealId','701') WHERE collection='leads' AND id=?").run(id);
     const rows = (await queue(env, admin, '?leadId=' + id)).items.filter(q => id !== 'deal_only' || q.kind === 'deal');
-    await call(env, 'POST', '/api/hubspot/queue', { token: admin, body: { op: 'approve', ids: rows.map(q => q.id) } });
+    await approveQueue(env, admin, rows.map(q => q.id));
     hs.calls.length = 0;
     const pushed = await flushQueue(env, 20);
     assert.equal(pushed.done, 0, id); assert.equal(pushed.failed, id === 'deal_only' ? 0 : 1, id); // 앞선 보류 줄 뒤의 쓰기도 멈춘다
@@ -777,20 +784,20 @@ test('반영 큐 — 리드 생성은 contact(quick)+deal(quick), 단계 전이�
   const noteId = q.items.find(i => i.kind === 'note').id;
   const rej = await call(env, 'POST', '/api/hubspot/queue', { token: admin, body: { op: 'reject', ids: [noteId] } });
   assert.equal(rej.body.changed, 1);
-  const all = await call(env, 'POST', '/api/hubspot/queue', { token: admin, body: { op: 'approveAll' } });
+  const all = await approveQueue(env, admin);
   assert.deepEqual([all.body.changed, all.body.counts.approved, all.body.counts.rejected], [2, 2, 1]);
   const un = await call(env, 'POST', '/api/hubspot/queue', { token: admin, body: { op: 'unapprove', ids: [deal.id] } });
   assert.equal(un.body.changed, 1);
   // 원장이 승인한 딜 줄의 단계가 그 뒤에 바뀌면 승인은 무효 — 다시 승인 대기
-  await call(env, 'POST', '/api/hubspot/queue', { token: admin, body: { op: 'approve', ids: [deal.id] } });
+  await approveQueue(env, admin, [deal.id]);
   assert.equal((await queue(env, admin, '?leadId=l1&status=approved')).items.length, 2, '연락처 줄 + 딜 줄');
   await putDoc(env, staff.token, 'leads', 'l1', lead({ stage: 'lost', phone: '010-0000-1111' }));
   const again = (await queue(env, admin, '?leadId=l1')).items.find(i => i.kind === 'deal');
   assert.deepEqual([again.id, again.status, again.payload.stage], [deal.id, 'pending', 'lost'], '승인 없이 다른 단계가 나가면 안 된다');
   const contact = (await queue(env, admin, '?status=pending')).items.find(i => i.kind === 'contact');
   assert.ok(contact, '연락처 속성도 변경 값을 다시 승인해야 한다');
-  await call(env, 'POST', '/api/hubspot/queue', { token: admin, body: { op: 'approve', ids: [contact.id] } });
-  await call(env, 'POST', '/api/hubspot/queue', { token: admin, body: { op: 'approve', ids: [deal.id] } });
+  await approveQueue(env, admin, [contact.id]);
+  await approveQueue(env, admin, [deal.id]);
   await putDoc(env, staff.token, 'leads', 'l1', lead({ stage: 'lost', phone: '010-0000-1111', memo: '같은 단계' }));
   assert.equal((await queue(env, admin, '?leadId=l1')).items.find(i => i.kind === 'deal').status, 'approved', '단계가 그대로면 승인은 유지');
   assert.equal((await call(env, 'POST', '/api/hubspot/queue', { token: admin, body: { op: 'approve', ids: ['bad'] } })).status, 400);
@@ -816,7 +823,7 @@ test('검사 여정 → 학원 등록으로 넘기면 검사 여정 딜은 성�
   const env = envFor();
   const admin = await setupAdmin(env);
   await putDoc(env, admin, 'leads', 'l1', lead({ stage: 'upsell' }));
-  await call(env, 'POST', '/api/hubspot/queue', { token: admin, body: { op: 'approveAll' } });
+  await approveQueue(env, admin);
   await putDoc(env, admin, 'leads', 'l1', lead({ pipeline: 'academy', stage: 'trial' }));
   const q = await queue(env, admin, '?status=pending');
   const deals = q.items.filter(i => i.kind === 'deal').map(i => [i.payload.pipeline, i.payload.stage, i.track]).sort();
@@ -935,7 +942,7 @@ test('push — 승인된 큐를 HubSpot 에 쓴다: 연락처 생성(중복 검�
   await putDoc(env, admin, 'activities', 'a1', { leadId: 'l1', type: 'consult', text: '첫 상담', result: 'reached' });
   const before = await call(env, 'POST', '/api/hubspot/push', { token: admin, body: {} });
   assert.deepEqual([before.body.done, before.body.remaining], [0, 0], '승인 전에는 아무것도 보내지 않는다');
-  await call(env, 'POST', '/api/hubspot/queue', { token: admin, body: { op: 'approveAll' } });
+  await approveQueue(env, admin);
   const pushed = await call(env, 'POST', '/api/hubspot/push', { token: admin, body: {} });
   assert.equal(pushed.status, 200, JSON.stringify(pushed.body));
   assert.deepEqual([pushed.body.done, pushed.body.failed, pushed.body.remaining], [3, 0, 0]);
@@ -959,7 +966,7 @@ test('push — 승인된 큐를 HubSpot 에 쓴다: 연락처 생성(중복 검�
   assert.deepEqual([link.length, link[0].contact_id, link[0].lead_id], [1, '1001', 'l1']);
   // 단계 전이 → 기존 딜 PATCH, 연락처는 PATCH(생성 안 함)
   await putDoc(env, admin, 'leads', 'l1', lead({ stage: 'won', inspection: { type: '웩슬러', date: '2026-10-01' } }));
-  await call(env, 'POST', '/api/hubspot/queue', { token: admin, body: { op: 'approveAll' } });
+  await approveQueue(env, admin);
   const n0 = hs.calls.length;
   const p2 = await call(env, 'POST', '/api/hubspot/push', { token: admin, body: {} });
   assert.equal(p2.body.done, 2);
@@ -974,7 +981,7 @@ test('push — 승인된 큐를 HubSpot 에 쓴다: 연락처 생성(중복 검�
   // 이미 있는 연락처는 검색으로 찾아 연결만 한다
   hs.routes['POST /crm/v3/objects/contacts/search'] = () => ({ total: 1, results: [{ id: '555', properties: { firstname: '기존', lastname: '' } }] });
   await putDoc(env, admin, 'leads', 'l2', lead({ name: '기존', phone: '010-0000-2222' }));
-  await call(env, 'POST', '/api/hubspot/queue', { token: admin, body: { op: 'approveAll' } });
+  await approveQueue(env, admin);
   const n1 = hs.calls.length;
   await call(env, 'POST', '/api/hubspot/push', { token: admin, body: {} });
   const created = hs.calls.slice(n1).filter(c => c.method === 'POST' && c.path === '/crm/v3/objects/contacts');
@@ -983,7 +990,7 @@ test('push — 승인된 큐를 HubSpot 에 쓴다: 연락처 생성(중복 검�
   assert.equal(l2.hubspot.contactId, '555');
   // 같은 연락처가 이미 l2 에 연결돼 있다 — l3 은 가로채지 못하고 실패로 남는다
   await putDoc(env, admin, 'leads', 'l3', lead({ name: '형제', phone: '010-0000-2222' }));
-  await call(env, 'POST', '/api/hubspot/queue', { token: admin, body: { op: 'approveAll' } });
+  await approveQueue(env, admin);
   const p3 = await call(env, 'POST', '/api/hubspot/push', { token: admin, body: {} });
   assert.ok(p3.body.failed >= 1);
   const failedRow = (await queue(env, admin, '?leadId=l3&status=failed')).items[0];
@@ -993,7 +1000,7 @@ test('push — 승인된 큐를 HubSpot 에 쓴다: 연락처 생성(중복 검�
   hs.routes['POST /crm/v3/objects/contacts/search'] = () => ({ total: 0, results: [] });
   hs.routes['POST /crm/v3/objects/contacts'] = async c => { const blocked = await putDoc(env, admin, 'leads', 'l4', lead({ name: '보호자D', phone: '010-0000-4444', memo: '왕복 중 고친 메모' })); assert.equal(blocked.body.code, 'SYNC_BUSY'); return { id: '4444', properties: c.body.properties }; };
   await putDoc(env, admin, 'leads', 'l4', lead({ name: '보호자D', phone: '010-0000-4444', memo: '처음 메모' }));
-  await call(env, 'POST', '/api/hubspot/queue', { token: admin, body: { op: 'approveAll' } });
+  await approveQueue(env, admin);
   await call(env, 'POST', '/api/hubspot/push', { token: admin, body: {} });
   const l4 = (await call(env, 'GET', '/api/docs', { token: admin })).body.docs.find(d => d.id === 'l4').data;
   assert.deepEqual([l4.memo, l4.hubspot.contactId], ['처음 메모', '4444']);
@@ -1004,9 +1011,12 @@ test('push — 매핑 없는 딜은 failed(UNMAPPED), 재시도(retry)는 approv
   const env = envFor(hs);
   const admin = await setupAdmin(env);
   await putDoc(env, admin, 'leads', 'l1', lead());
-  await call(env, 'POST', '/api/hubspot/queue', { token: admin, body: { op: 'approveAll' } });
+  const pending = (await queue(env, admin)).items;
+  await approveQueue(env, admin, [pending.find(i => i.kind === 'contact').id]);
+  assert.equal((await flushQueue(env, 5)).done, 1);
+  await approveQueue(env, admin, [pending.find(i => i.kind === 'deal').id]);
   const r = await call(env, 'POST', '/api/hubspot/push', { token: admin, body: {} });
-  assert.deepEqual([r.body.done, r.body.failed], [1, 1]);
+  assert.deepEqual([r.body.done, r.body.failed], [0, 1]);
   let q = await queue(env, admin, '?status=failed');
   assert.ok(/UNMAPPED/.test(q.items[0].error));
   await saveMapping(env, admin, hs);
@@ -1016,7 +1026,7 @@ test('push — 매핑 없는 딜은 failed(UNMAPPED), 재시도(retry)는 approv
   // 429
   hs.routes['PATCH /crm/v3/objects/contacts/*'] = () => new Response(JSON.stringify({ message: 'rate limit' }), { status: 429 });
   await putDoc(env, admin, 'leads', 'l1', lead({ phone: '010-0000-3333' }));
-  await call(env, 'POST', '/api/hubspot/queue', { token: admin, body: { op: 'approveAll' } });
+  await approveQueue(env, admin);
   const lim = await call(env, 'POST', '/api/hubspot/push', { token: admin, body: {} });
   assert.deepEqual([lim.body.done, lim.body.failed, lim.body.stopped, lim.body.remaining], [0, 0, 'HUBSPOT_RATE', 1]);
   // 지운 리드의 열린 큐 줄은 반려로 닫힌다 — 보낼 것이 없다
@@ -1035,7 +1045,7 @@ test('보호자 없는 신규 연락처 — 이름·이메일 없이 외부 생�
   const hs = fakeHubspot(), env = envFor(hs), admin = await setupAdmin(env);
   await saveMapping(env, admin, hs);
   assert.equal((await putDoc(env, admin, 'leads', 'nameless-new', lead({ name: '', email: '' }))).status, 200);
-  await call(env, 'POST', '/api/hubspot/queue', { token: admin, body: { op: 'approveAll' } });
+  await approveQueue(env, admin);
   const held = await flushQueue(env, 5);
   assert.equal(held.done, 0);
   assert.equal(held.results[0].code, 'CONTACT_IDENTITY_REQUIRED');
@@ -1046,7 +1056,7 @@ test('보호자 없는 신규 연락처 — 이름·이메일 없이 외부 생�
   assert.equal(JSON.parse((await storedLead(env, 'nameless-new')).data).name, '');
   assert.equal((await putDoc(env, admin, 'leads', 'nameless-new', lead({ name: '', email: 'sample@example.test' }))).status, 200);
   assert.equal((await call(env, 'POST', '/api/hubspot/queue', { token: admin, body: { op: 'retry', ids: [failed[0].id] } })).status, 200);
-  await call(env, 'POST', '/api/hubspot/queue', { token: admin, body: { op: 'approveAll' } });
+  await approveQueue(env, admin);
   const sent = await flushQueue(env, 5);
   assert.equal(sent.failed, 0, JSON.stringify(sent));
   const created = hs.calls.filter(c => c.method === 'POST' && c.path === '/crm/v3/objects/contacts');
@@ -1063,7 +1073,7 @@ test('보호자 없는 수동 반영 — 전화로 찾은 기존 연락처는 �
   hs.routes['POST /crm/v3/objects/contacts/search'] = () => ({ total: 1, results: [remote] });
   hs.routes['PATCH /crm/v3/objects/contacts/matched'] = c => { Object.assign(remote.properties, c.body.properties); return remote; };
   await putDoc(env, admin, 'leads', 'nameless-match', lead({ name: '', email: '' }));
-  await call(env, 'POST', '/api/hubspot/queue', { token: admin, body: { op: 'approveAll' } });
+  await approveQueue(env, admin);
   const sent = await flushQueue(env, 5);
   assert.equal(sent.failed, 0, JSON.stringify(sent));
   assert.equal(sent.done, 2);
@@ -1101,7 +1111,7 @@ test('pull — 변경분 연락처를 리드로 들여오고(딜 → 단계), �
     ['김보호', '010-0000-5555', '당근', 'interpreted', 'inspection', '901', 'd77', '2026-09-01', 'admin']);
   assert.equal(docs.find(d => d.id === 'local1').data.name, '로컬B');
   // 큐를 비우면 증분 pull 이 커서와 상관없이 건너뛴 연락처를 id 로 다시 읽어 local1 에 들여온다 — wb_crm_lead_id 로 연결되고 메모는 지킨다
-  await call(env, 'POST', '/api/hubspot/queue', { token: admin, body: { op: 'approveAll' } });
+  await approveQueue(env, admin);
   const ids = (await queue(env, admin, '?status=approved')).items.map(i => i.id);
   env.DB.database.prepare("UPDATE crm_sync_queue SET status='done'").run();
   assert.ok(ids.length);
@@ -1894,4 +1904,60 @@ test('전체 보정은 기본 목록 커서를 유지해 완주하고 24시간 �
   await runHubspotSync(env); await runHubspotSync(env);
   assert.ok(await storedLead(env, 'hs_2030'));
   assert.ok(hs.calls.filter(c => c.method === 'GET' && c.path === '/crm/v3/objects/contacts').length >= 4);
+});
+
+test('2차 검수 — 문길 변경 뒤 실패 재시도는 전송 대신 다시 검토한다', async () => {
+  const hs = fakeHubspot(), env = envFor(hs), admin = await setupAdmin(env), key = await mungilKey(env);
+  await saveMapping(env, admin, hs);
+  await putDoc(env, admin, 'leads', 'retry-mungil', lead({ phone: booking().phone, child: { name: booking().childName } }));
+  const approve = async () => {
+    const { items } = await queue(env, admin, '?status=pending');
+    return call(env, 'POST', '/api/hubspot/queue', { token: admin, body: { op: 'approveAll', items: items.map(({ id, version }) => ({ id, version })) } });
+  };
+  await approve();
+  const create = hs.routes['POST /crm/v3/objects/contacts'];
+  hs.routes['POST /crm/v3/objects/contacts'] = () => new Response('{}', { status: 400 });
+  assert.equal((await flushQueue(env, 5)).failed, 1);
+  const [failed] = (await queue(env, admin, '?status=failed')).items;
+  const retry = () => call(env, 'POST', '/api/hubspot/queue', { token: admin, body: { op: 'retry', ids: [failed.id] } });
+  const snapshot = () => env.DB.prepare("SELECT payload -> '$._approval' AS snapshot FROM crm_sync_queue WHERE id=?").bind(failed.id).first();
+  const original = await snapshot();
+  assert.equal((await retry()).body.changed, 1);
+  assert.deepEqual(await snapshot(), original);
+  assert.equal((await flushQueue(env, 5)).failed, 1);
+  assert.equal((await intake(env, key)).body.leadId, 'retry-mungil');
+  hs.routes['POST /crm/v3/objects/contacts'] = create;
+  assert.equal((await retry()).body.review, 1);
+  assert.equal((await flushQueue(env, 5)).done, 0);
+  assert.equal(hs.calls.filter(c => c.method === 'POST' && c.path === '/crm/v3/objects/contacts').length, 2);
+  assert.equal((await approve()).body.changed, 2);
+  assert.equal((await flushQueue(env, 5)).done, 2);
+  assert.equal(hs.calls.filter(c => c.method === 'POST' && c.path === '/crm/v3/objects/contacts').at(-1).body.properties.firstname, '가상보호자');
+});
+
+test('2차 검수 — 개별·전체 승인은 화면이 본 판만 처리한다', async () => {
+  const hs = fakeHubspot(), env = envFor(hs), admin = await setupAdmin(env), key = await mungilKey(env);
+  await saveMapping(env, admin, hs);
+  await putDoc(env, admin, 'leads', 'stale-mungil', lead({ phone: booking().phone, child: { name: booking().childName } }));
+  await putDoc(env, admin, 'leads', 'stable', lead({ phone: '010-0000-0010' }));
+  const read = async () => (await queue(env, admin, '?status=pending')).items;
+  const submit = (op, items) => call(env, 'POST', '/api/hubspot/queue', { token: admin, body: { op, ids: items?.map(i => i.id), items: items?.map(({ id, version }) => ({ id, version })) } });
+  const seen = await read();
+  const one = [seen.find(i => i.leadId === 'stale-mungil' && i.kind === 'contact')];
+  assert.equal((await intake(env, key)).body.leadId, 'stale-mungil');
+  const single = await submit('approve', one);
+  assert.deepEqual([single.body.changed, single.body.stale], [0, 1]);
+  await putDoc(env, admin, 'leads', 'unseen', lead({ phone: '010-0000-0011' }));
+  const bulk = await submit('approveAll', seen);
+  assert.deepEqual([bulk.body.changed, bulk.body.stale], [2, 2]);
+  const fresh = await read();
+  assert.equal(fresh.length, 4);
+  assert.equal(fresh.find(i => i.leadId === 'stale-mungil' && i.kind === 'contact').preview.lead.name, '가상보호자');
+  assert.equal(fresh.find(i => i.leadId === 'stale-mungil' && i.kind === 'deal').payload.stage, 'booked');
+  assert.equal((await submit('approveAll')).status, 400);
+  assert.equal((await call(env, 'POST', '/api/hubspot/queue', { token: admin, body: { op: 'approve', ids: [fresh[0].id] } })).status, 400);
+  const target = fresh.find(i => i.leadId === 'unseen' && i.kind === 'contact');
+  env.DB.database.prepare("UPDATE crm_documents SET data=json_set(data,'$.name','가상수정') WHERE collection='leads' AND id='unseen'").run();
+  assert.equal((await submit('approve', [target])).body.stale, 1);
+  assert.equal((await submit('approveAll', await read())).body.changed, 4);
 });

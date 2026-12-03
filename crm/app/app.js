@@ -913,23 +913,42 @@ function viewHubspot() {
   // 큐
   const counts = ui.hs.counts || {};
   const filter = ui.hs.filter;
-  const items = ui.hs.queue.filter(i => filter === 'all' ? true : filter === 'open' ? (i.status === 'pending' || i.status === 'approved' || i.status === 'failed') : i.status === filter);
+
+  const items = hubspotQueueRows();
+  const approvable = items.filter(i => i.version).map(({ id, version }) => ({ id, version }));
   h += '<div class="card"><div class="between wraprow"><div class="card-title">반영 큐</div><div class="row wraprow">' +
     '<label class="check small"><input type="checkbox" id="f-autoquick"' + (hsS.autoApproveQuick ? ' checked' : '') + (s && s.automation && s.automation.enabled ? ' disabled' : '') + '> 수동 모드의 빠른 입력 자동 승인</label></div></div>' +
     '<div class="card-sub">자동 동기화를 켜면 이후 새 변경은 영업 단계까지 자동 반영합니다. 켜기 전에 남아 있던 승인 대기는 직접 검토해 주세요. 수동 모드에서는 기존 승인 규칙을 유지합니다. 실패·수정 충돌·결과 미확정은 자동으로 덮어쓰거나 다시 생성하지 않습니다.</div>' +
     '<div class="chips mt8">' + [['pending', '승인 대기 ' + (counts.pending || 0)], ['approved', '반영 대기 ' + (counts.approved || 0)], ['failed', '실패 ' + (counts.failed || 0)], ['done', '반영됨 ' + (counts.done || 0)], ['rejected', '반려 ' + (counts.rejected || 0)]].map(([k, l]) => '<button class="chip' + (filter === k ? ' on' : '') + '" data-act="hs-filter" data-f="' + k + '">' + esc(l) + '</button>').join('') + '</div>' +
-    '<div class="row wraprow mt8">' + (counts.pending ? '<button class="btn btn-sm btn-good" data-act="hs-approve-all">전체 승인 (' + counts.pending + ')</button>' : '') +
+    '<div class="row wraprow mt8">' + (approvable.length ? '<button class="btn btn-sm btn-good" data-act="hs-approve-all" data-items="' + esc(JSON.stringify(approvable)) + '">이 화면 전체 승인 (' + approvable.length + ')</button>' : '') +
     (counts.approved ? '<button class="btn btn-sm btn-primary" data-act="hs-push"' + (ui.hs.busy || !(s && s.connected) ? ' disabled' : '') + '>지금 반영 (' + counts.approved + ')</button>' : '') + '</div>';
-  h += items.length ? items.slice(0, 100).map(i => {
-    const l = leadById(i.leadId);
+  h += items.length ? items.map(i => {
+    const l = i.preview?.lead || leadById(i.leadId);
     const what = i.kind === 'deal' ? esc(C.PIPELINE_LABEL[i.payload.pipeline] || '') + ' → ' + esc(C.stageLabel(i.payload.pipeline, i.payload.stage)) : i.kind === 'contact' ? '연락처 ' + esc((i.payload.fields || []).join(', ')) : '기록(노트)';
     return '<div class="qitem"><div class="grow"><b data-act="open-lead" data-id="' + esc(i.leadId) + '" style="cursor:pointer">' + esc(l ? C.leadLabel(l) : i.leadId) + '</b> <span class="tag' + (i.track === 'review' ? ' warn' : '') + '">' + esc(C.SYNC_TRACK_LABEL[i.track]) + '</span> <span class="tag' + (i.status === 'done' ? ' ok' : i.status === 'failed' ? ' bad' : i.status === 'approved' ? ' acc' : '') + '">' + esc(syncStatusLabel(i)) + '</span>' +
-      '<div class="small">' + esc(C.SYNC_KIND_LABEL[i.kind]) + ' · ' + what + ' <span class="muted">· ' + esc(staffName(i.createdBy)) + ' · ' + esc(new Date(i.createdAt).toLocaleString('ko-KR')) + '</span></div>' + (i.error ? '<div class="err">' + esc(i.error) + '</div>' : '') + '</div>' +
-      '<div class="row">' + (i.status === 'pending' ? '<button class="btn btn-sm btn-good" data-act="hs-q" data-op="approve" data-id="' + esc(i.id) + '">승인</button><button class="btn btn-sm btn-danger" data-act="hs-q" data-op="reject" data-id="' + esc(i.id) + '">반려</button>' : '') +
+      '<div class="small">' + esc(C.SYNC_KIND_LABEL[i.kind]) + ' · ' + what + ' <span class="muted">· ' + esc(staffName(i.createdBy)) + ' · ' + esc(new Date(i.createdAt).toLocaleString('ko-KR')) + '</span></div>' + hubspotQueuePreview(i) + (i.error ? '<div class="err">' + esc(i.error) + '</div>' : '') + '</div>' +
+      '<div class="row">' + (i.status === 'pending' ? (i.version ? '<button class="btn btn-sm btn-good" data-act="hs-q" data-op="approve" data-id="' + esc(i.id) + '" data-version="' + esc(i.version) + '">승인</button>' : '') + '<button class="btn btn-sm btn-danger" data-act="hs-q" data-op="reject" data-id="' + esc(i.id) + '">반려</button>' : '') +
       (i.status === 'approved' ? '<button class="btn btn-sm btn-ghost" data-act="hs-q" data-op="unapprove" data-id="' + esc(i.id) + '">승인 취소</button>' : '') +
-      (i.status === 'failed' ? (/^UNCERTAIN/.test(i.error || '') ? '' : '<button class="btn btn-sm btn-warn" data-act="hs-q" data-op="retry" data-id="' + esc(i.id) + '">다시 시도</button>') + '<button class="btn btn-sm btn-ghost" data-act="hs-q" data-op="reject" data-id="' + esc(i.id) + '">이 전송 취소</button>' : '') + '</div></div>';
+      (i.status === 'failed' ? (/^UNCERTAIN/.test(i.error || '') ? '' : '<button class="btn btn-sm btn-warn" data-act="hs-q" data-op="retry" data-id="' + esc(i.id) + '">' + (i.needsReview ? '다시 검토' : '다시 시도') + '</button>') + '<button class="btn btn-sm btn-ghost" data-act="hs-q" data-op="reject" data-id="' + esc(i.id) + '">이 전송 취소</button>' : '') + '</div></div>';
   }).join('') : '<div class="hint mt8">해당 상태의 줄이 없습니다.</div>';
   return h + '</div>';
+}
+function hubspotQueueRows() {
+  const filter = ui.hs.filter;
+  return ui.hs.queue.filter(i => filter === 'all' || i.status === filter ||
+    (filter === 'open' && ['pending', 'approved', 'failed'].includes(i.status))).slice(0, 100);
+}
+function hubspotQueuePreview(item) {
+  const preview = item.preview;
+  if (!preview) return '';
+  const { lead, activity } = preview;
+  const values = [
+    lead.name && '보호자 ' + lead.name, lead.phone, lead.email,
+    lead.child?.name && '학생 ' + lead.child.name, lead.child?.grade, lead.child?.birth,
+    lead.channel, lead.inspection?.type, lead.inspection?.date,
+    activity?.text, activity?.at
+  ].filter(Boolean);
+  return values.length ? '<div class="small mt8">' + esc(values.join(' · ')) + '</div>' : '';
 }
 function autoSyncHtml(status) {
   const a = status && status.automation;
@@ -993,7 +1012,14 @@ async function hsAction(kind, arg) {
       toast('반영 ' + r.done + '건' + (r.failed ? ' · 실패 ' + r.failed : '') + (r.remaining ? ' · 남은 ' + r.remaining + '건(다시 누르세요)' : '') + (r.stopped ? ' · 중단: ' + r.stopped : ''));
       await loadAll();
     } else if (kind === 'queue') {
-      await api('/api/hubspot/queue', arg);
+      const r = await api('/api/hubspot/queue', arg);
+      if (r.review) ui.hs.filter = 'pending';
+      if (r.stale || r.review || r.held) toast([
+        r.changed && '처리 ' + r.changed + '건',
+        r.stale && '바뀜 — 다시 확인 ' + r.stale + '건',
+        r.review && '다시 검토 ' + r.review + '건',
+        r.held && '센터앱 관리 대기 ' + r.held + '건'
+      ].filter(Boolean).join(' · '));
     }
   } catch (e) { toast((kind === 'pull' ? '가져오기 실패 — ' : kind === 'push' ? '반영 실패 — ' : '') + e.message); }
   finally { ui.hs.busy = ''; await loadHubspotPanel(true); }
@@ -1731,8 +1757,11 @@ document.addEventListener('click', async e => {
     case 'hs-props-create': return hsAction('props');
     case 'hs-pull': return hsAction('pull', !!el.dataset.full);
     case 'hs-push': return hsAction('push');
-    case 'hs-approve-all': return hsAction('queue', { op: 'approveAll' });
-    case 'hs-q': return hsAction('queue', { op: el.dataset.op, ids: [id] });
+    case 'hs-approve-all': return hsAction('queue', { op: 'approveAll',
+      items: JSON.parse(el.dataset.items) });
+    case 'hs-q': return hsAction('queue', el.dataset.op === 'approve'
+      ? { op: 'approve', items: [{ id, version: el.dataset.version }] }
+      : { op: el.dataset.op, ids: [id] });
     case 'hs-filter': ui.hs.filter = el.dataset.f; return render();
     case 'hs-map-save': return saveMapping();
     case 'partner-new': return openPartnerForm('');

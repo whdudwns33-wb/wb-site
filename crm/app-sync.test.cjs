@@ -55,10 +55,32 @@ test('허브스팟 오류 메시지는 HTML로 실행되지 않는다', () => {
 const automation = { enabled: false, intervalMinutes: 15, lastRunAt: 0, lastSuccessAt: 0, lastResult: null, error: '', running: false };
 test('다시 검토할 HubSpot 큐는 상태를 표시하고 수동 승인할 수 있다', () => {
   const h = harness();
-  h.run("ui.hs.queue=[{ id:'q_fixture', leadId:'qa_lead', kind:'contact', track:'quick', status:'pending', payload:{fields:['name']}, error:'문길 예약으로 고객 정보가 바뀌었습니다. 다시 검토해 주세요' }];");
+  h.run("ui.hs.queue=[{ id:'q_fixture', leadId:'qa_lead', kind:'contact', track:'quick', status:'pending', version:'fixture-version', preview:{lead:{name:'<가상보호자>', inspection:{type:'주의력',date:'2026-12-05'}}}, payload:{fields:['name']}, error:'문길 예약으로 고객 정보가 바뀌었습니다. 다시 검토해 주세요' }];");
   const html = h.run('viewHubspot()');
   assert.match(html, />다시 검토<\/span>/);
-  assert.match(html, /data-op="approve" data-id="q_fixture"/);
+  assert.match(html, /data-op="approve" data-id="q_fixture" data-version="fixture-version"/);
+  assert.match(html, /보호자 &lt;가상보호자&gt;.*주의력.*2026-12-05/);
+  assert.match(html, /이 화면 전체 승인 \(1\)/);
+  h.run("ui.hs.queue.push({...ui.hs.queue[0], id:'q_failed', status:'failed', version:undefined, needsReview:true}); ui.hs.filter='failed';");
+  assert.match(h.run('viewHubspot()'), /data-op="retry" data-id="q_failed">다시 검토/);
+  assert.doesNotMatch(h.run('viewHubspot()'), /data-act="hs-approve-all"/);
+});
+
+test('개별·전체 승인은 표시된 판을 보내고 바뀐 건수를 표시한다', async () => {
+  const h = harness();
+  h.run(`loadHubspotPanel=async()=>{};
+    api=async(path,body)=>{captureRequest(path,body); return { changed:1, stale:1 };};
+    ui.hs.queue=[
+      {id:'q_seen',status:'pending',version:'newer-version'},
+      {id:'q_other',status:'approved'}
+    ];`);
+  await h.click('hs-q', { op: 'approve', id: 'q_seen', version: 'rendered-version' });
+  await h.click('hs-approve-all', { items: JSON.stringify([{ id: 'q_seen', version: 'seen-version' }]) });
+  assert.deepEqual(h.requests.map(r => r.body), [
+    { op: 'approve', items: [{ id: 'q_seen', version: 'rendered-version' }] },
+    { op: 'approveAll', items: [{ id: 'q_seen', version: 'seen-version' }] }
+  ]);
+  assert.match(h.messages.at(-1), /처리 1건.*바뀜 — 다시 확인 1건/);
 });
 
 function prepareAutomation(h, overrides = {}) {
