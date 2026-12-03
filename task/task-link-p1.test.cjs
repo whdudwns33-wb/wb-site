@@ -232,7 +232,6 @@ test('direct personal API 401/403 purges sensitive UI once, while sync, root adm
   assert.match(post, /res\.status === 401 \|\| res\.status === 403/);
   assert.doesNotMatch(post, /res\.status >= 500[\s\S]{0,100}handlePersonAuthRejection/);
   assert.match(rejection, /resetPersonCache\(''\)/);
-  assert.doesNotMatch(rejection, /\belse\b/);
   assert.match(rejection, /closeModal\(\);[\s\S]{0,40}render\(\);[\s\S]{0,40}location\.reload\(\)/);
   assert.match(rejection, /error\.personAuthHandled = true/);
   assert.match(handoff, /if \(!error\.personAuthHandled &&/);
@@ -243,9 +242,10 @@ test('direct personal API 401/403 purges sensitive UI once, while sync, root adm
     const state = { settings: { myToken: 'token' } };
     const sync = { accessRole: 'manager', personVerified: true };
     const classifyPersonLinkError = () => ({ kind: 'auth_required' });
-    const hasSensitiveManagerCache = () => sensitive;
+    const hasSensitiveManagerCache = role => role === 'manager' || sensitive;
     const resetPersonCache = () => { calls.push('reset'); sync.accessRole = ''; sync.personVerified = false; state.settings.myToken = ''; };
     const save = () => calls.push('save');
+    const setStaffWorkToken = () => calls.push('work-token');
     const closeModal = () => calls.push('close');
     const render = () => calls.push('render');
     const location = { reload: () => calls.push('reload') };
@@ -258,8 +258,12 @@ test('direct personal API 401/403 purges sensitive UI once, while sync, root adm
   assert.deepEqual(exercise(true, false), {
     calls: ['reset', 'close', 'render', 'reload'], handled: true, token: '', accessRole: '', verified: false
   });
-  assert.deepEqual(exercise(false, false), {
+  assert.deepEqual(exercise(false, true), {
     calls: ['reset', 'close', 'render', 'reload'], handled: true, token: '', accessRole: '', verified: false
+  });
+  // 관리 캐시가 없는 선생님 기기: 연결만 끊고 본인 기록은 남긴다(새 기기 로그인으로 정리된 옛 기기의 미전송 기록 보존).
+  assert.deepEqual(exercise(false, false), {
+    calls: ['work-token', 'save', 'close', 'render', 'reload'], handled: true, token: '', accessRole: 'manager', verified: true
   });
 });
 

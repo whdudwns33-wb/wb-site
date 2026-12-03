@@ -90,7 +90,7 @@ import { handleFeedbackPolish } from './feedback-polish.js';
 import { handleRoster } from './roster.js';
 import { isOperationsReader, handleOperationsRead } from './operations-reader.js';
 import { isPeerLessonReader, handlePeerLessonRead } from './peer-lesson-read.js';
-import { deviceCutoff, handlePersonalDevices, revokeOldestDevice } from './device-policy.js';
+import { deviceCutoff, handlePersonalDevices, trimDevices } from './device-policy.js';
 import { handleStudentChange } from './student-change.js';
 import { handleAdminDirective } from './admin-directive.js';
 import { handleTeacherLiveRequest } from './teacher-live-request.js';
@@ -2252,9 +2252,9 @@ function loginDeviceDeps(env, app, okOrigin) {
     // QR 연결과 같은 길(1회용 code → 교환)을 거쳐 기기 수 제한·같은 기기 교체 규칙을 그대로 쓴다.
     issueDeviceToken: async (staffId, previousHash, options = {}) => handleExchange(env, app,
       { staffId, code: await issueLoginCode(env, app, staffId) }, okOrigin,
-      { previousHash, keepPrevious: !!options.keepPrevious, studentRevision: options.studentRevision }),
+      { previousHash, keepPrevious: !!options.keepPrevious, studentRevision: options.studentRevision, ignoreLimit: !!options.ignoreLimit }),
     revokeStoredToken: async hash => env.DB.prepare('UPDATE tokens SET revoked=1 WHERE app=? AND token=?').bind(app, String(hash || '')).run(),
-    revokeOldestDevice: (staffId, keepHash) => revokeOldestDevice(env, app, staffId, keepHash),
+    trimDevices: async (staffId, keepToken) => trimDevices(env, app, staffId, tokenStorageValue(await sha256Hex(String(keepToken || '')))),
     revokeDeviceToken: async token => env.DB.prepare('UPDATE tokens SET revoked=1 WHERE app=? AND token=?')
       .bind(app, tokenStorageValue(await sha256Hex(String(token || '')))).run()
   };
@@ -2301,7 +2301,8 @@ async function handleExchange(env, app, body, origin, internal = {}) {
       'AND (created_at>=? OR substr(token,1,7)<>?) AND token<>?)<3)' +
       // 학생 아이디 로그인: 검증한 비밀번호 버전이 그대로일 때만 같은 트랜잭션에서 연결·기기 정리를 한다.
       (studentRevision === null ? '' : ' AND EXISTS (SELECT 1 FROM consult_student_logins WHERE student_id=? AND revision=?)')
-    ).bind(consumeMarker, app, codeHash, staffId, consumedAt, app, 'task', app, staffId, cutoff, 'sha256:', previousHash,
+    // ignoreLimit: 아이디 로그인은 한도를 넘겨 먼저 연결하고, 로그인·출근이 끝난 뒤 trimDevices 로 3대에 맞춘다.
+    ).bind(consumeMarker, app, codeHash, staffId, consumedAt, app, internal.ignoreLimit ? '' : 'task', app, staffId, cutoff, 'sha256:', previousHash,
       ...(studentRevision === null ? [] : [staffId, studentRevision])),
     env.DB.prepare(
       'INSERT INTO tokens(app,token,staff_id,created_at,revoked) ' +

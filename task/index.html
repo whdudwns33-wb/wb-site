@@ -3716,7 +3716,10 @@ function resetPersonCache(token) {
 /** 개인 bearer가 거절되면 관리 캐시·열린 민감 화면까지 한 경로에서 닫는다. */
 function handlePersonAuthRejection(error, managerRoleSeen, knownProblem) {
   const problem = knownProblem || classifyPersonLinkError(error, 'session');
-  resetPersonCache('');
+  // 관리 캐시가 있던 기기는 통째로 지운다. 선생님 기기는 연결만 끊고 본인 기록(사람별 저장소)을 남긴다:
+  // 새 기기 로그인으로 오래된 연결이 정리돼도 미전송 기록을 잃지 않고, 같은 아이디로 다시 로그인해야만 다시 보이고 올라간다.
+  if (hasSensitiveManagerCache(managerRoleSeen ? 'manager' : '')) resetPersonCache('');
+  else { setStaffWorkToken(''); state.settings.myToken = ''; save(); }
   personAccessProblem = problem;
   if (error && typeof error === 'object') error.personAuthHandled = true;
   closeModal();
@@ -19184,7 +19187,7 @@ function transportConfigRowHtml(config, locked) {
     '<button class="btn btn-sm btn-ghost mt8" data-act="transportconfigadd" data-kind="vehicle"' + disabled + '>+ 차량 추가</button></div></details>';
   const targetRoute = (config.routes || []).find(item => String(item.id) === String(transportDriverTargetRoute || ''));
   h += '<details data-transport-drivers' + (transportDriverTargetRoute ? ' open' : '') + '><summary>기사 등록</summary><div class="transport-config-list">' +
-    '<div class="hint">신규 기사만 여기서 직원으로 등록합니다. 기존 직원은 각 노선의 기사 선택에서 바로 고르고, 태블릿에서는 기사 아이디와 출근 비밀번호로 로그인합니다.' +
+    '<div class="hint">신규 기사만 여기서 직원으로 등록합니다. 기존 직원은 각 노선의 기사 선택에서 바로 고르고, 태블릿에서는 기사 아이디와 출근 비밀번호로 로그인합니다(아이디는 직원 관리 → 연락처 · 로그인 관리 → 아이디 만들기).' +
       (targetRoute ? '<br>등록 후 <b>' + esc(targetRoute.name || '선택한 노선') + '</b>의 기사로 자동 선택합니다.' : '') + '</div>' +
     '<div class="row mt8"><input class="in" data-transport-driver-name data-transport-focus="driver-name" placeholder="기사 이름"' + disabled + '>' +
       '<button class="btn btn-sm btn-primary" data-act="transportdriveradd"' + disabled + '>기사 등록</button></div></div></details>';
@@ -23913,7 +23916,7 @@ async function openPersonalDevices() {
         '</b><div>연결: ' + esc(new Date(d.connectedAt).toLocaleString('ko-KR')) + '</div>' +
         (!d.current?'<button class="btn btn-ghost" data-act="personaldevicerevoke" data-id="'+esc(d.id)+'">이 연결 해제</button>':'') + '</div>').join(''),
       data.devices.length < data.limit ? '<p>새 기기는 그 기기에서 아이디와 출근 비밀번호로 로그인하면 연결됩니다.</p>' :
-        '<p>세 대가 연결되어 있습니다. 교체할 기기를 먼저 해제해 주세요. 다른 기기는 자동으로 해제되지 않습니다.</p>');
+        '<p>세 대가 연결되어 있습니다. 새 기기에서 로그인하면 가장 오래 전에 연결한 기기의 연결이 끊깁니다(그 기기의 기록은 남고, 다시 로그인하면 올라갑니다). 쓰지 않는 기기를 먼저 골라 해제해도 됩니다.</p>');
   } catch(error) { toast(error.message || '기기 목록을 확인하지 못했습니다'); }
 }
 

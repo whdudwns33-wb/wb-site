@@ -46,7 +46,8 @@ function transport(){
   const stats={reset:0,reload:0,lock:0},business={cache:'합성 미전송 업무',device:true};
   const context=vm.createContext({staffWorkCore:require('./staff-work-session-core.js'),session:{isStaffLink:true},SYNC_URL:'http://synthetic.invalid',
     shouldGateStaffWork:()=>!allowed,fetch:async()=>respond(),AbortController,setTimeout,clearTimeout,
-    lockStaffWork:()=>{stats.lock++;},resetPersonCache:()=>{stats.reset++;business.cache='';business.device=false;},classifyPersonLinkError:()=>({kind:'auth_required'}),closeModal:()=>{},render:()=>{},location:{reload:()=>{stats.reload++;}},personAccessProblem:null,__auth:()=>auth});
+    lockStaffWork:()=>{stats.lock++;},resetPersonCache:()=>{stats.reset++;business.cache='';business.device=false;},classifyPersonLinkError:()=>({kind:'auth_required'}),closeModal:()=>{},render:()=>{},location:{reload:()=>{stats.reload++;}},personAccessProblem:null,__auth:()=>auth,
+    hasSensitiveManagerCache:()=>true,setStaffWorkToken:()=>{},state:{settings:{}},save:()=>{}});
   vm.runInContext(rejection+';globalThis.transport={auth:__auth,'+post+'};',context);
   return {stats,business,auth:()=>auth,allowed:()=>allowed,expire:()=>{allowed=false;stats.lock++;},switch:()=>{auth={mode:'person',id:'B',token:crypto.randomUUID()};},respond:fn=>{respond=fn;},post:(path='/self-identity',body={app:'task',auth},isCurrent)=>context.transport.post(path,body,isCurrent),response:(status,data)=>({status,json:async()=>data})};
 }

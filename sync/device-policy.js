@@ -5,12 +5,13 @@ export function deviceCutoff(env, app, now = Date.now()) {
     ? fixed : now - 90 * 86400000;
 }
 
-// 기기 한도(handleExchange)와 같은 기준으로 세는 연결 가운데 가장 오래된 하나를 끊는다. 이 기기의 기존 연결(keepHash)은 남긴다.
-export function revokeOldestDevice(env, app, staffId, keepHash) {
+// 새 연결(keepToken)을 빼고 기기 한도(handleExchange)와 같은 기준으로 세는 연결 가운데 최근 두 개만 남긴다(새 연결 포함 3대).
+// 한 문장이라 같은 직원이 동시에 로그인해도 마지막 결과는 최근 3대다.
+export function trimDevices(env, app, staffId, keepToken) {
   return env.DB.prepare(
-    'UPDATE tokens SET revoked=1 WHERE app=? AND staff_id=? AND token=(SELECT token FROM tokens WHERE app=? AND staff_id=? AND revoked=0 ' +
-    'AND (created_at>=? OR substr(token,1,7)<>?) AND token<>? ORDER BY created_at, token LIMIT 1)'
-  ).bind(app, staffId, app, staffId, deviceCutoff(env, app), 'sha256:', String(keepHash || '')).run();
+    'UPDATE tokens SET revoked=1 WHERE app=? AND staff_id=? AND revoked=0 AND token IN (SELECT token FROM tokens WHERE app=? AND staff_id=? AND revoked=0 ' +
+    'AND (created_at>=? OR substr(token,1,7)<>?) AND token<>? ORDER BY created_at DESC, token DESC LIMIT -1 OFFSET 2)'
+  ).bind(app, staffId, app, staffId, deviceCutoff(env, app), 'sha256:', String(keepToken || '')).run();
 }
 
 export async function handlePersonalDevices(env, app, body, origin, auth, json, digest) {
