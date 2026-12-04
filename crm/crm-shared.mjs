@@ -129,19 +129,18 @@ export async function enqueueFor(env, auth, settings, c, id, previous, data) {
     const track = CORE.syncTrack(kind, payload);
     const status = settings.hubspot.autoSync || (track === 'quick' && settings.hubspot.autoApproveQuick) ? 'approved' : 'pending';
     if (kind !== 'note') {
-      // 같은 리드·같은 종류(딜은 같은 파이프라인)의 열린 줄이 있으면 그 줄을 갈아 끼운다 — 한 리드에 종류당 한 줄.
+      // 한 리드에 종류당 한 줄. 수동 승인된 값이 바뀌면 새 스냅숏에는 다시 승인이 필요하다.
       const open = kind === 'deal'
-        ? await env.DB.prepare('SELECT id,payload,track,status FROM crm_sync_queue WHERE lead_id=? AND kind=? AND status IN (\'pending\',\'approved\') AND json_extract(payload,\'$.pipeline\')=? ORDER BY created_at DESC LIMIT 1').bind(leadId, kind, String(payload.pipeline)).first()
-        : await env.DB.prepare('SELECT id,payload,track,status FROM crm_sync_queue WHERE lead_id=? AND kind=? AND status IN (\'pending\',\'approved\') ORDER BY created_at DESC LIMIT 1').bind(leadId, kind).first();
+        ? await env.DB.prepare('SELECT id,payload,status FROM crm_sync_queue WHERE lead_id=? AND kind=? AND status IN (\'pending\',\'approved\') AND json_extract(payload,\'$.pipeline\')=? ORDER BY created_at DESC LIMIT 1').bind(leadId, kind, String(payload.pipeline)).first()
+        : await env.DB.prepare('SELECT id,payload,status FROM crm_sync_queue WHERE lead_id=? AND kind=? AND status IN (\'pending\',\'approved\') ORDER BY created_at DESC LIMIT 1').bind(leadId, kind).first();
       if (open) {
         const prevPayload = parseJson(open.payload) || {};
         const merged = kind === 'deal' ? Object.assign({}, payload, { transition: !!(payload.transition || prevPayload.transition) })
           : Object.assign({}, payload, { fields: [...new Set((prevPayload.fields || []).concat(payload.fields || []))] });
         const mergedTrack = CORE.syncTrack(kind, merged);
-        // 원장이 이미 승인한 줄의 내용이 바뀌면(다른 단계로) 승인은 무효다 — 검토 트랙은 다시 승인 대기로. 빠른 입력은 자동 승인 설정을 따른다.
-        let mergedStatus = open.status;
-        if (mergedTrack === 'review' && !settings.hubspot.autoSync) mergedStatus = (open.status === 'approved' && prevPayload.stage !== merged.stage) || open.track !== 'review' ? 'pending' : open.status;
-        await env.DB.prepare('UPDATE crm_sync_queue SET payload=?,track=?,status=?,updated_at=MAX(?,updated_at+1,created_at) WHERE id=?')
+        const auto = settings.hubspot.autoSync || (mergedTrack === 'quick' && settings.hubspot.autoApproveQuick);
+        const mergedStatus = auto ? open.status : 'pending';
+        await env.DB.prepare("UPDATE crm_sync_queue SET payload=?,track=?,status=CASE WHEN decided_by IS NOT NULL THEN 'pending' ELSE ? END,decided_at=NULL,decided_by=NULL,updated_at=MAX(?,updated_at+1) WHERE id=? AND status IN ('pending','approved')")
           .bind(JSON.stringify(merged), mergedTrack, mergedStatus, now, open.id).run();
         n++;
         return;

@@ -7,12 +7,13 @@
 //   자동 모드가 꺼져 있으면 빠른 입력 자동 승인 설정·딜 단계 수동 승인 규칙을 따른다.
 //   HubSpot 토큰은 env.HUBSPOT_ACCESS_TOKEN(워커 시크릿)으로만 들어온다 — 응답·로그·문서에 넣지 않는다.
 import CORE from './crm-core.js';
-import { createClient, contactProperties, contactPatchProperties, leadFromContact, applyDealsToLead, dealName, noteBody, HubSpotError } from './hubspot.mjs';
+import { createClient, contactProperties, contactPatchProperties, leadFromContact, applyDealsToLead, dealName, noteBody, noteProperties, HubSpotError } from './hubspot.mjs';
 import { SYSTEM_ID, SETTINGS_ID, DOC_ID, PII_ALLOWED_PATHS, json, fail, hasPii, isPlainObject, absent, parseJson, byteLength, changesOf, kstToday, readJson,
   safeEqual, hex, hexBytes, sha256Hex, passwordHash, randomOpaqueValue, randomSlug, loadDoc, loadCollection, loadSettings, writeDocRaw, patchDocFields, enqueueFor, same, findPii, LINK_CODE, CODE_TTL_MS } from './crm-shared.mjs';
 import { manageMcpKey } from './mcp-keys.mjs';
 import { MCP_OWNER, MCP_PREFIX } from './salesdesk-mcp.mjs';
 import { handlePartnerApi, partnerOp } from './partner-api.mjs';
+import { handleMungilBooking } from './mungil-api.mjs';
 import { handlePortalApi, portalLinked, portalOwnsContact, portalOwnsDeal, claimHubspot, releaseHubspot, canWriteHubspot, PORTAL_HOLD } from './portal-api.mjs';
 
 const APP_NAME = 'wb-crm';
@@ -156,12 +157,6 @@ async function listStaff(env) {
   const result = await env.DB.prepare('SELECT id,name,role,active FROM crm_staff ORDER BY active DESC, name, id').all();
   return json({ ok: true, staff: (result.results || []).map(staffView) });
 }
-async function staffNameOf(env, staffId) {
-  if (!staffId || staffId === ADMIN_ID) return ADMIN_NAME;
-  if (staffId === SYSTEM_ID) return 'HubSpot';
-  const row = await loadStaff(env, String(staffId));
-  return row ? String(row.name) : '직원';
-}
 function cleanName(value, max) {
   if (typeof value !== 'string') return null;
   const cleaned = value.normalize('NFKC').replace(/\s+/g, ' ').trim();
@@ -227,6 +222,8 @@ function ruleLeads(data, ctx) {
   const v = CORE.validateLead(data, { today });
   if (!v.ok) return bad('INVALID', v.error);
   const out = v.data;
+  if (CORE.mungilStageLocked(prev, out.pipeline, out.stage)) return bad('MUNGIL_STAGE_LOCKED', '예약까지의 검사 단계는 문길에서 관리합니다', 409);
+  if (prev?.mungil) out.mungil = prev.mungil;
   if (prev?.pipeline === 'academy' && CORE.isLegacyAcademyStage(prev.stage) && out.pipeline === prev.pipeline && out.stage === prev.stage) {
     out.status = prev.status;
     out.outcome = prev.outcome;
@@ -420,6 +417,10 @@ async function applyChangeLocked(env, auth, change, settings) {
   }
   const exists = !!row && !Number(row.deleted);
   const previous = exists ? parseJson(row.data) : null;
+  if (c === 'leads' && row && !exists && !wantDelete &&
+      await env.DB.prepare('SELECT 1 FROM crm_mungil_bookings WHERE lead_id=? LIMIT 1').bind(id).first()) {
+    return reject('LEAD_DELETED', '삭제된 문길 고객은 다시 저장할 수 없습니다', 409);
+  }
   let data = {};
   let relationshipRule;
   if (!wantDelete) {
@@ -495,10 +496,12 @@ async function writeDocs(env, auth, body) {
 
 /* ── HubSpot 반영 큐 ──────────────────────────────────────────────────── */
 
-function queueView(row) {
+function queueView(row, includeApproval = false) {
+  const payload = parseJson(row.payload) || {};
+  if (includeApproval !== true) delete payload._approval;
   return {
     id: String(row.id), leadId: String(row.lead_id), kind: String(row.kind), track: String(row.track), status: String(row.status),
-    payload: parseJson(row.payload) || {}, result: row.result ? parseJson(row.result) : null, error: row.error ? String(row.error) : '',
+    payload, result: row.result ? parseJson(row.result) : null, error: row.error ? String(row.error) : '',
     attempts: Number(row.attempts || 0), createdAt: Number(row.created_at), createdBy: String(row.created_by),
     decidedAt: row.decided_at ? Number(row.decided_at) : 0, decidedBy: row.decided_by ? String(row.decided_by) : '', doneAt: row.done_at ? Number(row.done_at) : 0
   };
@@ -509,37 +512,162 @@ async function queueCounts(env) {
   (rows.results || []).forEach(r => { out[String(r.status)] = Number(r.n); });
   return out;
 }
-async function listQueue(env, url) {
+const QUEUE_REVIEW_ROWS = `SELECT q.*, v.snapshot FROM crm_sync_queue q
+  LEFT JOIN crm_hs_approval_values v ON v.id=q.id`;
+const QUEUE_UNLOCKED = `NOT EXISTS (SELECT 1 FROM crm_hs_inflight h
+  WHERE h.lead_id=crm_sync_queue.lead_id AND h.expires_at>?)`;
+const QUEUE_NO_PORTAL = `NOT EXISTS (SELECT 1 FROM crm_portal_links p WHERE p.lead_id=crm_sync_queue.lead_id)`;
+const QUEUE_REVIEW_NOTE = '승인 당시 정보와 달라졌습니다. 다시 검토해 주세요';
+
+function queueVersion(row, writes) {
+  return sha256Hex(JSON.stringify([row.id, row.updated_at, row.payload, row.snapshot, writes]));
+}
+
+async function queueReviewContext(env, refresh = false) {
+  const settings = await loadSettings(env);
+  const client = hubspotClient(env);
+  if (refresh && client) {
+    try { return { settings, available: await availableProperties(env, client, false) }; }
+    catch { /* 연결 오류 중에도 큐는 검토할 수 있고 전송 전에 속성을 다시 확인한다. */ }
+  }
+  const cached = await kvGet(env, 'hs:props');
+  return { settings, available: Array.isArray(cached?.names) ? new Set(cached.names) : undefined };
+}
+
+function retryNeedsReview(row, { settings, available }) {
+  const current = parseJson(row.snapshot);
+  const approved = parseJson(row.payload)?._approval;
+  if (!current?.lead || !approved?.lead || !approved.extra) return true;
+  current.at = approved.at;
+  const { writes, ...source } = approved;
+  if (!same(current, source)) return true;
+  if (!writes) return !!row.decided_by;
+  return !same(writes, queueWrites(queueView(row), current, settings, available).writes);
+}
+
+async function listQueue(env, auth, url) {
   const status = String(url.searchParams.get('status') || '');
   const leadId = String(url.searchParams.get('leadId') || '');
   const where = [], bind = [];
-  if (status) { if (!CORE.SYNC_STATUS.includes(status)) return fail('INVALID', '모르는 상태입니다'); where.push('status=?'); bind.push(status); }
-  if (leadId) { if (!DOC_ID.test(leadId)) return fail('INVALID', '리드 id 형식'); where.push('lead_id=?'); bind.push(leadId); }
+  if (status) { if (!CORE.SYNC_STATUS.includes(status)) return fail('INVALID', '모르는 상태입니다'); where.push('q.status=?'); bind.push(status); }
+  if (leadId) { if (!DOC_ID.test(leadId)) return fail('INVALID', '리드 id 형식'); where.push('q.lead_id=?'); bind.push(leadId); }
   const limit = Math.min(Math.max(Number(url.searchParams.get('limit')) || 100, 1), 300);
-  const rows = await env.DB.prepare('SELECT * FROM crm_sync_queue' + (where.length ? ' WHERE ' + where.join(' AND ') : '') + ' ORDER BY created_at DESC LIMIT ' + limit).bind(...bind).all();
-  return json({ ok: true, items: (rows.results || []).map(queueView), counts: await queueCounts(env) });
+  const review = auth.role === 'admin';
+  const rows = await env.DB.prepare((review ? QUEUE_REVIEW_ROWS : 'SELECT q.* FROM crm_sync_queue q') +
+    (where.length ? ' WHERE ' + where.join(' AND ') : '') + ' ORDER BY q.created_at DESC, q.id DESC' +
+    (review && status === 'pending' ? '' : ' LIMIT ' + Math.floor(limit))).bind(...bind).all();
+  const context = review && rows.results.some(row => row.status === 'pending' || row.status === 'failed')
+    ? await queueReviewContext(env, status === 'pending') : null;
+  const items = await Promise.all((rows.results || []).map(async row => {
+    const item = queueView(row);
+    if (review && row.status === 'pending' && row.snapshot) {
+      const snapshot = parseJson(row.snapshot);
+      const { writes } = queueWrites(item, snapshot, context.settings, context.available);
+      item.version = await queueVersion(row, writes);
+      item.preview = { ...snapshot, writes };
+    }
+    if (review && row.status === 'failed' && !/^UNCERTAIN/.test(item.error)) item.needsReview = retryNeedsReview(row, context);
+    return item;
+  }));
+  return json({ ok: true, items, counts: await queueCounts(env) });
 }
+
+async function approveQueue(env, auth, body, now) {
+  const items = body.items;
+  if (!Array.isArray(items) || !items.length || items.length > 100 || items.some(i =>
+    typeof i?.id !== 'string' || !QUEUE_ID.test(i.id) || typeof i.version !== 'string' || !/^[a-f0-9]{64}$/.test(i.version))) {
+    return fail('INVALID', '검토한 항목의 판이 필요합니다. 다시 확인해 주세요');
+  }
+  const versions = new Map(items.map(i => [i.id, i.version]));
+  if (versions.size !== items.length) return fail('INVALID', '같은 승인 대상이 중복되었습니다');
+  const rows = await env.DB.prepare(QUEUE_REVIEW_ROWS + ` WHERE q.id IN (SELECT value FROM json_each(?))`)
+    .bind(JSON.stringify([...versions.keys()])).all();
+  const { settings, available } = await queueReviewContext(env, true);
+  let changed = 0, stale = items.length - rows.results.length, held = 0;
+  for (const row of rows.results) {
+    if (row.status !== 'pending' || !row.snapshot) {
+      stale++;
+      continue;
+    }
+    const snapshot = parseJson(row.snapshot);
+    const { writes } = queueWrites(queueView(row), snapshot, settings, available);
+    if (versions.get(row.id) !== await queueVersion(row, writes)) {
+      stale++;
+      continue;
+    }
+    if (await portalLinked(env, row.lead_id)) {
+      if (body.op === 'approve') return fail('PORTAL_LINKED', PORTAL_HOLD, 409);
+      held++;
+      continue;
+    }
+    // 검토한 원본을 같은 SQL 문에서 대조하고 화면과 같은 전송 속성을 고정한다.
+    const r = await env.DB.prepare(`UPDATE crm_sync_queue SET status='approved',decided_at=?,decided_by=?,error=NULL,
+      payload=json_set(payload,'$._approval',json(?)),updated_at=MAX(?,updated_at+1)
+      WHERE id=? AND status='pending' AND updated_at=? AND payload=?
+      AND (SELECT snapshot FROM crm_hs_approval_values WHERE id=crm_sync_queue.id)=?
+      AND ${QUEUE_NO_PORTAL} AND ${QUEUE_UNLOCKED} RETURNING id`)
+      .bind(now, auth.staffId, JSON.stringify({ ...snapshot, writes }), now, row.id, row.updated_at, row.payload, row.snapshot, now).all();
+    changed += r.results.length;
+    stale += 1 - r.results.length;
+  }
+  return json({ ok: true, changed, stale, held, counts: await queueCounts(env) });
+}
+
+async function retryQueue(env, ids, now) {
+  const rows = await env.DB.prepare(QUEUE_REVIEW_ROWS + ` WHERE q.id IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(ids)).all();
+  if (rows.results.some(row => /^UNCERTAIN/.test(row.error || ''))) {
+    return fail('UNCERTAIN', '외부 반영 결과가 미확정입니다. HubSpot 원본을 확인한 뒤 처리해 주세요', 409);
+  }
+  const context = await queueReviewContext(env);
+  let changed = 0, review = 0, stale = 0;
+  for (const row of rows.results) {
+    if (row.status !== 'failed') continue;
+    if (await portalLinked(env, row.lead_id)) return fail('PORTAL_LINKED', PORTAL_HOLD, 409);
+    const needsReview = retryNeedsReview(row, context);
+    let payload = row.payload;
+    if (needsReview) {
+      const current = parseJson(row.snapshot)?.lead;
+      const next = parseJson(payload) || {};
+      delete next._approval;
+      // 전환용 딜은 자체 단계를 유지하고, 현재 파이프라인의 딜만 최신 단계로 보여 준다.
+      if (row.kind === 'deal' && current && current.pipeline === next.pipeline) {
+        next.stage = current.stage;
+        next.dealName = dealName(current, current.pipeline);
+      }
+      payload = JSON.stringify(next);
+    }
+    const r = await env.DB.prepare(`UPDATE crm_sync_queue SET status=?,error=?,payload=?,
+      decided_at=?,decided_by=?,updated_at=MAX(?,updated_at+1)
+      WHERE id=? AND status='failed' AND updated_at=? AND payload=? AND COALESCE(error,'') NOT LIKE 'UNCERTAIN%'
+      AND (SELECT snapshot FROM crm_hs_approval_values WHERE id=crm_sync_queue.id) IS ?
+      AND ${QUEUE_NO_PORTAL} AND ${QUEUE_UNLOCKED} RETURNING id`)
+      .bind(needsReview ? 'pending' : 'approved', needsReview ? QUEUE_REVIEW_NOTE : null, payload,
+        needsReview ? null : row.decided_at, needsReview ? null : row.decided_by,
+        now, row.id, row.updated_at, row.payload, row.snapshot, now).all();
+    if (needsReview) review += r.results.length;
+    else changed += r.results.length;
+    stale += 1 - r.results.length;
+  }
+  return json({ ok: true, changed, review, stale, counts: await queueCounts(env) });
+}
+
 async function queueOp(env, auth, body) {
   if (auth.role !== 'admin') return fail('FORBIDDEN', 'HubSpot 반영 승인은 원장만 합니다', 403);
   const op = body ? String(body.op || '') : '';
   const now = Date.now();
-  if (op === 'approveAll') {
-    const r = await env.DB.prepare('UPDATE crm_sync_queue SET status=\'approved\',decided_at=?,decided_by=?,updated_at=MAX(?,created_at) WHERE status=\'pending\' AND NOT EXISTS (SELECT 1 FROM crm_portal_links p WHERE p.lead_id=crm_sync_queue.lead_id)').bind(now, auth.staffId, now).run();
-    return json({ ok: true, changed: changesOf(r), counts: await queueCounts(env) });
-  }
+  if (op === 'approveAll' || op === 'approve') return approveQueue(env, auth, body, now);
   const ids = (body && Array.isArray(body.ids) ? body.ids : []).map(String).filter(x => QUEUE_ID.test(x)).slice(0, 200);
   if (!ids.length) return fail('INVALID', '대상 id 가 없습니다');
-  if (op === 'retry' && await env.DB.prepare("SELECT id FROM crm_sync_queue WHERE id IN (" + ids.map(() => '?').join(',') + ") AND error LIKE 'UNCERTAIN%' LIMIT 1").bind(...ids).first()) return fail('UNCERTAIN', '외부 반영 결과가 미확정입니다. HubSpot 원본을 확인한 뒤 처리해 주세요', 409);
+  if (op === 'retry') return retryQueue(env, ids, now);
   if (op === 'reject' && body.reviewed !== true && await env.DB.prepare("SELECT id FROM crm_sync_queue WHERE id IN (" + ids.map(() => '?').join(',') + ") AND status='failed' LIMIT 1").bind(...ids).first()) return fail('REVIEW_REQUIRED', 'HubSpot 원본과 로컬 변경을 확인한 뒤 반영 취소를 확인해 주세요', 409);
-  const TRANSITION = { approve: ['pending', 'approved'], reject: ['pending', 'rejected'], retry: ['failed', 'approved'], unapprove: ['approved', 'pending'] };
+  const TRANSITION = { reject: ['pending', 'rejected'], unapprove: ['approved', 'pending'] };
   const t = TRANSITION[op];
   if (!t) return fail('INVALID', '지원하지 않는 작업입니다');
-  if (t[1] === 'approved' && await env.DB.prepare('SELECT q.id FROM crm_sync_queue q JOIN crm_portal_links p ON p.lead_id=q.lead_id WHERE q.id IN (' + ids.map(() => '?').join(',') + ') LIMIT 1').bind(...ids).first()) return fail('PORTAL_LINKED', PORTAL_HOLD, 409);
   let changed = 0;
   for (const id of ids) {
-    const r = await env.DB.prepare('UPDATE crm_sync_queue SET status=?,decided_at=?,decided_by=?,error=CASE WHEN ?=\'approved\' THEN NULL ELSE error END,updated_at=MAX(?,created_at) WHERE id=? AND (status=? OR (?=1 AND status=\'failed\')) AND NOT EXISTS (SELECT 1 FROM crm_hs_inflight h WHERE h.lead_id=crm_sync_queue.lead_id AND h.expires_at>?)')
-      .bind(t[1], now, auth.staffId, t[1], now, id, t[0], op === 'reject' ? 1 : 0, now).run();
-    changed += changesOf(r);
+    const r = await env.DB.prepare('UPDATE crm_sync_queue SET status=?,decided_at=?,decided_by=?,payload=json_remove(payload,\'$._approval\'),updated_at=MAX(?,updated_at+1) WHERE id=? AND (status=? OR (?=1 AND status=\'failed\')) AND NOT EXISTS (SELECT 1 FROM crm_hs_inflight h WHERE h.lead_id=crm_sync_queue.lead_id AND h.expires_at>?) RETURNING id')
+      .bind(t[1], now, auth.staffId, now, id, t[0], op === 'reject' ? 1 : 0, now).all();
+    changed += r.results.length;
   }
   return json({ ok: true, changed, counts: await queueCounts(env) });
 }
@@ -678,17 +806,6 @@ async function saveLink(env, contactId, leadId) {
     env.DB.prepare('INSERT INTO crm_hs_links(contact_id,lead_id,linked_at) VALUES(?,?,?) ON CONFLICT(contact_id) DO UPDATE SET lead_id=excluded.lead_id,linked_at=excluded.linked_at').bind(contactId, leadId, Date.now())
   ]);
 }
-async function creditBalanceOf(env, leadId) {
-  const credits = await loadCollection(env, 'credits');
-  return CORE.creditBalance(credits, leadId);
-}
-async function contactExtra(env, lead) {
-  const extra = { creditBalance: await creditBalanceOf(env, lead.id), referrerContactId: '' };
-  if (lead.referrerLeadId) extra.referrerContactId = await linkOf(env, String(lead.referrerLeadId));
-  if (lead.partnerId) { const p = await loadDoc(env, 'partners', String(lead.partnerId)); extra.partnerName = p ? String(p.data.name || '') : ''; }
-  else if (lead.channel === '파트너' || (lead.hubspot && lead.hubspot.contactId)) extra.partnerName = lead.partnerId ? undefined : '';
-  return extra;
-}
 /** 리드에 HubSpot 연락처를 보장한다 — 연결표 → 전화·이메일로 찾기 → 만들기. 돌려주는 값 { contactId, created }. */
 async function leadOfContact(env, contactId) {
   const row = await env.DB.prepare('SELECT lead_id FROM crm_hs_links WHERE contact_id=?').bind(String(contactId)).first();
@@ -700,13 +817,42 @@ async function patchLeadHubspot(env, lead, patch) {
   if (next) lead.hubspot = next.hubspot;
   return next;
 }
-async function ensureContact(env, client, lead, available) {
+// 연락처 연결 여부는 전송 시점에 확정되므로 생성과 수정 양쪽의 속성을 미리 보여 준다.
+function queueWrites(item, approval, settings, available) {
+  const { lead, activity, byName, at } = approval;
+  const extra = { ...approval.extra };
+  if (extra.partnerName == null) delete extra.partnerName;
+  const writes = { contactCreate: contactProperties(lead, extra, available) };
+  let pipeline, stage;
+  if (item.kind === 'contact') {
+    writes.contactUpdate = contactPatchProperties(lead, extra, available, item.payload.fields);
+  }
+  if (item.kind === 'deal') {
+    const p = item.payload;
+    pipeline = CORE.PIPELINES.includes(p.pipeline) ? p.pipeline : lead.pipeline;
+    stage = CORE.stagesOf(pipeline).includes(p.stage) ? p.stage : lead.stage;
+    const map = settings.hubspot.map[pipeline];
+    const stageId = map?.stageMap?.[stage];
+    if (map?.pipelineId && stageId) {
+      writes.dealUpdate = { pipeline: map.pipelineId, dealstage: stageId };
+      if (CORE.isClosed(stage)) writes.dealUpdate.closedate = String(at);
+      writes.dealCreate = { dealname: String(p.dealName || dealName(lead, pipeline)), ...writes.dealUpdate };
+    }
+  }
+  if (item.kind === 'note' && activity) {
+    const atMs = CORE.validYmd(activity.at) ? new Date(activity.at + 'T09:00:00+09:00').getTime() : at;
+    writes.note = noteProperties(noteBody(activity, byName), Number(activity.ts) || atMs);
+  }
+  return { writes, pipeline, stage };
+}
+
+async function ensureContact(env, client, lead, approvedLead, properties) {
   let contactId = await linkOf(env, lead.id) || String(lead.hubspot && lead.hubspot.contactId || '');
   if (contactId) {
     if (await portalOwnsContact(env, contactId)) throw new Error(PORTAL_HOLD);
     return { contactId, created: false };
   }
-  const found = await client.findContact(lead.phone, lead.email);
+  const found = await client.findContact(approvedLead.phone, approvedLead.email);
   let created = false;
   const patch = {};
   if (found) {
@@ -718,7 +864,6 @@ async function ensureContact(env, client, lead, available) {
     contactId = found.id;
     patch.nameParts = { firstname: String(found.properties.firstname || ''), lastname: String(found.properties.lastname || '') };
   } else {
-    const properties = contactProperties(lead, await contactExtra(env, lead), available);
     // HubSpot 신규 연락처는 이름 또는 이메일이 필요하다. 기존 연락처 연결은 위에서 먼저 확인한다.
     if (![properties.firstname, properties.lastname, properties.email].some(value => String(value || '').trim())) throw new Error('CONTACT_IDENTITY_REQUIRED');
     const made = await client.createContact(properties);
@@ -731,40 +876,35 @@ async function ensureContact(env, client, lead, available) {
   return { contactId, created };
 }
 
-async function processItem(env, client, settings, available, item) {
+async function processItem(env, client, item, approval, { writes, pipeline, stage }) {
   const doc = await loadDoc(env, 'leads', item.leadId);
   if (!doc) throw new Error('리드가 없습니다(삭제됨)');
   const lead = Object.assign({}, doc.data, { id: item.leadId });
+  const approvedLead = approval.lead;
   if (item.kind === 'deal') {
-    const pipeline = CORE.PIPELINES.includes(item.payload.pipeline) ? item.payload.pipeline : lead.pipeline;
-    if (pipeline === 'academy' && (CORE.isLegacyAcademyStage(item.payload.stage) || (!CORE.stagesOf(pipeline).includes(item.payload.stage) && CORE.isLegacyAcademyStage(lead.stage)))) throw new Error('LEGACY_STAGE');
+    if (pipeline === 'academy' && (CORE.isLegacyAcademyStage(item.payload.stage) || (!CORE.stagesOf(pipeline).includes(item.payload.stage) && CORE.isLegacyAcademyStage(approvedLead.stage)))) throw new Error('LEGACY_STAGE');
     const existing = lead.hubspot?.deals?.[pipeline]?.dealId;
     if (existing && await portalOwnsDeal(env, String(existing))) throw new Error(PORTAL_HOLD);
   }
-  const ensured = await ensureContact(env, client, lead, available);
+  if (item.kind === 'deal' && !writes.dealUpdate) throw new Error('UNMAPPED');
+  if (item.kind === 'note' && !writes.note) throw new Error('기록이 없습니다');
+  const ensured = await ensureContact(env, client, lead, approvedLead, writes.contactCreate);
   const contactId = ensured.contactId;
   if (item.kind === 'contact') {
     if (ensured.created) return { contactId, action: 'created' };
-    const properties = contactPatchProperties(lead, await contactExtra(env, lead), available, item.payload.fields);
+    const properties = writes.contactUpdate;
     if (Object.keys(properties).length) await client.updateContact(contactId, properties);
     await patchLeadHubspot(env, lead, {});
     return { contactId, action: 'updated' };
   }
   if (item.kind === 'deal') {
-    const p = item.payload;
-    const pipeline = CORE.PIPELINES.includes(p.pipeline) ? p.pipeline : lead.pipeline;
-    const stage = CORE.stagesOf(pipeline).includes(p.stage) ? p.stage : lead.stage;
-    const map = isPlainObject(settings.hubspot.map[pipeline]) ? settings.hubspot.map[pipeline] : {};
-    const stageId = map.stageMap && map.stageMap[stage];
-    if (!map.pipelineId || !stageId) throw new Error('UNMAPPED: ' + CORE.PIPELINE_LABEL[pipeline] + ' / ' + CORE.stageLabel(pipeline, stage) + ' 단계가 HubSpot 파이프라인에 매핑되지 않았습니다 — 허브스팟 탭에서 매핑을 저장하세요');
     const deals = Object.assign({}, lead.hubspot && lead.hubspot.deals);
     const existing = deals[pipeline] && deals[pipeline].dealId;
-    const props = { pipeline: map.pipelineId, dealstage: stageId };
-    if (CORE.isClosed(stage)) props.closedate = String(Date.now());
+    const props = writes.dealUpdate;
     let dealId;
     if (existing) { await client.updateDeal(existing, props); dealId = String(existing); }
-    else { const made = await client.createDeal(Object.assign({ dealname: String(p.dealName || dealName(lead, pipeline)) }, props), contactId); dealId = made.id; }
-    const entry = { dealId, pipelineId: map.pipelineId, stageId, stage, updatedAt: Date.now() };
+    else { const made = await client.createDeal(writes.dealCreate, contactId); dealId = made.id; }
+    const entry = { dealId, pipelineId: props.pipeline, stageId: props.dealstage, stage, updatedAt: Date.now() };
     await patchDocFields(env, 'leads', lead.id, cur => {
       const hs = Object.assign({}, isPlainObject(cur.hubspot) ? cur.hubspot : {});
       hs.deals = Object.assign({}, isPlainObject(hs.deals) ? hs.deals : {}, { [pipeline]: entry });
@@ -775,11 +915,9 @@ async function processItem(env, client, settings, available, item) {
   }
   if (item.kind === 'note') {
     const act = await loadDoc(env, 'activities', String(item.payload.activityId || ''));
-    if (!act) throw new Error('기록이 없습니다');
+    if (!act || !approval.activity) throw new Error('기록이 없습니다');
     if (act.data.hubspot && act.data.hubspot.noteId) return { contactId, noteId: act.data.hubspot.noteId, action: 'already' };
-    const byName = await staffNameOf(env, act.data.by);
-    const atMs = CORE.validYmd(act.data.at) ? new Date(act.data.at + 'T09:00:00+09:00').getTime() : Number(act.data.ts) || Date.now();
-    const note = await client.createNote(noteBody(act.data, byName), Number(act.data.ts) || atMs, contactId);
+    const note = await client.createNote(writes.note.hs_note_body, writes.note.hs_timestamp, contactId);
     await patchDocFields(env, 'activities', String(item.payload.activityId), cur => Object.assign(cur, { hubspot: { noteId: note.id, syncedAt: Date.now() } }), SYSTEM_ID);
     return { contactId, noteId: note.id, action: 'created' };
   }
@@ -821,6 +959,9 @@ async function flushQueueLocked(env, limit) {
   let available;
   try { available = await availableProperties(env, client, false); }
   catch (error) { return { ok: false, done: 0, failed: 0, remaining: 0, ...hsError(error) }; }
+  const missingApproval = '승인 당시 정보가 없습니다. 다시 검토해 주세요';
+  await env.DB.prepare("UPDATE crm_sync_queue SET status='pending',error=?,decided_at=NULL,decided_by=NULL,updated_at=MAX(?,updated_at+1) WHERE status='approved' AND json_type(payload,'$._approval.lead') IS NOT 'object'")
+    .bind(missingApproval, Date.now()).run();
   const rows = await env.DB.prepare("SELECT * FROM crm_sync_queue q WHERE status='approved' AND NOT EXISTS (SELECT 1 FROM crm_sync_queue older WHERE older.lead_id=q.lead_id AND older.created_at<q.created_at AND older.status IN ('pending','failed')) ORDER BY created_at LIMIT ?").bind(n).all();
   let done = 0, failed = 0, stopped = '';
   const results = [];
@@ -842,10 +983,17 @@ async function flushQueueLocked(env, limit) {
         .bind(claimAt, item.id, row.updated_at).run();
       if (!changesOf(claimed)) continue;
       if (item.kind === 'deal' && item.payload.pipeline === 'academy' && CORE.isLegacyAcademyStage(item.payload.stage)) throw new Error('LEGACY_STAGE');
+      const approval = parseJson(row.payload)?._approval;
+      const plan = approval?.lead && approval.extra ? queueWrites(item, approval, settings, available) : null;
+      if (!plan || ((row.decided_by || approval.writes) && !same(approval.writes, plan.writes))) {
+        await env.DB.prepare("UPDATE crm_sync_queue SET status='pending',error=?,decided_at=NULL,decided_by=NULL,payload=json_remove(payload,'$._approval'),updated_at=? WHERE id=? AND status='failed' AND updated_at=?")
+          .bind(plan && approval.writes ? QUEUE_REVIEW_NOTE : missingApproval, claimAt + 1, item.id, claimAt).run();
+        continue;
+      }
       const guardedClient = hubspotClient(env, guard);
       const baselineRequired = settings.hubspot.autoSync || !!(await loadDoc(env, 'leads', item.leadId))?.data?.hubspot?.contactFingerprint;
       if (baselineRequired) await verifyRemoteBaseline(env, guardedClient, available, item);
-      const result = await processItem(env, guardedClient, settings, available, item);
+      const result = await processItem(env, guardedClient, item, approval, { ...plan, writes: approval.writes || plan.writes });
       if (baselineRequired) {
         const remote = await remoteSnapshot(guardedClient, result.contactId, available);
         const fp = await fingerprints(remote.contact, remote.deals);
@@ -908,12 +1056,20 @@ async function pullContactsLocked(env, body) {
         const busy = await env.DB.prepare("SELECT id FROM crm_sync_queue WHERE lead_id=? AND status IN ('pending','approved','failed') LIMIT 1").bind(leadId).first();
         if (busy || (linkedContact && linkedContact !== contact.id)) { retry.add(contact.id); return 'conflict'; }
         let lead = applyDealsToLead(leadFromContact(contact, existing, { today }), deals, settings.hubspot.map);
+        if (existing?.mungil) {
+          lead.inspection = existing.inspection;
+          lead.retestDue = existing.retestDue;
+          if (lead.pipeline === 'inspection' && CORE.isMungilBookingStage(lead.stage)) {
+            for (const key of ['pipeline', 'stage', 'stageAt', 'status', 'outcome']) lead[key] = existing[key];
+          }
+        }
         lead.hubspot = { ...lead.hubspot, ...await fingerprints(contact, deals) };
         // 학생 이름이 없는 기존 HubSpot 연락처도 보존한다. 직원·파트너의 저장에는 이 예외를 주지 않는다.
         const v = CORE.validateLead({ ...lead, id: leadId }, { today, allowMissingChildName: true });
         if (!v.ok || findPii(v.data, '', LEAD_PII_SKIP)) { retry.add(contact.id); return 'invalid'; }
         const data = v.data;
         if (!data.owner) data.owner = existing?.owner || ADMIN_ID;
+        if (existing?.mungil) data.mungil = existing.mungil;
         if (lead.creditBalanceHs !== undefined) data.creditBalanceHs = lead.creditBalanceHs;
         const comparable = { ...data, hubspot: { ...data.hubspot, syncedAt: existing?.hubspot?.syncedAt } };
         if (existing && same(comparable, existing)) { retry.delete(contact.id); return 'unchanged'; }
@@ -1052,13 +1208,15 @@ async function exportAll(env) {
   const queue = await env.DB.prepare('SELECT * FROM crm_sync_queue ORDER BY created_at').all();
   const links = await env.DB.prepare('SELECT contact_id,lead_id,linked_at FROM crm_hs_links').all();
   const portalLinks = await env.DB.prepare('SELECT lead_id,family_id,snapshot,checked_at,updated_at,updated_by FROM crm_portal_links ORDER BY lead_id').all();
+  const mungilBookings = await env.DB.prepare('SELECT * FROM crm_mungil_bookings ORDER BY ref').all();
   const partnerCodes = await env.DB.prepare('SELECT partner_id, COUNT(*) AS n FROM crm_partner_tokens WHERE revoked=0 GROUP BY partner_id').all();
   const now = Date.now();
   return json({
     ok: true, app: APP_NAME, now, docs: (rows.results || []).map(docView),
     staff: (staff.results || []).map(r => Object.assign(staffView(r), { createdAt: Number(r.created_at), updatedAt: Number(r.updated_at) })),
-    queue: (queue.results || []).map(queueView), links: (links.results || []).map(r => ({ contactId: String(r.contact_id), leadId: String(r.lead_id), linkedAt: Number(r.linked_at) })),
+    queue: (queue.results || []).map(row => queueView(row, true)), links: (links.results || []).map(r => ({ contactId: String(r.contact_id), leadId: String(r.lead_id), linkedAt: Number(r.linked_at) })),
     portalLinks: (portalLinks.results || []).map(r => ({ leadId: r.lead_id, familyId: r.family_id, snapshot: r.snapshot ? parseJson(r.snapshot) : null, checkedAt: r.checked_at, updatedAt: r.updated_at, updatedBy: r.updated_by })),
+    mungilBookings: mungilBookings.results || [],
     partnerDevices: (partnerCodes.results || []).map(r => ({ partnerId: String(r.partner_id), devices: Number(r.n) }))
   }, 200, { 'Content-Disposition': 'attachment; filename="wb-crm-export-' + new Date(now).toISOString().slice(0, 10) + '.json"' });
 }
@@ -1077,6 +1235,7 @@ export async function handleApi(request, env, ctx) {
     if (path === '/api/setup') return method === 'POST' ? setup(env, await readJson(request)) : methodNotAllowed();
     if (path === '/api/login') return method === 'POST' ? login(env, await readJson(request)) : methodNotAllowed();
     if (path === '/api/link-exchange') return method === 'POST' ? linkExchange(env, await readJson(request)) : methodNotAllowed();
+    if (path === '/api/integrations/mungil/booking') return method === 'POST' ? handleMungilBooking(request, env) : methodNotAllowed();
 
     // 파트너 포털 API — 파트너 토큰만 받고 직원 토큰과 섞이지 않는다(partner-api.mjs). 다른 /api/* 는 파트너 토큰으로 열리지 않는다.
     if (path === '/api/partner' || path.startsWith('/api/partner/')) return handlePartnerApi(request, env, ctx);
@@ -1119,7 +1278,7 @@ export async function handleApi(request, env, ctx) {
       return adminOnly(auth) || exportAll(env);
     }
     if (path === '/api/hubspot/queue') {
-      if (method === 'GET') return listQueue(env, url);
+      if (method === 'GET') return listQueue(env, auth, url);
       if (method === 'POST') return queueOp(env, auth, await readJson(request));
       return methodNotAllowed();
     }

@@ -53,6 +53,8 @@
   const CUSTOMER_GRADE_LABEL = { A: 'A등급', B: 'B등급', C: 'C등급', D: 'D등급(블랙리스트)' };
 
   const CHANNELS = ['맘카페', '블로그', '인스타', '당근', '지인추천', '파트너', '센터폰', '기타'];
+  const MUNGIL_CHANNEL_LABEL = { phone: '전화', kakao: '카카오톡', kakao_booking: '카카오 예약',
+    naver_booking: '네이버 예약', referral: '지인 소개', visit: '방문', other: '기타' };
   /* 파트너(연계 학원)가 보낸 가정은 소개보다 먼저 가린다 — 정산·통계가 파트너 몫으로 잡혀야 한다. */
   const CHANNEL_PRIORITY = ['파트너', '지인추천', '블로그', '맘카페', '인스타', '당근', '센터폰'];
   const CHANNEL_KEYWORDS = {
@@ -71,7 +73,7 @@
     premium: ['웩슬러', 'lcsi', '풀세트', '종합검사', '컨설팅까지', '풀 세트', '종합 검사']
   };
 
-  const INSPECTION_TYPES = ['웩슬러', 'LCSI', '성향기질', '시선추적', '복합'];
+  const INSPECTION_TYPES = ['웩슬러', 'LCSI', '성향기질', '시선추적', '복합', '주의력'];
   const RETEST_DAYS = { 시선추적: 365 };
   const RETEST_DEFAULT_DAYS = 730;
   const RETEST_WINDOWS = [30, 7, 0];
@@ -323,6 +325,14 @@
   /* ── 상태·단계 ───────────────────────────────────── */
 
   function stagesOf(pipeline) { return STAGES[str(pipeline)] || []; }
+  function isMungilBookingStage(stage) { return ['inquiry', 'contacted', 'booked'].includes(stage); }
+  function mungilChannelLabel(channel) {
+    return Object.hasOwn(MUNGIL_CHANNEL_LABEL, channel) ? MUNGIL_CHANNEL_LABEL[channel] : '기타';
+  }
+  function mungilStageLocked(lead, pipeline, stage) {
+    return !!lead?.mungil && pipeline === 'inspection' && isMungilBookingStage(stage) &&
+      (lead.pipeline !== pipeline || lead.stage !== stage);
+  }
   function stageLabel(pipeline, stage) { return (pipeline === 'academy' && ACADEMY_STAGE_LABEL[stage]) || STAGE_LABEL[stage] || str(stage); }
   function isLegacyAcademyStage(stage) { return Object.hasOwn(LEGACY_ACADEMY_STATUS, str(stage)); }
   function academyStatusOf(lead) {
@@ -888,6 +898,7 @@
 
   return {
     PIPELINES: PIPELINES, PIPELINE_LABEL: PIPELINE_LABEL, STAGES: STAGES, STAGE_LABEL: STAGE_LABEL, STAGE_ALIASES: STAGE_ALIASES,
+    isMungilBookingStage: isMungilBookingStage, mungilStageLocked: mungilStageLocked,
     CLOSED_STAGES: CLOSED_STAGES, STATUSES: STATUSES, STATUS_LABEL: STATUS_LABEL, ACADEMY_STATUS: ACADEMY_STATUS,
     CUSTOMER_GRADES: CUSTOMER_GRADES, CUSTOMER_GRADE_LABEL: CUSTOMER_GRADE_LABEL,
     stageLabel: stageLabel, isLegacyAcademyStage: isLegacyAcademyStage, academyStatusOf: academyStatusOf,
@@ -908,7 +919,7 @@
     PII_PATTERNS: PII_PATTERNS, PII_ALLOWED_PATHS: PII_ALLOWED_PATHS, hasPii: hasPii, findPii: findPii,
     ymdOf: ymdOf, parseYmd: parseYmd, validYmd: validYmd, addDays: addDays, addMonths: addMonths, daysBetween: daysBetween, ymOf: ymOf, weekdayKo: weekdayKo, childCall: childCall,
     normalizePhone: normalizePhone, maskPhone: maskPhone, validEmail: validEmail, clean: clean,
-    detectChannel: detectChannel, detectHot: detectHot,
+    detectChannel: detectChannel, detectHot: detectHot, mungilChannelLabel: mungilChannelLabel,
     retestDays: retestDays, retestDue: retestDue, retestWindow: retestWindow,
     scheduleFollowups: scheduleFollowups, dueFollowups: dueFollowups, nextFollowup: nextFollowup, markFollowup: markFollowup, messageDraft: messageDraft, retestDraft: retestDraft,
     stagesOf: stagesOf, isClosed: isClosed, statusOf: statusOf, daysInStage: daysInStage,

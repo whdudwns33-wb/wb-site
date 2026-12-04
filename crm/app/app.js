@@ -49,6 +49,7 @@ function pct(v) { return v === null || v === undefined ? '—' : v + '%'; }
 function staffName(id) {
   if (!id || id === 'admin') return '원장';
   if (id === 'hubspot') return 'HubSpot';
+  if (id === 'mungil') return '문길';
   if (String(id).startsWith('partner:')) { const p = partnerById(String(id).slice(8)); return '파트너 ' + (p ? p.name : ''); }
   const s = state.staff.find(x => String(x.id) === String(id));
   return s ? String(s.name) : '직원';
@@ -601,10 +602,11 @@ function viewLead(id) {
   h += '<div class="lead-layout"><section class="card lead-profile" aria-label="고객 정보"><div class="between wraprow"><div><h1 class="page student-name">' + esc(names.student || '학생 이름 미입력') + '</h1>' + (l.child && l.child.grade ? '<p class="card-sub student-grade">' + esc(l.child.grade) + '</p>' : '') + '<p class="guardian-info">' + esc(guardianSummary(l, names)) + '</p>' +
     '<div class="row wraprow mt8">' + (l.hot && l.status === 'open' ? '<span class="pill hot">HOT</span>' : '') + '<span class="pill acc">' + esc(C.PIPELINE_LABEL[l.pipeline]) + '</span><span class="pill">' + esc(C.stageLabel(l.pipeline, l.stage)) + (dis !== null ? ' · ' + dis + '일' : '') + '</span>' + statusPill(l) + '<span class="tag">' + esc(l.channel) + (l.channelNote ? ' · ' + esc(l.channelNote) : '') + '</span></div></div>' +
     '<div class="row wraprow"><button class="btn btn-sm btn-ghost" data-act="edit-lead" data-id="' + esc(id) + '">정보 수정</button></div></div>';
-  h += '<div class="row wraprow mt14"><label class="fl" style="margin:0" for="f-stage">단계</label><select class="in" id="f-stage" data-id="' + esc(id) + '" style="width:auto">' + stages.map(s => '<option value="' + s + '"' + (s === l.stage ? ' selected' : '') + '>' + esc(C.stageLabel(l.pipeline, s)) + (legacy && s === l.stage ? ' (이전 상태 · 영업 단계 확인 필요)' : '') + '</option>').join('') +
+  h += '<div class="row wraprow mt14"><label class="fl" style="margin:0" for="f-stage">단계</label><select class="in" id="f-stage" data-id="' + esc(id) + '" style="width:auto">' + stages.map(s => '<option value="' + s + '"' + (s === l.stage ? ' selected' : '') + (l.mungil && l.pipeline === 'inspection' && C.isMungilBookingStage(s) ? ' disabled' : '') + '>' + esc(C.stageLabel(l.pipeline, s)) + (legacy && s === l.stage ? ' (이전 상태 · 영업 단계 확인 필요)' : '') + '</option>').join('') +
     (l.pipeline === 'inspection' ? '<option value="__academy">→ 학원 등록 파이프라인으로(레벨테스트·체험)</option>' : '') + '</select>' +
     (!legacy && l.status === 'open' ? '<button class="btn btn-sm btn-warn" data-act="outcome" data-id="' + esc(id) + '" data-kind="hold">장기보류</button>' : '') +
     (!legacy && l.status === 'hold' ? '<button class="btn btn-sm btn-ghost" data-act="unhold" data-id="' + esc(id) + '">보류 해제</button>' : '') + '</div>' +
+    (l.mungil && l.pipeline === 'inspection' ? '<div class="hint mt8">예약까지의 단계는 문길에서 관리합니다.</div>' : '') +
     (legacy ? '<div class="hint mt8">이전 학원 상태입니다. 영업 단계를 확인해 선택한 뒤 보류·해제를 처리해 주세요.</div>' : '');
   h += '<dl class="kv mt14">' +
     '<dt>고객 등급</dt><dd>' + (customerGradePill(l) || '<span class="muted">미분류</span>') + '</dd>' +
@@ -615,6 +617,7 @@ function viewLead(id) {
     '<dt>담당</dt><dd>' + esc(staffName(l.owner)) + '</dd>' +
     '<dt>문의일</dt><dd>' + esc(l.createdAt || '') + '</dd>' +
     (l.inspection && (l.inspection.type || l.inspection.date) ? '<dt>검사</dt><dd>' + esc([l.inspection.type, l.inspection.date].filter(Boolean).join(' · ')) + (l.retestDue ? ' <span class="tag">재검사 ' + esc(l.retestDue) + '</span>' : '') + '</dd>' : '') +
+    (l.mungil ? '<dt>문길 문의 경로</dt><dd>' + esc(C.mungilChannelLabel(l.mungil.channel)) + ' <span class="muted small">(' + esc(l.mungil.channel) + ')</span></dd><dt>문길 예약</dt><dd>' + esc([String(l.mungil.bookedAt || '').replace('T', ' '), l.mungil.test === 'attention' ? '주의력' : '', l.mungil.status === 'cancelled' ? '취소' : ''].filter(Boolean).join(' · ')) + '</dd>' : '') +
     (l.consultedAt ? '<dt>상담 완료</dt><dd>' + esc(l.consultedAt) + ' <span class="muted small">(D+' + C.daysBetween(l.consultedAt, t) + ')</span></dd>' : '') +
     (l.strength ? '<dt>강점</dt><dd>' + esc(l.strength) + '</dd>' : '') +
     (l.partnerId ? '<dt>파트너</dt><dd>' + esc(partnerById(l.partnerId) ? partnerById(l.partnerId).name : '(삭제됨)') + ' <span class="muted small">소개로 접수</span></dd>' : '') +
@@ -666,12 +669,15 @@ function viewLead(id) {
   if (session.canApprove) h += '<div class="right"><button class="btn btn-sm btn-danger" data-act="delete-lead" data-id="' + esc(id) + '">고객 삭제</button></div>';
   return h;
 }
+function syncStatusLabel(item) {
+  return item.status === 'pending' && item.error ? '다시 검토' : C.SYNC_STATUS_LABEL[item.status];
+}
 function leadQueueHtml(id) {
   const items = ui.leadQueue[id];
   if (!Array.isArray(items) || !items.length) return '';
   const open = items.filter(i => i.status === 'pending' || i.status === 'approved' || i.status === 'failed');
   if (!open.length) return '';
-  return '<div class="small mt8">' + open.map(i => '<span class="tag' + (i.status === 'failed' ? ' bad' : i.status === 'approved' ? ' acc' : ' warn') + '">' + esc(C.SYNC_KIND_LABEL[i.kind]) + ' ' + esc(C.SYNC_STATUS_LABEL[i.status]) + '</span>').join(' ') +
+  return '<div class="small mt8">' + open.map(i => '<span class="tag' + (i.status === 'failed' ? ' bad' : i.status === 'approved' ? ' acc' : ' warn') + '">' + esc(C.SYNC_KIND_LABEL[i.kind]) + ' ' + esc(syncStatusLabel(i)) + '</span>').join(' ') +
     (session.canApprove ? ' <button class="btn btn-sm btn-ghost" data-act="go" data-r="hubspot">승인하러</button>' : '') + '</div>';
 }
 async function loadLeadQueue(id) {
@@ -845,9 +851,9 @@ async function loadHubspotPanel(force) {
     const s = await api('/api/hubspot/status');
     if (session !== activeSession) return;
     ui.hs.status = s; ui.hs.counts = s.queue;
-    const q = await api('/api/hubspot/queue?limit=200');
+    const queues = await Promise.all(C.SYNC_STATUS.map(status => api('/api/hubspot/queue?status=' + status + '&limit=200')));
     if (session !== activeSession) return;
-    ui.hs.queue = q.items; ui.hs.counts = q.counts;
+    ui.hs.queue = queues.flatMap(q => q.items); ui.hs.counts = queues[0].counts;
     if (s.connected && !ui.hs.props) { try { const props = await api('/api/hubspot/properties'); if (session === activeSession) ui.hs.props = props; } catch (e) { if (session === activeSession) ui.hs.props = { error: e.message }; } }
   } catch (e) { if (session === activeSession) ui.hs.err = e.message; }
   finally {
@@ -907,23 +913,43 @@ function viewHubspot() {
   // 큐
   const counts = ui.hs.counts || {};
   const filter = ui.hs.filter;
-  const items = ui.hs.queue.filter(i => filter === 'all' ? true : filter === 'open' ? (i.status === 'pending' || i.status === 'approved' || i.status === 'failed') : i.status === filter);
+
+  const items = hubspotQueueRows();
+  const approvable = items.filter(i => i.version).map(({ id, version }) => ({ id, version }));
   h += '<div class="card"><div class="between wraprow"><div class="card-title">반영 큐</div><div class="row wraprow">' +
     '<label class="check small"><input type="checkbox" id="f-autoquick"' + (hsS.autoApproveQuick ? ' checked' : '') + (s && s.automation && s.automation.enabled ? ' disabled' : '') + '> 수동 모드의 빠른 입력 자동 승인</label></div></div>' +
     '<div class="card-sub">자동 동기화를 켜면 이후 새 변경은 영업 단계까지 자동 반영합니다. 켜기 전에 남아 있던 승인 대기는 직접 검토해 주세요. 수동 모드에서는 기존 승인 규칙을 유지합니다. 실패·수정 충돌·결과 미확정은 자동으로 덮어쓰거나 다시 생성하지 않습니다.</div>' +
     '<div class="chips mt8">' + [['pending', '승인 대기 ' + (counts.pending || 0)], ['approved', '반영 대기 ' + (counts.approved || 0)], ['failed', '실패 ' + (counts.failed || 0)], ['done', '반영됨 ' + (counts.done || 0)], ['rejected', '반려 ' + (counts.rejected || 0)]].map(([k, l]) => '<button class="chip' + (filter === k ? ' on' : '') + '" data-act="hs-filter" data-f="' + k + '">' + esc(l) + '</button>').join('') + '</div>' +
-    '<div class="row wraprow mt8">' + (counts.pending ? '<button class="btn btn-sm btn-good" data-act="hs-approve-all">전체 승인 (' + counts.pending + ')</button>' : '') +
+    '<div class="row wraprow mt8">' + (approvable.length ? '<button class="btn btn-sm btn-good" data-act="hs-approve-all" data-items="' + esc(JSON.stringify(approvable)) + '">이 화면 전체 승인 (' + approvable.length + ')</button>' : '') +
     (counts.approved ? '<button class="btn btn-sm btn-primary" data-act="hs-push"' + (ui.hs.busy || !(s && s.connected) ? ' disabled' : '') + '>지금 반영 (' + counts.approved + ')</button>' : '') + '</div>';
-  h += items.length ? items.slice(0, 100).map(i => {
-    const l = leadById(i.leadId);
+  h += items.length ? items.map(i => {
+    const l = i.preview?.lead || leadById(i.leadId);
     const what = i.kind === 'deal' ? esc(C.PIPELINE_LABEL[i.payload.pipeline] || '') + ' → ' + esc(C.stageLabel(i.payload.pipeline, i.payload.stage)) : i.kind === 'contact' ? '연락처 ' + esc((i.payload.fields || []).join(', ')) : '기록(노트)';
-    return '<div class="qitem"><div class="grow"><b data-act="open-lead" data-id="' + esc(i.leadId) + '" style="cursor:pointer">' + esc(l ? C.leadLabel(l) : i.leadId) + '</b> <span class="tag' + (i.track === 'review' ? ' warn' : '') + '">' + esc(C.SYNC_TRACK_LABEL[i.track]) + '</span> <span class="tag' + (i.status === 'done' ? ' ok' : i.status === 'failed' ? ' bad' : i.status === 'approved' ? ' acc' : '') + '">' + esc(C.SYNC_STATUS_LABEL[i.status]) + '</span>' +
-      '<div class="small">' + esc(C.SYNC_KIND_LABEL[i.kind]) + ' · ' + what + ' <span class="muted">· ' + esc(staffName(i.createdBy)) + ' · ' + esc(new Date(i.createdAt).toLocaleString('ko-KR')) + '</span></div>' + (i.error ? '<div class="err">' + esc(i.error) + '</div>' : '') + '</div>' +
-      '<div class="row">' + (i.status === 'pending' ? '<button class="btn btn-sm btn-good" data-act="hs-q" data-op="approve" data-id="' + esc(i.id) + '">승인</button><button class="btn btn-sm btn-danger" data-act="hs-q" data-op="reject" data-id="' + esc(i.id) + '">반려</button>' : '') +
+    return '<div class="qitem"><div class="grow"><b data-act="open-lead" data-id="' + esc(i.leadId) + '" style="cursor:pointer">' + esc(l ? C.leadLabel(l) : i.leadId) + '</b> <span class="tag' + (i.track === 'review' ? ' warn' : '') + '">' + esc(C.SYNC_TRACK_LABEL[i.track]) + '</span> <span class="tag' + (i.status === 'done' ? ' ok' : i.status === 'failed' ? ' bad' : i.status === 'approved' ? ' acc' : '') + '">' + esc(syncStatusLabel(i)) + '</span>' +
+      '<div class="small">' + esc(C.SYNC_KIND_LABEL[i.kind]) + ' · ' + what + ' <span class="muted">· ' + esc(staffName(i.createdBy)) + ' · ' + esc(new Date(i.createdAt).toLocaleString('ko-KR')) + '</span></div>' + hubspotQueuePreview(i) + (i.error ? '<div class="err">' + esc(i.error) + '</div>' : '') + '</div>' +
+      '<div class="row">' + (i.status === 'pending' ? (i.version ? '<button class="btn btn-sm btn-good" data-act="hs-q" data-op="approve" data-id="' + esc(i.id) + '" data-version="' + esc(i.version) + '">승인</button>' : '') + '<button class="btn btn-sm btn-danger" data-act="hs-q" data-op="reject" data-id="' + esc(i.id) + '">반려</button>' : '') +
       (i.status === 'approved' ? '<button class="btn btn-sm btn-ghost" data-act="hs-q" data-op="unapprove" data-id="' + esc(i.id) + '">승인 취소</button>' : '') +
-      (i.status === 'failed' ? (/^UNCERTAIN/.test(i.error || '') ? '' : '<button class="btn btn-sm btn-warn" data-act="hs-q" data-op="retry" data-id="' + esc(i.id) + '">다시 시도</button>') + '<button class="btn btn-sm btn-ghost" data-act="hs-q" data-op="reject" data-id="' + esc(i.id) + '">이 전송 취소</button>' : '') + '</div></div>';
+      (i.status === 'failed' ? (/^UNCERTAIN/.test(i.error || '') ? '' : '<button class="btn btn-sm btn-warn" data-act="hs-q" data-op="retry" data-id="' + esc(i.id) + '">' + (i.needsReview ? '다시 검토' : '다시 시도') + '</button>') + '<button class="btn btn-sm btn-ghost" data-act="hs-q" data-op="reject" data-id="' + esc(i.id) + '">이 전송 취소</button>' : '') + '</div></div>';
   }).join('') : '<div class="hint mt8">해당 상태의 줄이 없습니다.</div>';
   return h + '</div>';
+}
+function hubspotQueueRows() {
+  const filter = ui.hs.filter;
+  return ui.hs.queue.filter(i => filter === 'all' || i.status === filter ||
+    (filter === 'open' && ['pending', 'approved', 'failed'].includes(i.status)));
+}
+function hubspotQueuePreview(item) {
+  if (!item.preview?.writes) return '';
+  const labels = {
+    contactCreate: '연락처가 없을 때 생성', contactUpdate: '기존 연락처 수정',
+    dealCreate: '딜이 없을 때 생성', dealUpdate: '기존 딜 수정', note: '노트 생성'
+  };
+  return Object.entries(item.preview.writes).map(([kind, properties]) =>
+    '<div class="small mt8 hs-preview"><b>' + esc(labels[kind]) + '</b>' +
+    (Object.keys(properties).length ? '<ul>' + Object.entries(properties).map(([key, value]) =>
+      '<li><strong>' + esc(key) + '</strong> ' + (value === '' ? '<em>비움</em>' : esc(value)) + '</li>'
+    ).join('') + '</ul>' : '<div>전송 속성 없음</div>') + '</div>'
+  ).join('');
 }
 function autoSyncHtml(status) {
   const a = status && status.automation;
@@ -959,6 +985,15 @@ async function autoSyncAction(body) {
   } catch (e) { if (session === activeSession) ui.hs.err = e.message; }
   finally { if (session === activeSession) { ui.hs.busy = ''; render(); } }
 }
+async function approveVisibleQueue(items, activeSession) {
+  const total = { changed: 0, stale: 0, held: 0 };
+  // D1 요청당 쿼리 한도 안에서 화면에 표시된 판만 차례로 처리한다.
+  for (let start = 0; start < items.length && session === activeSession; start += 20) {
+    const result = await api('/api/hubspot/queue', { op: 'approveAll', items: items.slice(start, start + 20) });
+    for (const key of Object.keys(total)) total[key] += Number(result[key]) || 0;
+  }
+  return total;
+}
 async function hsAction(kind, arg) {
   if (ui.hs.busy) return;
   if (kind === 'queue' && arg.op === 'reject' && ui.hs.queue.some(i => arg.ids.includes(i.id) && i.status === 'failed')) {
@@ -987,7 +1022,14 @@ async function hsAction(kind, arg) {
       toast('반영 ' + r.done + '건' + (r.failed ? ' · 실패 ' + r.failed : '') + (r.remaining ? ' · 남은 ' + r.remaining + '건(다시 누르세요)' : '') + (r.stopped ? ' · 중단: ' + r.stopped : ''));
       await loadAll();
     } else if (kind === 'queue') {
-      await api('/api/hubspot/queue', arg);
+      const r = arg.op === 'approveAll' ? await approveVisibleQueue(arg.items, session) : await api('/api/hubspot/queue', arg);
+      if (r.review) ui.hs.filter = 'pending';
+      if (r.stale || r.review || r.held) toast([
+        r.changed && '처리 ' + r.changed + '건',
+        r.stale && '바뀜 — 다시 확인 ' + r.stale + '건',
+        r.review && '다시 검토 ' + r.review + '건',
+        r.held && '센터앱 관리 대기 ' + r.held + '건'
+      ].filter(Boolean).join(' · '));
     }
   } catch (e) { toast((kind === 'pull' ? '가져오기 실패 — ' : kind === 'push' ? '반영 실패 — ' : '') + e.message); }
   finally { ui.hs.busy = ''; await loadHubspotPanel(true); }
@@ -997,7 +1039,7 @@ function saveMapping() {
   const cur = Object.assign({}, settings());
   const hs = Object.assign({}, cur.hubspot || {}, { map });
   queueChange('settings', 'main', Object.assign({}, cur, { hubspot: hs }));
-  toast('매핑을 저장했습니다 — 반영 대기 중인 딜이 이 매핑으로 갑니다');
+  toast('매핑을 저장했습니다 — 승인한 딜의 매핑이 바뀌면 다시 검토합니다');
 }
 function setAutoQuick(on) {
   const cur = Object.assign({}, settings());
@@ -1440,6 +1482,7 @@ function resolveLeadConflict(id, keepMine) {
     const value = leadField(conflict.draft, path);
     if (value === undefined) delete target[field]; else target[field] = JSON.parse(JSON.stringify(value));
   });
+  if (C.mungilStageLocked(current, data.pipeline, data.stage)) return toast('예약까지의 검사 단계는 문길에서 관리합니다.');
   delete ui.leadConflicts[key];
   queueChange('leads', id, data, false, conflictEdit.at, current);
   closeModal(true); render(); toast('검토한 변경을 저장 중입니다');
@@ -1468,6 +1511,7 @@ function saveLeadForm(id) {
   const pii = C.findPii(v.data, '', ['phone', 'email', 'hubspot', 'creditBalanceHs']);
   if (pii) return toast((pii === 'source' ? '문의 원문' : pii === 'memo' ? '메모' : pii) + '에 전화번호·이메일이 있습니다 — 전화는 전화 칸에만 적고 본문에서는 지워 주세요');
   const out = Object.assign(v.data, { hubspot: prev ? prev.hubspot : {} });
+  if (prev?.mungil) out.mungil = prev.mungil;
   const newId = id || uid('ld');
   queueChange('leads', newId, out, false, edit ? edit.at : undefined, prev);
   if (!prev && out.source) addActivity(newId, { type: 'note', text: '문의 원문\n' + out.source, at: today() });
@@ -1489,9 +1533,11 @@ function updateLead(id, patch, note) {
     toast('영업 단계를 먼저 확인해 주세요'); return null;
   }
   const next = Object.assign(JSON.parse(JSON.stringify(l)), { academyStatus: C.academyStatusOf(l) }, patch);
+  if (C.mungilStageLocked(l, next.pipeline, next.stage)) return null;
   const v = C.validateLead(next, { today: today() });
   if (!v.ok) { toast(v.error); return null; }
   const out = Object.assign(v.data, { hubspot: l.hubspot || {} });
+  if (l.mungil) out.mungil = l.mungil;
   queueChange('leads', id, out);
   if (note) toast(note);
   return out;
@@ -1502,6 +1548,7 @@ function moveStage(id, target, selectEl) {
   if (target === '__academy') { reset(); return openOutcome(id, 'won', true); }
   if (target === l.stage) return;
   if (!C.stagesOf(l.pipeline).includes(target)) { reset(); return; }
+  if (C.mungilStageLocked(l, l.pipeline, target)) { reset(); return; }
   if (target === 'won') { reset(); return openOutcome(id, 'won'); }
   if (target === 'lost') { reset(); return openOutcome(id, 'lost', false, target); }
   const from = l.stage;
@@ -1720,8 +1767,11 @@ document.addEventListener('click', async e => {
     case 'hs-props-create': return hsAction('props');
     case 'hs-pull': return hsAction('pull', !!el.dataset.full);
     case 'hs-push': return hsAction('push');
-    case 'hs-approve-all': return hsAction('queue', { op: 'approveAll' });
-    case 'hs-q': return hsAction('queue', { op: el.dataset.op, ids: [id] });
+    case 'hs-approve-all': return hsAction('queue', { op: 'approveAll',
+      items: JSON.parse(el.dataset.items) });
+    case 'hs-q': return hsAction('queue', el.dataset.op === 'approve'
+      ? { op: 'approve', items: [{ id, version: el.dataset.version }] }
+      : { op: el.dataset.op, ids: [id] });
     case 'hs-filter': ui.hs.filter = el.dataset.f; return render();
     case 'hs-map-save': return saveMapping();
     case 'partner-new': return openPartnerForm('');
