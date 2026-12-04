@@ -2,7 +2,7 @@
 /* WB 내신브레인 서비스 워커 — 앱 셸·자체 창작 체험만 오프라인 캐시
    VERSION 은 build-dist.mjs 가 셸 파일 내용 해시로 스탬프한다 — 손으로 올리지 않는다. */
 const VERSION = 'wbn-shell-dev';
-const SHELL = ['./', './index.html', './engine.js', './grade.js', './gen.js', './pack-sample.json', './voice.js', './manifest.webmanifest', './icon.svg'];
+const SHELL = ['./', './index.html', './engine.js', './grade.js', './gen.js', './summary.js', './pack-sample.json', './voice.js', './manifest.webmanifest', './icon.svg'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(

@@ -62,6 +62,79 @@ async function sync(db, auth = admin, body = {}, env = {}) {
   return { status: response.status, body: await response.json() };
 }
 
+test('task cursor delivers a late committed lesson with an older timestamp to its current owner', async t => {
+  const db = new ReadOnlyD1(t);
+  seedAuth(db);
+  const usual = { recoveryPull: undefined, since: 200, taskSyncCursor: 0 };
+  seedRow(db, 'tasks', 'first-lesson', 'teacher-a', 100);
+  const first = await sync(db, person('teacher-a'), usual);
+  const keys = response => response.body.changes.filter(row => row.table === 'tasks').map(row => row.key);
+  assert.deepEqual(keys(first), ['first-lesson']);
+  const cursor = first.body.taskSyncCursor;
+  assert.ok(Number.isSafeInteger(cursor) && cursor > 0);
+  seedRow(db, 'tasks', 'late-lesson', 'teacher-a', 150);
+  seedRow(db, 'tasks', 'other-owner', 'teacher-b', 151);
+  seedRow(db, 'tasks', 'other-app', 'teacher-a', 152, {}, 'consult');
+  const later = await sync(db, person('teacher-a'), { ...usual, taskSyncCursor: cursor });
+  assert.deepEqual(keys(later), ['late-lesson']);
+  const idle = await sync(db, person('teacher-a'), { ...usual, taskSyncCursor: later.body.taskSyncCursor });
+  assert.deepEqual(keys(idle), []);
+  assert.equal(idle.body.taskSyncCursor, later.body.taskSyncCursor);
+  const legacy = await sync(db, person('teacher-a'), { ...usual, taskSyncCursor: undefined });
+  assert.deepEqual(keys(legacy), []);
+  assert.equal(Object.hasOwn(legacy.body, 'taskSyncCursor'), false);
+  db.database.prepare("UPDATE OR IGNORE tasks SET srv_at=151 WHERE app='task' AND id='late-lesson'").run();
+  const repeat = await sync(db, person('teacher-a'), { ...usual, taskSyncCursor: idle.body.taskSyncCursor });
+  assert.deepEqual(keys(repeat), ['late-lesson']);
+});
+
+test('task cursor pages independently of the staff and check timestamp cursor', async t => {
+  const db = new ReadOnlyD1(t);
+  db.database.exec('BEGIN');
+  for (let index = 0; index < 2002; index++) {
+    seedRow(db, 'tasks', 'lesson-' + index, 'teacher-a', 100);
+  }
+  db.database.exec('COMMIT');
+  seedRow(db, 'checks', 'check-new', 'teacher-a', 220);
+  const input = { recoveryPull: undefined, since: 200, taskSyncCursor: 0 };
+  const first = await sync(db, admin, input);
+  assert.equal(first.body.more, true);
+  assert.equal(first.body.changes.filter(row => row.table === 'tasks').length, 2000);
+  assert.ok(first.body.changes.some(row => row.key === 'check-new'));
+  const second = await sync(db, admin, { ...input, since: first.body.now, taskSyncCursor: first.body.taskSyncCursor });
+  assert.deepEqual(second.body.changes.map(row => row.key), ['lesson-2000', 'lesson-2001']);
+  assert.equal(second.body.more, false);
+});
+
+test('task sync migration backfills existing tasks and does not publish a rolled-back edit', async t => {
+  const db = new ReadOnlyD1(t);
+  db.database.exec(`DROP TRIGGER trg_task_sync_order_insert;
+    DROP TRIGGER trg_task_sync_order_update;
+    DROP TRIGGER trg_task_sync_order_delete;
+    DROP TABLE task_sync_order;`);
+  seedAuth(db);
+  seedRow(db, 'tasks', 'existing-lesson', 'teacher-a', 100);
+  seedRow(db, 'tasks', 'other-app', 'teacher-a', 100, {}, 'consult');
+  const migration = fs.readFileSync(new URL('./migrations/095_task_sync_order.sql', import.meta.url), 'utf8');
+  db.database.exec(migration);
+  db.database.exec(migration);
+  assert.deepEqual(db.database.prepare('SELECT task_id FROM task_sync_order').all().map(row => row.task_id), ['existing-lesson']);
+  const input = { recoveryPull: undefined, since: 200, taskSyncCursor: 0, capabilities: { taskRevocations: 1 } };
+  const initial = await sync(db, person('teacher-a'), input);
+  assert.ok(initial.body.changes.some(row => row.key === 'existing-lesson'));
+  db.database.exec(`BEGIN;
+    UPDATE tasks SET srv_at=90 WHERE app='task' AND id='existing-lesson';
+    ROLLBACK;`);
+  const next = await sync(db, person('teacher-a'), { ...input, taskSyncCursor: initial.body.taskSyncCursor });
+  assert.equal(next.body.taskSyncCursor, initial.body.taskSyncCursor);
+  assert.deepEqual(next.body.changes, []);
+  db.database.exec("DELETE FROM tasks WHERE app='task' AND id='existing-lesson'");
+  const removed = await sync(db, person('teacher-a'), { ...input, taskSyncCursor: next.body.taskSyncCursor });
+  assert.deepEqual(removed.body.changes, []);
+  assert.deepEqual(removed.body.taskRevocations.rows.map(row => row.taskId), ['existing-lesson']);
+  assert.equal(db.database.prepare('SELECT owner FROM task_sync_order').get().owner, null);
+});
+
 test('recovery uses the normal staff, manager, admin and generation-scoped revocation permissions without writes', async t => {
   const db = new ReadOnlyD1(t);
   seedAuth(db);

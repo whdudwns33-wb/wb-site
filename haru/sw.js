@@ -17,6 +17,8 @@ self.addEventListener('fetch', (e) => {
   if (url.pathname === '/haru/v2' || url.pathname.startsWith('/haru/v2/')) return; // 새 안내와 자산을 구 학습실 캐시로 바꾸지 않는다
   if (url.pathname.startsWith('/api/')) return;                       // 문항·기록은 네트워크만
   if (/\.json$/.test(url.pathname)) return;                            // atoms.json 도 캐시하지 않는다 — 원자 목록이 바뀌면 바로 받아야 한다
+  /* 오프라인 대체는 학생 홈에만. 보호자·교사 화면(같은 /haru/ 범위)을 열 때 그 화면이 학생 홈 캐시를 덮지 않게 네트워크만 쓴다 */
+  if (e.request.mode === 'navigate' && url.pathname !== '/haru/' && url.pathname !== '/haru/index.html') return;
   if (e.request.mode === 'navigate') {
     e.respondWith(fetch(e.request).then((r) => { const cp = r.clone(); caches.open(VERSION).then((c) => c.put('./index.html', cp)); return r; }).catch(() => caches.match('./index.html')));
     return;

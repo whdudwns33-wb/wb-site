@@ -1,4 +1,5 @@
 // 원장 계정과 외부 자동화 키는 직원 기기 토큰과 별도로 관리한다.
+import { isAllowedPaperTeacher } from './staff-work-login.js';
 export const TASK_ADMIN_PATHS = new Set(('/sync /token /bootstrap /handoff /revoke /staff-deactivate /roster /student-change /student-attendance /student-next-lesson /lesson-create /lesson-create-batch /lesson-stop /lesson-handoff /lesson-assignment-request /lesson-assignment-review /lesson-change-request /lesson-change-review /makeup /session-pack /weekend-visit /transport /onboarding-patch /book-catalog /book-order /book-issue /book-add-request /book-add-review /book-edit-request /book-edit-review /book-order-send /contact-log /staff-profile /staff-attendance /center-chat /admin-directive /admin-handoff /teacher-live-request /operations-read /question-bank /feedback-request /feedback-review /feedback-polish /parent-feedback-send /director-report-send /guardian-contact /guardian-ops-send /parent-portal /student-portal /tuition-alert /task-push').split(' '));
 const encoder = new TextEncoder();
 const hex = bytes => Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, '0')).join('');
@@ -18,12 +19,12 @@ export async function taskDirectorSession(env, token, allowInitial = false) {
   if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) return null;
   return taskDirectorSessionByHash(env,await digest(token),allowInitial);
 }
-async function managerEligible(env, id) {
+async function activeManager(env, id) {
   const ids = new Set([env.TASK_MANAGER_STAFF_IDS,env.TASK_MANAGER_STAFF_IDS_CONFIG].flatMap(value=>String(value || '').split(',').map(x=>x.trim())));
-  if (!ids.has(id)) return false;
+  if (!ids.has(id)) return null;
   const row=await env.DB.prepare("SELECT data FROM staff WHERE app='task' AND id=?").bind(id).first();
-  if (!row) return false;
-  try {const staff=JSON.parse(row.data);return !!staff.name && !staff.deleted && (!staff.id || staff.id===id) && (!staff.owner || staff.owner===id);} catch {return false;}
+  if (!row) return null;
+  try {const staff=JSON.parse(row.data);return staff.name && !staff.deleted && (!staff.id || staff.id===id) && (!staff.owner || staff.owner===id) ? staff : null;} catch {return null;}
 }
 function accountTarget(managerId) {
   return managerId ? {table:'task_manager_accounts',column:'staff_id',id:managerId} : {table:'task_director_account',column:'id',id:1};
@@ -38,8 +39,41 @@ export async function taskDirectorSessionByHash(env, hash, allowInitial=false, n
   if (!session) return null;
   const account=await accountForSession(env,session);
   if (!account || session.revision!==account.revision || (!allowInitial && account.must_change)) return null;
-  if (session.manager_id && (!account.active || !await managerEligible(env,session.manager_id))) return null;
+  if (session.manager_id && (!account.active || !await activeManager(env,session.manager_id))) return null;
   return {...session,must_change:account.must_change,login_id:account.login_id};
+}
+async function verifyTaskAccountPassword(env, account, password) {
+  if (!account) { await hashPassword(password,'unknown-task-account'); return {status:401}; }
+  const target = accountTarget(account.staff_id);
+  if (account.locked_until > Date.now()) return {status:429};
+  const hashed = await hashPassword(password, account.salt);
+  if (!equal(hashed, account.password_hash)) {
+    await env.DB.prepare(`UPDATE ${target.table} SET failures=failures+1,locked_until=CASE WHEN failures>=4 THEN ? ELSE 0 END WHERE ${target.column}=? AND revision=?`)
+      .bind(Date.now()+300000,target.id,account.revision).run();
+    return {status:401};
+  }
+  const manager = account.staff_id && account.active && await activeManager(env, account.staff_id);
+  if (account.staff_id && !manager) return {status:401};
+  const reset = await env.DB.prepare(`UPDATE ${target.table} SET failures=0,locked_until=0 WHERE ${target.column}=? AND revision=?`)
+    .bind(target.id,account.revision).run();
+  return reset.meta.changes ? {status:200, target, hashed, manager} : {status:401};
+}
+export async function paperTeacherManagerIsCurrent(env, staffId, revision) {
+  if (!isAllowedPaperTeacher(env, staffId)) return false;
+  const staff = await activeManager(env, staffId);
+  if (!staff || staff.active === false) return false;
+  const row = await env.DB.prepare('SELECT revision,active,must_change FROM task_manager_accounts WHERE staff_id=?').bind(staffId).first();
+  return Boolean(row && Number(row.revision) === revision && row.active && !row.must_change);
+}
+export async function verifyPaperTeacherManager(env, loginId, password) {
+  const account = await env.DB.prepare('SELECT * FROM task_manager_accounts WHERE login_id=?').bind(loginId).first();
+  const staffId = account?.staff_id;
+  const {status, manager} = await verifyTaskAccountPassword(env, isAllowedPaperTeacher(env, staffId) ? account : null, password);
+  if (status !== 200) return {status};
+  if (account.must_change) return {status:403};
+  const revision = Number(account.revision);
+  if (!await paperTeacherManagerIsCurrent(env, staffId, revision)) return {status:401};
+  return {status:200, staffId, revision, name:manager.name};
 }
 const bearer = request => (request.headers.get('Authorization') || '').replace(/^Bearer /, '');
 export async function handleTaskDirector(request, env, invoke) {
@@ -64,16 +98,8 @@ export async function handleTaskDirector(request, env, invoke) {
       const loginId=body.loginId.trim().normalize('NFC').toLowerCase();
       let account = await env.DB.prepare('SELECT * FROM task_director_account WHERE id=1').first();
       if (!account || account.login_id!==loginId) account=await env.DB.prepare('SELECT * FROM task_manager_accounts WHERE login_id=?').bind(loginId).first();
-      if (!account) { await hashPassword(body.password,'unknown-task-account'); return reply({ok:false,error:'아이디 또는 비밀번호가 다릅니다'},401); }
-      const target=accountTarget(account.staff_id);
-      if (account.locked_until > Date.now()) return reply({ok:false,error:'5분 후 다시 시도해 주세요'},429);
-      const hashed = await hashPassword(body.password, account.salt);
-      if (!equal(hashed,account.password_hash)) {
-        await env.DB.prepare(`UPDATE ${target.table} SET failures=failures+1,locked_until=CASE WHEN failures>=4 THEN ? ELSE 0 END WHERE ${target.column}=? AND revision=?`).bind(Date.now()+300000,target.id,account.revision).run();
-        return reply({ok:false,error:'아이디 또는 비밀번호가 다릅니다'},401);
-      }
-      if (account.staff_id && (!account.active || !await managerEligible(env,account.staff_id))) return reply({ok:false,error:'아이디 또는 비밀번호가 다릅니다'},401);
-      await env.DB.prepare(`UPDATE ${target.table} SET failures=0,locked_until=0 WHERE ${target.column}=? AND revision=?`).bind(target.id,account.revision).run();
+      const {status, target, hashed} = await verifyTaskAccountPassword(env, account, body.password);
+      if (status !== 200) return reply({ok:false,error:status === 429 ? '5분 후 다시 시도해 주세요' : '아이디 또는 비밀번호가 다릅니다'},status);
       const token=random(), expiresAt=Date.now()+43200000;
       await env.DB.prepare(`INSERT INTO task_director_sessions(token_hash,kind,label,revision,expires_at,revoked,manager_id) SELECT ?,'session','브라우저',revision,?,0,? FROM ${target.table} WHERE ${target.column}=? AND revision=? AND password_hash=?`).bind(await digest(token),expiresAt,account.staff_id || null,target.id,account.revision,hashed).run();
       return reply({ok:true,token,expiresAt,mustChange:!!account.must_change,authRole:account.staff_id?'manager':'admin',loginId:account.login_id});

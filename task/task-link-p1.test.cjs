@@ -27,12 +27,13 @@ test('personal QR links stay phone-first and expand to a tablet-native grid', ()
   assert.match(html, /@media \(min-width: 721px\) \{[\s\S]*?html\.person-mobile \.grid2,[\s\S]*?html\.person-mobile \.today-task-grid,[\s\S]*?html\.person-mobile \.makeup-grid \{ grid-template-columns: repeat\(2,/);
 });
 
-test('every shared task link requires a one-time code', () => {
+test('QR · link handlers keep one-time codes while order texts carry only the login address', () => {
   assert.match(html, /async function issueLinkCode/);
   assert.match(html, /await sync\.issueBootstrap/);
   assert.match(html, /#c=/);
-  assert.match(html, /case 'orderText':[\s\S]{0,180}issueLinkCode\(id\)/);
-  assert.doesNotMatch(html, /case 'orderText': showText/);
+  // 2026-12-02 QR · 링크 연결 중단: 지시서 문구는 연결 코드 없이 로그인 주소만 넣는다.
+  assert.match(html, /case 'orderText': showText\('카카오톡 지시서 문구', orderText\(id, cursor\)\); break;/);
+  assert.doesNotMatch(html.slice(html.indexOf('function orderText'), html.indexOf('/** 알림톡 미리보기')), /staffLink\(/);
   assert.doesNotMatch(html, /function ensureToken/);
 });
 
@@ -53,12 +54,12 @@ test('bootstrap is exchanged only by an explicit final-browser connect action', 
   assert.doesNotMatch(pendingBranch, /hasStoredPersonToken|sync\.run/);
 });
 
-test('Kakao in-app preserves the original code and guides users to a final browser', () => {
+test('Kakao in-app does not consume the old code and sends users to the id login', () => {
   assert.match(html, /function isKakaoInAppBrowser/);
   assert.match(html, /KAKAOTALK/);
-  assert.match(html, /카카오톡 안에서는 아직 연결하지 않습니다/);
-  assert.match(html, /data-act="copyentrylink"/);
-  assert.match(html, /data-act="shareentrylink"/);
+  // 2026-12-02 QR · 개인 링크 연결 중단: 카톡 화면도 원본 링크 복사 대신 아이디 로그인으로 보낸다.
+  assert.doesNotMatch(html, /카카오톡 안에서는 아직 연결하지 않습니다/);
+  assert.match(html, /QR · 개인 링크 연결은 끝났습니다/);
   const absorb = html.match(/function absorbLinkParams\(\)[\s\S]*?\n}/)?.[0] || '';
   assert.match(absorb, /pendingBootstrapCode = decodeURIComponent/);
   assert.doesNotMatch(absorb, /exchangeBootstrap/);
@@ -361,9 +362,8 @@ test('managers remain employees for payroll while owners are excluded', () => {
   assert.doesNotMatch(html, /payrollStaff[^\n]*manager/);
 });
 
-test('admin screens include staff QR and approval actions', () => {
-  assert.match(html, /data-act="qrlink"/);
-  assert.match(html, /case 'qrlink'/);
+test('admin screens drop staff QR but keep approval actions', () => {
+  assert.doesNotMatch(html, /data-act="qrlink"/);
   assert.match(html, /!\['admin', 'task_director'\]\.includes\(auth\.mode\) && !session\.isManager/);
   for (const action of ['fbreviewapprove', 'lcreviewapprove', 'bareviewapprove', 'bereviewapprove']) {
     assert.match(html, new RegExp(`case '${action}'`), action);

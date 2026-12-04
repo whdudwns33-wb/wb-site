@@ -172,6 +172,20 @@ t('테이퍼링(D-1)은 새 학습을 내지 않는다', () => {
 t('서술형은 D-14부터 매일 배정된다', () => {
   const pack = mkPack(5, 5, 1);
   assert.strictEqual(E.planDay(pack, {}, { examDate: '2026-09-20' }, d1, {}).essay, 0); // D-18
+  /* 팩에 서술형 문항이 없으면 시험 창 안이어도 서술형 몫 0 — 요약(note)도 0 */
+  const noEssay = Object.assign({}, pack, { items: [{ format: 'mcq' }] }), d2 = new Date('2026-09-19T09:00:00+09:00');
+  const pe = E.planDay(noEssay, {}, { examDate: '2026-09-20' }, d2, {});
+  assert.strictEqual(pe.essay, 0); assert.ok(/서술형 0$/.test(pe.note));
+  /* 서술형 착수 구간(D-14~8)에도 서술형 없는 팩이면 구간 이름에 '서술형 착수'를 쓰지 않는다 */
+  const d10 = new Date('2026-09-10T09:00:00+09:00');
+  assert.ok(/구절 적용 중심/.test(E.planDay(noEssay, {}, { examDate: '2026-09-20' }, d10, {}).note));
+  assert.ok(/서술형 착수/.test(E.planDay(Object.assign({}, pack, { items: [{ format: 'essay' }] }), {}, { examDate: '2026-09-20' }, d10, {}).note));
+  /* 목표량은 팩의 서술형 문항 수를 넘지 않는다(D-2 종합 모의의 3문항도 1문항 팩이면 1) */
+  const d18 = new Date('2026-09-18T09:00:00+09:00');
+  const one = E.planDay(Object.assign({}, pack, { items: [{ format: 'essay' }, { format: 'mcq' }] }), {}, { examDate: '2026-09-20' }, d18, {});
+  assert.strictEqual(one.essay, 1); assert.ok(/서술형 1$/.test(one.note));
+  assert.strictEqual(E.planDay(pack, {}, { examDate: '2026-09-20' }, d18, {}).essay, 3, 'items 를 넘기지 않으면 예전 그대로');
+  assert.ok(E.planDay(Object.assign({}, pack, { items: [{ format: 'essay' }] }), {}, { examDate: '2026-09-20' }, d2, {}).essay >= 1);
   assert.ok(E.planDay(pack, {}, { examDate: '2026-09-15' }, d1, {}).essay >= 1);        // D-13
 });
 t('서술형 배점이 높은 시험은 D-21부터 배정한다', () => {

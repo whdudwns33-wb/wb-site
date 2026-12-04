@@ -475,7 +475,7 @@ test('transport quick driver registration preserves the route draft and uses syn
   assert.match(configView, /data-tc-driver-id/);
   assert.doesNotMatch(configView, /기사 후보|data-act="transportdriverqr"/);
   assert.doesNotMatch(actions, /case 'transportdriverqr'/);
-  assert.match(html, /data-act="qrlink"/);
+  assert.doesNotMatch(html, /data-act="qrlink"/); // 2026-12-02 QR 연결 중단
   assert.match(source, /const config = captureTransportConfig\(\)/);
   assert.match(source, /sameMatches\.length > 1/);
   assert.match(source, /clearTimeout\(sync\.timer\); sync\.timer = null/);

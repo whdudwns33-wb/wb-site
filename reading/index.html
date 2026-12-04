@@ -330,9 +330,9 @@
 'use strict';
 /* ───────────────────────── 상수 ───────────────────────── */
 const KEY='wbr.v1';
-/* ?app=<앱> — 진로독서를 띄우지 않고 학생 연동만 한 뒤 그 앱으로 돌려보낸다(내신브레인·탐구브레인이 로그인 화면으로 쓴다).
+/* ?app=<앱> — 진로독서를 띄우지 않고 학생 연동만 한 뒤 신청한 학습 앱으로 돌려보낸다.
    probe 는 연동이 살아 있는지 그 앱 API 로 확인하는 경로다. */
-const LINK_APPS={naesin:{path:'/naesin/',name:'내신브레인',probe:'/naesin/exam'},'naesin-tg':{path:'/naesin-tg/',name:'탐구브레인',probe:'/naesin-tg/sheets'}};
+const LINK_APPS={naesin:{path:'/naesin/',name:'내신브레인',probe:'/naesin/exam'},'naesin-ko':{path:'/naesin-ko/',name:'국어브레인',probe:'/naesin-ko/exam'},'naesin-tg':{path:'/naesin-tg/',name:'탐구브레인',probe:'/naesin-tg/sheets'}};
 const LINK_KEY=(()=>{try{const a=new URLSearchParams(location.search).get('app');return Object.prototype.hasOwnProperty.call(LINK_APPS,a)?a:null;}catch(e){return null;}})();
 const LINK_APP=LINK_KEY?LINK_APPS[LINK_KEY]:null;
 const NAESIN_LINK=!!LINK_APP;

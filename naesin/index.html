@@ -283,6 +283,42 @@
     .pgbars .n { font-family: var(--mono); font-size: 22px; font-weight: 700; letter-spacing: -.03em; }
     .pgbars .l { font-size: 11.5px; color: var(--soft); font-weight: 700; }
 
+    /* ── 내용정리 읽기 — 목차 → 절. 빈칸은 가려 두고 누르면 답(정답 모음 쪽은 없다) ── */
+    .sumcard { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .sumcard h2 { margin: 0; flex: 1; min-width: 0; display: block; }
+    .sumcard h2 small { display: block; margin-top: 2px; }
+    .sumentry { display: flex; align-items: center; gap: 8px; width: calc(100% - 24px); margin: 8px 12px 2px; padding: 9px 12px;
+      min-height: 44px; border: 1px solid var(--ind); border-radius: 9px; background: var(--ind-soft); color: var(--ind);
+      font-weight: 800; font-size: 13.5px; text-align: left; }
+    .sumentry small { font-weight: 500; color: var(--soft); font-size: 11.5px; margin-left: auto; }
+    .sumtop { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
+    .sumtop h1 { font-size: 16px; font-weight: 900; margin: 0 auto 0 0; min-width: 0; }
+    .sumtop .btn { padding: 8px 12px; font-size: 13px; }
+    .sumdoc { overflow-wrap: anywhere; font-size: 15.5px; line-height: 1.75; }
+    .sumdoc.big { font-size: 18.5px; }
+    .sumdoc .stt { font-size: 1.15em; font-weight: 900; margin: 0 0 10px; }
+    .sumdoc .sh2 { font-size: 1.02em; font-weight: 800; color: var(--ind); margin: 18px 0 6px; }
+    .sumdoc .sh3 { font-size: 1em; font-weight: 800; margin: 14px 0 4px; }
+    .sumdoc p { margin: 0 0 10px; }
+    .sumdoc p, .sumdoc li, .sumdoc td, .sumdoc th { white-space: pre-line; }   /* 조각 속 줄바꿈(\n)은 줄바꿈으로 */
+    .sumdoc ul { margin: 0 0 10px; padding-left: 1.3em; }
+    .sumdoc .stw { overflow-x: auto; margin: 0 0 12px; }
+    .sumdoc table { border-collapse: collapse; min-width: 100%; font-size: .94em; }
+    .sumdoc th, .sumdoc td { border: 1px solid var(--line); padding: 6px 9px; vertical-align: top; text-align: left; min-width: 4.5em; }
+    .sumdoc th { background: var(--bg); font-weight: 800; }
+    .sumdoc .sb { display: inline; min-height: 0; padding: 0 4px; margin: 0 1px; border-radius: 5px; font-weight: 700;
+      background: var(--amber-soft); border-bottom: 2px solid var(--amber); color: var(--ink); line-height: inherit; }
+    .sumdoc .sb.on { background: var(--green-soft); border-bottom-color: var(--green); color: var(--green); }
+    .sumdoc .sqa { border-left: 3px solid var(--amber); padding: 6px 0 6px 12px; margin: 0 0 12px; }
+    .sumdoc .sqa .sqb { padding: 6px 14px; font-size: 13px; }
+    .sumdoc .sqaa { margin: 8px 0 0; color: var(--green); }
+    .stoc { list-style: none; margin: 0; padding: 0; counter-reset: st; }
+    .stoc li { counter-increment: st; border-bottom: 1px solid var(--line); }
+    .stoc li:last-child { border-bottom: none; }
+    .stoc button { display: flex; gap: 10px; width: 100%; text-align: left; padding: 12px 6px; min-height: 44px; font-weight: 700; font-size: 1em; }
+    .stoc button::before { content: counter(st); font-family: var(--mono); color: var(--soft); min-width: 1.6em; }
+    .sumnav { display: flex; gap: 8px; margin-top: 16px; }
+    .sumnav .btn { flex: 1; min-width: 0; }
     /* ── 반응형: 세로 패드·폰 — 목록이 위로 접힌다 ── */
     @media (max-width: 880px) {
       .wrap { flex-direction: column; }
@@ -392,6 +428,7 @@
 <script src="./engine.js"></script>
 <script src="./grade.js"></script>
 <script src="./gen.js"></script>
+<script src="./summary.js"></script>
 <script>
 'use strict';
 /* WB 내신브레인 — 중학생 전용, 태블릿 우선.
@@ -1384,12 +1421,139 @@
       if (pk) { e.preventDefault(); switchPack(pk.getAttribute('data-pk')); }
     });
   }
+  /* ════════ 내용정리 읽기 — 팩 summary(SPEC 2026-11-29) ════════
+     탭은 늘리지 않는다: 홈 카드와 본문 암기 목록 맨 위 입구로만 들어온다(view = 'summary').
+     형식이 어긋난 summary 는 입구째 숨긴다 — 깨진 화면을 학생에게 보이지 않는다. */
+  var sumAt = { pid: null, i: null }, sumBig = false;
+  /* typeof 가드 — summary.js 를 못 받은 옛 캐시·테스트 샌드박스에서도 나머지 화면은 그대로 돈다 */
+  function hasSummary() { return !!(pack && pack.summary && typeof WBSUMMARY !== 'undefined' && WBSUMMARY.usable(pack.summary)); }
+  function summaryCardHtml() {
+    if (!hasSummary()) return '';
+    return '<div class="card sumcard"><h2>내용정리 읽기 <small>' + esc(pack.summary.title || '') + ' · ' + pack.summary.sections.length + '절</small></h2>' +
+      '<button class="btn p" data-go="summary">읽기</button></div>';
+  }
+  function renderSummary() {
+    var sm = pack.summary;
+    if (sumAt.pid !== curPackId()) sumAt = { pid: curPackId(), i: null };
+    var i = sumAt.i, n = sm.sections.length;
+    if (i != null && !(i >= 0 && i < n)) i = sumAt.i = null;
+    var top = '<div class="sumtop"><h1>' + esc(sm.title || '내용정리') + '</h1>' +
+      (i != null ? '<button class="btn" id="sumToc">목차</button>' : '') +
+      (i != null ? '<button class="btn" id="sumAll" aria-pressed="false">빈칸 모두 보기</button>' : '') +
+      '<button class="btn" id="sumSize" aria-pressed="' + sumBig + '" aria-label="글자 크기 ' + (sumBig ? '보통으로' : '크게') + '">' + (sumBig ? '가 보통' : '가 크게') + '</button>' +
+      '<button class="btn" data-go="home">홈</button></div>';
+    var body = i == null
+      ? '<p class="muted" style="margin:0 0 6px">절을 골라 읽으세요. 빈칸은 누르면 정답이 보입니다.</p>' + WBSUMMARY.tocHtml(sm)
+      : WBSUMMARY.sectionHtml(sm, i) +
+        '<div class="sumnav"><button class="btn" id="sumPrev"' + (i > 0 ? '' : ' disabled') + '>← 이전 절</button>' +
+        '<button class="btn p" id="sumNext"' + (i < n - 1 ? '' : ' disabled') + '>다음 절 →</button></div>';
+    layoutFull(demoNotice() + top + '<div class="card sumdoc' + (sumBig ? ' big' : '') + '" id="sumDoc">' + body + '</div>');
+    wireHomeLinks();
+    function go(k) { sumAt.i = k; render(); }
+    $('sumSize').onclick = function () { sumBig = !sumBig; render(); };
+    if (i == null) {
+      $('sumDoc').onclick = function (e) { var b = e.target.closest('[data-si]'); if (b) go(Number(b.getAttribute('data-si'))); };
+      return;
+    }
+    $('sumToc').onclick = function () { go(null); };
+    $('sumPrev').onclick = function () { go(i - 1); };
+    $('sumNext').onclick = function () { go(i + 1); };
+    function setBlank(b, on) {
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+      b.setAttribute('aria-label', on ? '정답 ' + b.getAttribute('data-a') + ' — 눌러서 다시 가리기' : '빈칸 — 눌러서 정답 보기');
+      b.firstChild.textContent = on ? b.getAttribute('data-a') : b.firstChild.getAttribute('data-q');
+    }
+    function setQa(b, on) {
+      b.setAttribute('aria-expanded', String(on));
+      b.textContent = on ? '정답 가리기' : '정답 보기';
+      b.nextElementSibling.hidden = !on;
+    }
+    $('sumDoc').querySelectorAll('.sb > span').forEach(function (x) { x.setAttribute('data-q', x.textContent); });
+    $('sumDoc').onclick = function (e) {
+      var b = e.target.closest('.sb');
+      if (b) { setBlank(b, !b.classList.contains('on')); return; }
+      var q = e.target.closest('.sqb');
+      if (q) setQa(q, q.getAttribute('aria-expanded') !== 'true');
+    };
+    $('sumAll').onclick = function () {
+      var on = this.getAttribute('aria-pressed') !== 'true';
+      this.setAttribute('aria-pressed', String(on));
+      this.textContent = on ? '빈칸 모두 가리기' : '빈칸 모두 보기';
+      $('sumDoc').querySelectorAll('.sb').forEach(function (b) { setBlank(b, on); });
+      $('sumDoc').querySelectorAll('.sqb').forEach(function (b) { setQa(b, on); });
+    };
+  }
+
+  /* ── 내신 작전표로 보내기(작전표 docs/브레인-연결.md 3절) ──
+     시험일 · 범위(과) · 세 지표 요약 · 가장 낮은 지표와 그 할 일만 보낸다. 본문 · 단어 · 문항 · 학생 코드는 넣지 않는다.
+     영어에는 0~100 준비도 점수가 없어 ready 는 비운다(지표를 합쳐 점수를 지어내지 않음). */
+  /* 작전표는 이 할 일을 시험 날까지 여러 날 되풀이해 배정한다. 앱의 오늘 몫은 날마다 바뀌고(테이퍼링 · 단어 선행 잠금 등)
+     고정된 활동 이름은 며칠 뒤 막힐 수 있다 — 그래서 할 일은 '오늘 화면 안내대로' 하나만 보내고, 무엇을 할지는 그날 앱이 정한다.
+     약점은 요약 · 이유에만 적는다(작전표 = 언제 · 몇 분, 브레인 = 어떻게). */
+  function gradeOf(g) {
+    var m = /(중|고|m|h)\s*([123])/i.exec(String(g || ''));
+    return m ? { level: /고|h/i.test(m[1]) ? 'high' : 'mid', grade: +m[2] } : null;
+  }
+  /* 연결 코드의 시험일은 선생님 배정(서버 /exam)만 — 학생이 성취도 탭에서 바꾼 날짜는 앱 안 계획에만 쓴다 */
+  function plannerExam() { var ex = examServer; return ex && ex.mode !== 'practice' && ex.examDate ? ex : null; }
+  /* mode: 'home'(지표 있음) · 'diag'(진단 전) · 'questions'(문제 전용 팩) */
+  function plannerCode(rs, mode) {
+    var mets = [];
+    if (rs && rs.word && rs.word.total) mets.push({ key: 'word', label: '단어', v: pct(rs.word.reached, rs.word.total) });
+    if (rs && rs.sentence && rs.sentence.total) mets.push({ key: 'interp', label: '본문 해석', v: pct(rs.sentence.interpreted, rs.sentence.total) }, { key: 'blank', label: '백지 영작', v: pct(rs.sentence.memorized, rs.sentence.total) });
+    var weak = mets.slice().sort(function (a, b) { return a.v - b.v; })[0] || null;
+    if (weak && weak.v >= 100) weak = null;   /* 셋 다 다 했으면 약점 없음 */
+    var g = gradeOf(pack && pack.grade) || { level: 'mid', grade: 1 }, ex = plannerExam();
+    var hi1 = g.level === 'high' && g.grade === 1;   /* 고1 은 작전표의 공통영어1 · 2 와 짝 */
+    var tasks = [mode === 'questions'
+      ? { t: '배정 문제 풀고 틀린 문제 다시 풀기', m: 25, ph: [0, 1, 2, 3, 4], why: '선생님이 배정한 문제예요. 틀린 문제는 해설을 가리고 다시 풀어요.' }
+      : { t: '내신브레인 오늘 화면 안내대로 공부하기', m: 25, ph: [0, 1, 2, 3, 4], why: (mode === 'diag' ? '처음 열면 진단 2분부터 해요. ' : '') +
+          (weak && mode === 'home' ? '\u2018' + weak.label + '\u2019 지표가 ' + weak.v + '%로 가장 낮아요. ' : '') + '무엇을 할지는 그날 내신브레인이 골라 줘요.' }];
+    /* 배정 범위 가운데 아직 못 연 과가 있으면 범위를 보내지 않음(덜 받은 범위가 작전표 빈 칸을 채우지 않게) */
+    var whole = rangeIds().length >= ((examServer && examServer.packIds) || []).length;
+    var url = /^https?:$/.test(location.protocol) ? location.origin + location.pathname.replace(/[^\/]*$/, '') : '';
+    var o = {
+      app: 'wb-brain-en', v: 1, school: '', level: g.level, grade: g.grade, made: new Date().toISOString().slice(0, 10), url: url,
+      subjects: [{
+        kind: 'eng', name: hi1 ? '공통영어' : '영어', course: hi1 ? '공통영어' : '영어', basis: '내신브레인',
+        summary: mets.map(function (x) { return x.label + ' ' + x.v + '%'; }).join(' · '),
+        date: (ex && ex.examDate) || '', scope: whole ? rangeIds().map(lessonLabel).join(', ') : '',
+        ready: null, weak: weak && mode !== 'diag' && mode !== 'questions' ? weak.label : '',
+        mats: {}, focus: [], conf: null, tasks: tasks, tips: []
+      }]
+    };
+    var b64 = btoa(unescape(encodeURIComponent(JSON.stringify(o))));
+    return 'WBPLAN1:' + b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function plannerCardHtml(rs, mode) {
+    if (demoMode || !plannerExam()) return '';
+    return '<div class="card"><h2>내신 작전표로 보내기</h2>' +
+      '<p class="muted" style="font-size:13.5px">시험일 · 범위 · 지표를 작전표 계획에 넣는 코드예요. 작전표 \u2018시험 정보 고치기\u2019 1단계의 연결 코드 칸에 붙여 넣어요. 본문 · 단어는 들어가지 않아요.</p>' +
+      (rangeIds().length < ((examServer && examServer.packIds) || []).length ? '<p class="muted" style="font-size:13px">배정 범위 일부를 아직 불러오지 못해 범위는 빼고 보내요. 범위는 작전표에서 직접 확인해요.</p>' : '') +
+      '<button class="btn" id="plannerBtn">코드 만들기</button>' +
+      '<div id="plannerCode" hidden style="margin-top:10px;padding:10px;border:1px solid var(--line,#ddd);border-radius:8px;word-break:break-all;user-select:all;-webkit-user-select:all;font-family:ui-monospace,monospace;font-size:13px"></div>' +
+      '<p id="plannerMsg" class="muted" role="status" style="font-size:13px;margin:6px 0 0"></p></div>';
+  }
+  function wirePlanner(rs, mode) { if ($('plannerBtn')) $('plannerBtn').onclick = function () { showPlannerCode(rs, mode); }; }
+  function showPlannerCode(rs, mode) {
+    var box = $('plannerCode'), msg = $('plannerMsg');
+    if (!box) return;
+    var code = plannerCode(rs, mode);
+    box.textContent = code; box.hidden = false;
+    var done = function (ok) { msg.textContent = ok ? '복사했어요. 작전표 연결 코드 칸에 붙여 넣어요.' : '글 상자를 길게 눌러 전체 선택한 뒤 복사해 주세요.'; };
+    var sel = function () { var r = document.createRange(); r.selectNodeContents(box); var w = window.getSelection(); w.removeAllRanges(); w.addRange(r); };
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(code).then(function () { done(true); }, function () { sel(); done(false); });
+    else { sel(); var ok = false; try { ok = document.execCommand('copy'); } catch (e) { ok = false; } done(ok); }
+  }
   function renderHome() {
     if (pack.contentMode === 'questions') {
       var questionTask=todayTask();
-      layoutFull(demoNotice()+packSegHtml()+packListHtml()+(questionTask?taskCardHtml(questionTask):'')+'<div class="card"><h2>문제 학습</h2><p>배정된 '+(pack.items||[]).length+'문항을 풀고 틀린 문제를 다시 확인하세요.</p><button class="btn p big" id="startQuestions">문제 풀이 시작</button></div>'+((pack.sentences||[]).length?'<div class="card"><h2>본문 암기</h2><p>'+pack.sentences.length+'문장 · 읽고 듣기, 문장 연습, 백지 쓰기</p><button class="btn p big" id="startPassage">본문 암기 시작</button></div>':''));
+      layoutFull(demoNotice()+packSegHtml()+packListHtml()+(questionTask?taskCardHtml(questionTask):'')+summaryCardHtml()+'<div class="card"><h2>문제 학습</h2><p>배정된 '+(pack.items||[]).length+'문항을 풀고 틀린 문제를 다시 확인하세요.</p><button class="btn p big" id="startQuestions">문제 풀이 시작</button></div>'+((pack.sentences||[]).length?'<div class="card"><h2>본문 암기</h2><p>'+pack.sentences.length+'문장 · 읽고 듣기, 문장 연습, 백지 쓰기</p><button class="btn p big" id="startPassage">본문 암기 시작</button></div>':''));
       if($('startPassage'))$('startPassage').onclick=function(){setTab('passage');};
-      $('startQuestions').onclick=function(){setTab('quiz');};wireTaskCard(questionTask);wireHomeLinks();return;
+      $('startQuestions').onclick=function(){setTab('quiz');};wireTaskCard(questionTask);wireHomeLinks();
+      if($('workPane')&&plannerCardHtml(null,'questions')){$('workPane').insertAdjacentHTML('beforeend',plannerCardHtml(null,'questions'));wirePlanner(null,'questions');}
+      return;
     }
     var pd = packDB();
     var task = todayTask();
@@ -1398,12 +1562,13 @@
          지난 시험 결과도 여기 보인다 — 새 시험 범위를 막 시작한 학생에게 가장 필요한 회고인데
          진단 뒤로 숨기면 그 학생은 영영 못 본다(진단은 과마다 한 번뿐이라 이미 지난 화면이 된다). */
       layoutFull(
-        '<div style="max-width:640px;margin:16px auto 0">' + packSegHtml() + packListHtml() + (task ? taskCardHtml(task) : '') + resultCardHtml() + '</div>' +
+        '<div style="max-width:640px;margin:16px auto 0">' + packSegHtml() + packListHtml() + (task ? taskCardHtml(task) : '') + resultCardHtml() + summaryCardHtml() + '</div>' +
         '<div class="card" style="max-width:640px;margin:' + (task || packList.length > 1 ? '0' : '40px') + ' auto 14px"><h2>진단 평가 <small>학습 시작 전 1회 · 약 2분</small></h2>' +
         '<p class="muted" style="font-size:13.5px">현재 알고 있는 단어를 확인해 학습 계획을 세웁니다. 전 단어 ' + pack.words.length + '개. 모르는 단어는 「모름」을 선택하면 됩니다 — 진단이므로 점수와 무관합니다.</p>' +
         '<button class="btn p big" id="startDiag" style="margin-top:8px">진단 평가 시작</button></div>' +
-        '<div style="max-width:640px;margin:0 auto">' + demoNotice() + '</div>');
+        '<div style="max-width:640px;margin:0 auto">' + demoNotice() + plannerCardHtml(null, 'diag') + '</div>');
       $('startDiag').onclick = startDiagnostic;
+      wirePlanner(null, 'diag');
       wireTaskCard(task);
       wireResultCard();
       wireHomeLinks();
@@ -1425,6 +1590,7 @@
     if (task) html += taskCardHtml(task);
     html += resultCardHtml();
     html += packListHtml();
+    html += summaryCardHtml();
     /* 큰 지표 3개는 시험 범위 전체 합계다 — 학교 시험이 재는 단위가 과 하나가 아니다 */
     html +=
       '<div class="big3">' +
@@ -1458,7 +1624,9 @@
       '<div class="card"><div class="todo"><span class="t">백지 점검</span>' +
       '<span class="muted" style="flex:1">지금까지 학습한 문장을 아무것도 보지 않고 쓰는 2분 자기 점검 — 채점·기록 없음.</span>' +
       '<button class="btn" id="startDump">시작</button></div></div>';
+    html += plannerCardHtml(rs, 'home');
     layoutFull(html);
+    wirePlanner(rs, 'home');
 
     /* 히트맵·매트릭스 채우기 */
     var heat = $('heat'), ws = wordStates();
@@ -2118,7 +2286,7 @@
     var ssum = WBNAESIN.sentenceSummary(senStates());
     var psum = passageSummaryOf(curPackId()) || { chunkDone: 0, chunkTotal: 0, paraBlank: 0, paraTotal: 0, cumulative: 0, check: null };
     if (selSeq == null) selSeq = (pack.sentences[0] || {}).seq;
-    var listHtml = packSegHtml() +
+    var listHtml = packSegHtml() + (hasSummary() ? '<button type="button" class="sumentry" id="sumEntry">내용정리 읽기<small>' + pack.summary.sections.length + '절</small></button>' : '') +
       '<div class="lh"><span>본문 ' + ssum.total + '문장 · ' + psum.chunkTotal + '단락</span>' +
       '<span>뜻 <b>' + psum.chunkDone + '</b>/' + psum.chunkTotal + ' · 해석 <b>' + ssum.interpreted + '</b> · 백지 <b>' + ssum.memorized + '</b></span></div><div class="rows" id="sRows">';
     dayGroups().forEach(function (gr, gi) { listHtml += groupRowsHtml(gr, gi, g); });
@@ -2145,6 +2313,7 @@
     else if (selPass && selPass.kind === 'check') work = checkWorkHtml(g);
     else work = sentenceWorkHtml(selSeq, g);
     layoutSplit(listHtml, work);
+    if ($('sumEntry')) $('sumEntry').onclick = function () { setTab('summary'); };
     $('sRows').onclick = function (e) {
       var t = e.target;
       var dwr = t.closest('.row[data-dw]');
@@ -4195,10 +4364,12 @@
     if (!pack) { layoutFull('<p class="muted">교재를 불러오는 중…</p>'); return; }
     $('tabs').querySelectorAll('button').forEach(function(button){var tab=button.getAttribute('data-tab');button.hidden=pack.contentMode==='questions'&&(tab==='words'||tab==='passage'&&!pack.sentences.length);});
     if (pack.contentMode==='questions' && (view==='words'||view==='passage'&&!pack.sentences.length)) view='quiz';
+    if (view === 'summary' && !hasSummary()) view = 'home';
     if (view === 'home') renderHome();
     else if (view === 'words') renderWords();
     else if (view === 'passage') renderPassage();
     else if (view === 'quiz') renderQuiz();
+    else if (view === 'summary') renderSummary();
     else renderProgress();
   }
 

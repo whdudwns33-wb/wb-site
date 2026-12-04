@@ -7009,3 +7009,74 @@ BEGIN
   INSERT INTO task_read_key_activity(token_id,app,owner,name,scope,kind)
   VALUES(NEW.id,NEW.app,NEW.owner,NEW.name,NEW.scope,'token_revoke');
 END;
+-- See migrations/095_task_sync_order.sql. Pull order follows committed task writes.
+CREATE TABLE IF NOT EXISTS task_sync_order (
+  seq     INTEGER PRIMARY KEY AUTOINCREMENT,
+  task_id TEXT NOT NULL UNIQUE,
+  owner   TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_task_sync_order_owner_seq ON task_sync_order(owner, seq);
+
+CREATE TRIGGER IF NOT EXISTS trg_task_sync_order_insert
+AFTER INSERT ON tasks
+WHEN NEW.app = 'task'
+BEGIN
+  INSERT INTO task_sync_order(task_id, owner) VALUES(NEW.id, NEW.owner)
+  ON CONFLICT(task_id) DO UPDATE SET seq = excluded.seq, owner = excluded.owner;
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_task_sync_order_update
+AFTER UPDATE ON tasks
+WHEN OLD.app = 'task' OR NEW.app = 'task'
+BEGIN
+  UPDATE task_sync_order SET owner = NULL
+  WHERE OLD.app = 'task' AND task_id = OLD.id AND (NEW.app <> 'task' OR NEW.id <> OLD.id);
+  INSERT INTO task_sync_order(task_id, owner) SELECT NEW.id, NEW.owner WHERE NEW.app = 'task'
+  ON CONFLICT(task_id) DO UPDATE SET seq = excluded.seq, owner = excluded.owner;
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_task_sync_order_delete
+AFTER DELETE ON tasks
+WHEN OLD.app = 'task'
+BEGIN
+  UPDATE task_sync_order SET owner = NULL WHERE task_id = OLD.id;
+END;
+
+INSERT INTO task_sync_order(task_id, owner)
+SELECT t.id, t.owner FROM tasks t
+WHERE t.app = 'task' AND NOT EXISTS (SELECT 1 FROM task_sync_order v WHERE v.task_id = t.id)
+ORDER BY t.id;
+
+-- 직원 아이디 로그인: 아이디(wb+이름) + 지금 쓰는 4자리 출근 PIN. PIN·출근 기록·기기 연결은 기존 표를 쓰고,
+-- 아이디 로그인 실패·잠금은 출근 PIN과 따로 센다(5번 틀리면 관리자가 잠금 풀기까지 locked=1).
+-- PIN이 없던 직원만 0000으로 시작해 3일 안에 첫 로그인에서 새 4자리로 바꾼다(must_change·initial_expires_at).
+CREATE TABLE IF NOT EXISTS staff_login_ids (
+  app TEXT NOT NULL CHECK (app='task'),
+  staff_id TEXT NOT NULL,
+  login_id TEXT NOT NULL,
+  must_change INTEGER NOT NULL DEFAULT 0 CHECK (must_change IN (0,1)),
+  initial_expires_at INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL,
+  failures INTEGER NOT NULL DEFAULT 0,
+  locked INTEGER NOT NULL DEFAULT 0 CHECK (locked IN (0,1)),
+  attempt_revision INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY(app,staff_id),
+  UNIQUE(app,login_id)
+);
+
+-- 컨설팅 학생 아이디·비밀번호 로그인. 원장이 아이디를 정하고 처음 비밀번호는 0000(3일), 첫 로그인에서 8자 이상으로 바꾼다.
+-- 로그인하면 개인 링크와 같은 기기 토큰(tokens)을 받는다. 기존 링크·기기 연결은 그대로 둔다.
+CREATE TABLE IF NOT EXISTS consult_student_logins (
+  student_id TEXT NOT NULL PRIMARY KEY,
+  login_id TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  salt TEXT NOT NULL,
+  password_hash TEXT NOT NULL,
+  must_change INTEGER NOT NULL DEFAULT 1 CHECK (must_change IN (0,1)),
+  initial_expires_at INTEGER NOT NULL DEFAULT 0,
+  revision INTEGER NOT NULL DEFAULT 1,
+  failures INTEGER NOT NULL DEFAULT 0,
+  locked_until INTEGER NOT NULL DEFAULT 0,
+  attempt_revision INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL
+);

@@ -98,6 +98,7 @@ import { handleCenterChat } from './center-chat.js';
 import { handleTaskExport } from './task-export.js';
 import { handleTaskTowerSummary, handleTaskTowerUsage } from './task-tower-summary.js';
 import { taskDirectorSession } from './task-director.js';
+import { handleStudentLogin, handleStudentAccount } from './consult-student-login.js';
 import { handlePrivateChat } from './private-chat.js';
 import { handleSelfIdentity } from './self-identity.js';
 import { handleTaskPush, dispatchTaskPush } from './task-push.js';
@@ -115,7 +116,7 @@ import { handleGuardianOpsSend } from './guardian-ops-send.js';
 import { handleContactLog } from './contact-log.js';
 import { handleStaffAttendance, inspectOwnStaffAttendanceChanges } from './staff-attendance.js';
 import {
-  guardStaffWorkAccess, handleStaffWorkSession, handleStaffProfile, staffWorkLoginEnabled,
+  guardStaffWorkAccess, handleStaffWorkSession, handleStaffProfile, handleStaffLogin, staffWorkLoginEnabled,
   resolveManagerInspectionAuth, handleManagerInspectionSession
 } from './staff-work-login.js';
 import { handleWeekendVisit } from './weekend-visit.js';
@@ -1819,6 +1820,11 @@ async function handleSync(env, app, body, origin) {
     return json({ ok: false, code: 'INVALID_TASK_REVOCATION_CURSOR',
       error: '삭제 동기 기준을 다시 확인해 주세요' }, 400, origin);
   }
+  const wantsTaskSyncOrder = app === 'task' && Object.hasOwn(body, 'taskSyncCursor');
+  const requestedTaskSyncCursor = body.taskSyncCursor;
+  if (wantsTaskSyncOrder && (!Number.isSafeInteger(requestedTaskSyncCursor) || requestedTaskSyncCursor < 0)) {
+    return json({ ok: false, code: 'INVALID_TASK_SYNC_CURSOR', error: '수업 동기화 기준을 다시 확인해 주세요' }, 400, origin);
+  }
 
   const now = Date.now();
   if (Object.prototype.hasOwnProperty.call(body, 'recoveryPull')) {
@@ -2054,8 +2060,30 @@ async function handleSync(env, app, body, origin) {
   // ── 내려받기 (since 이후)
   const out = forcedRows.slice();
   let more = false;
+  let moreTasks = false;
+  let nextTaskSyncCursor = requestedTaskSyncCursor;
   const pageCursors = [];
   for (const t of ['staff', 'tasks', 'checks']) {
+    if (t === 'tasks' && wantsTaskSyncOrder) {
+      // This cursor follows writes committed in D1, including schedule changes made outside /sync.
+      const own = auth.scope === 'own';
+      const scope = own ? ' AND v.owner=? AND t.owner=v.owner' : '';
+      const result = await env.DB.prepare(
+        "SELECT v.seq, t.id AS key, t.owner, t.data, t.updated_at, t.srv_at FROM task_sync_order v " +
+        "JOIN tasks t ON t.app='task' AND t.id=v.task_id WHERE v.seq>?" + scope +
+        ' ORDER BY v.seq LIMIT ' + (MAX_PULL + 1)
+      ).bind(requestedTaskSyncCursor, ...(own ? [auth.id] : [])).all();
+      const rows = result.results || [];
+      moreTasks = rows.length > MAX_PULL;
+      for (const row of rows.slice(0, MAX_PULL)) {
+        const { seq, data, ...entry } = row;
+        nextTaskSyncCursor = seq;
+        if (!forcedKeys.has('tasks\n' + entry.key)) {
+          out.push({ table: 'tasks', ...entry, data: JSON.parse(data) });
+        }
+      }
+      continue;
+    }
     const idCol = t === 'checks' ? 'k' : 'id';
     const managerReadGuard = consultManagerCheckReadGuard(app, auth, t, idCol);
     const scopeSql = managerReadGuard.sql + (auth.scope === 'own' ? ' AND owner=?' : '');
@@ -2103,8 +2131,9 @@ async function handleSync(env, app, body, origin) {
   // more일 때는 받은 것 중 가장 오래된 srv_at까지만 확정해야 빠지는 행이 없다
   const nextSince = more ? Math.max(since, Math.min(...pageCursors)) : now;
   const authRole = auth.role === 'manager' ? 'manager' : (auth.scope === 'all' ? 'admin' : 'staff');
-  const payload = { ok: true, now: nextSince, more: more, changes: out, authRole, dataGeneration,
+  const payload = { ok: true, now: nextSince, more: more || moreTasks, changes: out, authRole, dataGeneration,
     operationsRead: auth.operationsRead === true, peerLessonRead: isPeerLessonReader(env, app, auth) };
+  if (wantsTaskSyncOrder) payload.taskSyncCursor = nextTaskSyncCursor;
   if (wantsTaskRevocations) {
     payload.taskRevocations = await pullTaskRevocations(
       env, app, dataGeneration, auth, requestedTaskRevocationCursor
@@ -2198,7 +2227,39 @@ async function handleBootstrap(env, app, body, origin) {
   }
 }
 
-async function handleExchange(env, app, body, origin) {
+/** 아이디 로그인 전용 1회용 code. issueBootstrap과 달리 관리자가 만든 미사용 QR·링크를 정리하지 않는다. */
+async function issueLoginCode(env, app, staffId) {
+  const code = randomOpaqueValue(), createdAt = Date.now();
+  await env.DB.prepare('INSERT INTO bootstrap_codes(app,code_hash,staff_id,created_at,expires_at,consumed_at,revoked) VALUES(?,?,?,?,?,NULL,0)')
+    .bind(app, tokenStorageValue(await sha256Hex(code)), staffId, createdAt, createdAt + 60 * 1000).run();
+  return code;
+}
+
+/** 브라우저가 보낸 기존 토큰 해시 중 이 사람의 살아 있는 토큰 하나(같은 기기 재로그인). 원문 토큰은 받지 않는다. */
+async function previousLoginTokenHash(env, app, staffId, hashes) {
+  const values = (Array.isArray(hashes) ? hashes : []).filter(h => /^[a-f0-9]{64}$/.test(h)).slice(0, 10).map(tokenStorageValue);
+  if (!values.length) return '';
+  const row = await env.DB.prepare('SELECT token FROM tokens WHERE app=? AND staff_id=? AND revoked=0 AND token IN (' +
+    values.map(() => '?').join(',') + ') ORDER BY created_at DESC LIMIT 1').bind(app, staffId, ...values).first();
+  return row ? String(row.token) : '';
+}
+
+function loginDeviceDeps(env, app, okOrigin) {
+  return {
+    resolveAuth,
+    activeStudent: id => activeStaff(env, 'consult', String(id || '')),
+    previousTokenHash: (staffId, hashes) => previousLoginTokenHash(env, app, staffId, hashes),
+    // QR 연결과 같은 길(1회용 code → 교환)을 거쳐 기기 수 제한·같은 기기 교체 규칙을 그대로 쓴다.
+    issueDeviceToken: async (staffId, previousHash, options = {}) => handleExchange(env, app,
+      { staffId, code: await issueLoginCode(env, app, staffId) }, okOrigin,
+      { previousHash, keepPrevious: !!options.keepPrevious, studentRevision: options.studentRevision, ignoreLimit: !!options.ignoreLimit }),
+    revokeStoredToken: async hash => env.DB.prepare('UPDATE tokens SET revoked=1 WHERE app=? AND token=?').bind(app, String(hash || '')).run(),
+    revokeDeviceToken: async token => env.DB.prepare('UPDATE tokens SET revoked=1 WHERE app=? AND token=?')
+      .bind(app, tokenStorageValue(await sha256Hex(String(token || '')))).run()
+  };
+}
+
+async function handleExchange(env, app, body, origin, internal = {}) {
   let staffId = String(body.staffId || '');
   const code = String(body.code || '');
   if (!SAFE_BOOTSTRAP_CODE.test(code) || (staffId ? !SAFE_ID.test(staffId) : app !== 'consult')) {
@@ -2222,7 +2283,8 @@ async function handleExchange(env, app, body, origin) {
 
   // 같은 브라우저의 기존 bearer를 증명한 재연결만 기존 슬롯을 교체한다.
   const previousToken = app === 'task' && SAFE_BOOTSTRAP_CODE.test(String(body.previousToken || '')) ? String(body.previousToken) : '';
-  const previousHash = previousToken ? tokenStorageValue(await sha256Hex(previousToken)) : '';
+  const previousHash = String(internal.previousHash || '') || (previousToken ? tokenStorageValue(await sha256Hex(previousToken)) : '');
+  const studentRevision = app === 'consult' && Number.isSafeInteger(internal.studentRevision) ? internal.studentRevision : null;
   const consumedAt = Date.now();
   const cutoff = deviceCutoff(env, app, consumedAt);
   const markerBytes = new Uint32Array(1);
@@ -2235,8 +2297,12 @@ async function handleExchange(env, app, body, origin) {
       'UPDATE bootstrap_codes SET consumed_at=? ' +
       'WHERE app=? AND code_hash=? AND staff_id=? AND revoked=0 AND consumed_at IS NULL AND expires_at>=? ' +
       'AND (?<>? OR (SELECT COUNT(*) FROM tokens WHERE app=? AND staff_id=? AND revoked=0 ' +
-      'AND (created_at>=? OR substr(token,1,7)<>?) AND token<>?)<3)'
-    ).bind(consumeMarker, app, codeHash, staffId, consumedAt, app, 'task', app, staffId, cutoff, 'sha256:', previousHash),
+      'AND (created_at>=? OR substr(token,1,7)<>?) AND token<>?)<3)' +
+      // 학생 아이디 로그인: 검증한 비밀번호 버전이 그대로일 때만 같은 트랜잭션에서 연결·기기 정리를 한다.
+      (studentRevision === null ? '' : ' AND EXISTS (SELECT 1 FROM consult_student_logins WHERE student_id=? AND revision=?)')
+    // ignoreLimit: 아이디·비밀번호를 맞힌 로그인은 기기 3대 한도에 막히지 않는다(다른 기기는 끊지 않는다).
+    ).bind(consumeMarker, app, codeHash, staffId, consumedAt, app, internal.ignoreLimit ? '' : 'task', app, staffId, cutoff, 'sha256:', previousHash,
+      ...(studentRevision === null ? [] : [staffId, studentRevision])),
     env.DB.prepare(
       'INSERT INTO tokens(app,token,staff_id,created_at,revoked) ' +
       'SELECT ?,?,?,?,0 WHERE EXISTS (' +
@@ -2251,18 +2317,18 @@ async function handleExchange(env, app, body, origin) {
     // 나머지 중 생성 시각이 가장 최근인 두 세션만 보존한다.
     env.DB.prepare(
       'UPDATE tokens SET revoked=1 ' +
-      "WHERE app=? AND app<>'task' AND staff_id=? AND revoked=0 AND token<>? AND token NOT IN (" +
-      'SELECT token FROM tokens WHERE app=? AND staff_id=? AND revoked=0 AND token<>? ' +
+      "WHERE app=? AND app<>'task' AND staff_id=? AND revoked=0 AND token<>? AND token<>? AND token NOT IN (" +
+      'SELECT token FROM tokens WHERE app=? AND staff_id=? AND revoked=0 AND token<>? AND token<>? ' +
       'ORDER BY created_at DESC, token DESC LIMIT ' + (activeSessionLimit - 1) + ') AND EXISTS (' +
       'SELECT 1 FROM bootstrap_codes WHERE app=? AND code_hash=? AND staff_id=? AND consumed_at=?)'
-    ).bind(app, staffId, storedHash, app, staffId, storedHash, app, codeHash, staffId, consumeMarker),
+    ).bind(app, staffId, storedHash, internal.keepPrevious ? previousHash : '', app, staffId, storedHash, previousHash, app, codeHash, staffId, consumeMarker),
     env.DB.prepare(
       'UPDATE bootstrap_codes SET consumed_at=? WHERE app=? AND code_hash=? AND staff_id=? AND consumed_at=?'
     ).bind(consumedAt, app, codeHash, staffId, consumeMarker),
     env.DB.prepare(
       'UPDATE tokens SET revoked=1 WHERE app=? AND staff_id=? AND token=? AND revoked=0 ' +
       'AND EXISTS (SELECT 1 FROM tokens WHERE app=? AND staff_id=? AND token=? AND revoked=0)'
-    ).bind(app, staffId, previousHash, app, staffId, storedHash)
+    ).bind(app, staffId, internal.keepPrevious ? '' : previousHash, app, staffId, storedHash)
   ]);
   const changed = index => Number(results[index] && results[index].meta && results[index].meta.changes || 0);
   if (changed(0) !== 1 || changed(1) !== 1 || changed(4) !== 1) {
@@ -3604,9 +3670,21 @@ export default {
         if (!auth) return json({ ok: false, error: '인증 실패' }, 401, okOrigin);
         return await handleConsultReward(env, app, body, okOrigin, auth);
       }
+      // 2026-12-02 대표 결정: 업무지시서는 QR · 개인 링크로 새 기기를 연결하지 않는다(아이디 로그인만).
+      // 이미 연결된 기기 토큰은 그대로 쓰고, 아이디 로그인은 /staff-login 안에서 교환을 직접 부른다.
+      if (app === 'task' && String(env.WB_TASK_QR_DISABLED || '').toLowerCase() === 'true' &&
+          ['/bootstrap', '/exchange', '/handoff', '/token'].includes(url.pathname)) {
+        return json({ ok: false, code: 'TASK_QR_DISABLED',
+          error: 'QR · 개인 링크 연결은 끝났습니다. 아이디와 출근 비밀번호로 로그인해 주세요' }, 410, okOrigin);
+      }
       if (url.pathname === '/token')  return await handleToken(env, app, body, okOrigin);
       if (url.pathname === '/bootstrap') return await handleBootstrap(env, app, body, okOrigin);
       if (url.pathname === '/exchange') return await handleExchange(env, app, body, okOrigin);
+      if (url.pathname === '/student-login') return await handleStudentLogin(env, app, body, okOrigin, json, loginDeviceDeps(env, 'consult', okOrigin));
+      if (url.pathname === '/student-account') {
+        return await handleStudentAccount(env, app, body, okOrigin, json, await resolveAuth(env, app, body.auth), loginDeviceDeps(env, 'consult', okOrigin));
+      }
+      if (url.pathname === '/staff-login') return await handleStaffLogin(env, app, body, okOrigin, json, loginDeviceDeps(env, 'task', okOrigin));
       if (url.pathname === '/handoff') return await handleHandoff(env, app, body, okOrigin);
       if (url.pathname === '/personal-devices') {
         const auth = await resolveAuth(env, app, body.auth);

@@ -360,11 +360,15 @@ var WBKOENGINE = (function () {
     } else if (!exam) {
       essay = opts.practiceEssay == null ? 1 : opts.practiceEssay;
     }
+    /* 날짜로 정한 목표량이다 — 팩에 있는 서술형 문항 수를 넘지 않는다(없으면 0, 요약 · 단추가 없는 문항을 가리키지 않게) */
+    var nEssay = pack && Array.isArray(pack.items) ? pack.items.filter(function (i) { return i && i.format === 'essay'; }).length : -1;
+    var noEssay = nEssay === 0;
+    if (nEssay >= 0) essay = Math.min(essay, nEssay);
 
     var parts = [];
     if (exam && dday != null) {
       parts.push('D-' + dday);
-      parts.push(BAND_LABEL[bd]);
+      parts.push(bd === 'apply' && noEssay ? '구절 적용 중심' : BAND_LABEL[bd]);   // 서술형 없는 팩에 '서술형 착수'를 말하지 않는다
       if (dday > PLAN_START_DDAY) parts.push('시험 창 전 — 평시 진도');
     } else {
       parts.push(BAND_LABEL.practice);
