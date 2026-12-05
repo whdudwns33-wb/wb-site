@@ -68,6 +68,10 @@ try {
   const page = await request('/haru/');
   assert.equal(page.status, 200);
   assert.match(page.body, /api\/login/);
+  // 직원용 설치 정보(하루원내 · /sw.js)는 학생·보호자 화면에 붙지 않고, 직원 화면에는 붙는다
+  assert.ok(!page.body.includes('하루원내'));
+  assert.ok(!(await request('/haru/parent.html')).body.includes('하루원내'));
+  assert.ok((await request('/haru/staff/')).body.includes('하루원내'));
   assert.equal(page.headers.get('x-robots-tag'), 'noindex, nofollow');
   assert.equal((await request('/haru/parent.html')).status, 200);
   const sw = await request('/haru/sw.js');
@@ -100,7 +104,12 @@ try {
   const exp = app.kv.db.prepare('SELECT exp FROM kv WHERE k=?').get('pend:' + l4.body.nonce).exp;
   assert.ok(exp - Date.now() > 25 * 60000);
   // 5: API 키로는 승인 줄을 보거나 승인할 수 없다(웹 로그인만)
-  const apiKey = (await request('/api/haru/staff/keys', 'POST', { label: '시험 키' }, staff)).body.token;
+  app.seed('whdudwns33', '대표', '0000');
+  const of = (await request('/api/haru/staff/login', 'POST', { id: 'whdudwns33', password: '0000' })).body.token;
+  await request('/api/haru/staff/password', 'POST', { currentPassword: '0000', password: '대표시험비밀번호' }, of);
+  const ownerTok = (await request('/api/haru/staff/login', 'POST', { id: 'whdudwns33', password: '대표시험비밀번호' })).body.token;
+  const apiKey = (await request('/api/haru/staff/keys', 'POST', { user_id: 'wb가상교사', label: '시험 키' }, ownerTok)).body.token;
+  assert.match(apiKey, /^hrs_/);
   assert.equal((await request('/api/haru/staff/pending', 'GET', null, apiKey)).status, 403);
   assert.equal((await request('/api/haru/staff/approve', 'POST', { nonce: l4.body.nonce, approve: false }, apiKey)).status, 403);
   // 2: 처음 암호로 받은 세션은 15분, 기한이 지나면 그 세션으로도 바꾸지 못한다
