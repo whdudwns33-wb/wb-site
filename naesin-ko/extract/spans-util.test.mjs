@@ -53,7 +53,9 @@ t('시리즈는 파일명이 아니라 지면 내용으로 가른다', () => {
 });
 
 t('새 상품도 객관식 지면 구조가 확인되어야 단원집중 추출기로 보낸다', () => {
-  Object.entries(U.SERIES_LABEL).filter(([k]) => !['ihae', 'yoyak', 'danwon', 'seosul', 'concept1', 'concept2', 'mock'].includes(k)).forEach(([key, label]) => {
+  const otherLayouts = ['ihae', 'yoyak', 'danwon', 'seosul', 'concept1', 'concept2', 'mock',
+    'grammarNote', 'grammarBasic', 'grammarAdvanced'];
+  Object.entries(U.SERIES_LABEL).filter(([k]) => !otherLayouts.includes(k)).forEach(([key, label]) => {
     const doc = { pages: [pg(1, [ln(45, [sp(60, '[' + label + ']')]),
       ln(100, [sp(60, '1.', { size: 13.7, color: '#191919' })]), ln(120, [sp(70, '① 가상 선지')])]),
       pg(2, [ln(100, [sp(60, '1) [정답] ①', { size: 7.9 })]), ln(120, [sp(60, '[해설] 가상 근거', { size: 7.9 })])])] };
@@ -65,6 +67,15 @@ t('새 상품도 객관식 지면 구조가 확인되어야 단원집중 추출�
   });
   assert.strictEqual(U.detectSeries({ pages: [pg(1, [ln(45, [sp(60, '[시험에 꼭 나오는 문제]')])])] }).series, 'must');
   assert.strictEqual(U.detectSeries({ pages: [pg(1, [ln(45, [sp(60, '[개념 이해A]')])])] }).series, 'basic');
+});
+
+t('기본·발전 문법 문제지는 머리말과 조판 색이 함께 일치해야 한다', () => {
+  const doc = (label, color) => ({ pages: [pg(1, [ln(93, [sp(60, '1.', { size: 13.7, color })])]),
+    pg(2, [ln(40, [sp(402, `[${label}] 창작 문제지`)])])] });
+  assert.strictEqual(U.detectSeries(doc('기본문제', '#7ed87a')).series, 'grammarBasic');
+  assert.strictEqual(U.detectSeries(doc('발전문제', '#8e75d0')).series, 'grammarAdvanced');
+  assert.strictEqual(U.detectSeries(doc('발전문제', '#191919')).series, null);
+  assert.strictEqual(U.detectSeries(doc('기본문제', '#8e75d0')).series, null);
 });
 
 t('해설 번호가 정답과 한 span에 합쳐져도 읽고 저작권 고지는 제외한다', () => {
