@@ -82,6 +82,7 @@ function noReading(ui) {
     assert.equal(Array.from(ui.timers.values()).filter(x=>x.ms===1000).length,1,'승인 확인은 1초 간격으로 하나만 예약한다');
     assert.ok(!ui.node('#app').innerHTML.includes('ob-skip-link')); assert.ok(!ui.node('#app').innerHTML.includes('ob-grade'));
     assert.equal(ui.document.title, 'WB 내신브레인 · 학생 연동'); assert.equal(ui.node('.swap').removed, true);
+    assert.equal(ui.node('html').classList.contains('tg-link'), false);
     assert.equal(ui.node('#tabbar').hidden, true); assert.equal(ui.node('#headActions').innerHTML, '');
     ui.setFetch(async url => { assert.match(url, /^\/api\/login\/status\?/); return reply({ student: account, token: account.token }); });
     await ui.syncPoll(true);
@@ -147,6 +148,7 @@ function noReading(ui) {
       ui.setFetch(async url => url.startsWith('/api/login/status') ? reply({ student: account, token: account.token }) : reply({ ok: true }));
       await ui.syncPoll(true);
       assert.equal(ui.get().NAESIN_LINK, false); assert.deepEqual(ui.location.replaced, []);
+      assert.equal(ui.node('html').classList.contains('tg-link'), false);
       assert.ok(ui.requests.some(r => r.url.includes('articles-L2'))); assert.ok(ui.requests.some(r => r.url === '/api/pull'));
       assert.ok(ui.requests.some(r => r.url === '/api/state' && r.method === 'PUT'));
       assert.equal(ui.store.get('wbr.v1'), record);
@@ -193,6 +195,9 @@ function noReading(ui) {
   await t('탐구브레인 입구(?app=naesin-tg)는 승인 뒤 탐구브레인으로, 기존 연동은 탐구 API 로만 확인하고 돌아간다', async () => {
     const ui = screen({ search: '?app=naesin-tg' }); await ui.boot;
     assert.equal(ui.document.title, 'WB 탐구브레인 · 학생 연동'); assert.match(ui.node('#app').innerHTML, /탐구브레인 학생 연동/);
+    assert.equal(ui.node('html').classList.contains('tg-link'), true);
+    assert.match(ui.node('.brand').innerHTML, /WB<\/span>탐구브레인/);
+    assert.match(ui.node('#app').innerHTML, /<label for="obCode">학생 코드<\/label>/);
     assert.ok(!ui.node('#app').innerHTML.includes('이 PC 서버'), '탐구브레인은 워커에 저장되므로 PC 서버 안내를 하지 않는다');
     await ui.syncRequest('OWN-A');
     ui.setFetch(async url => { assert.match(url, /^\/api\/login\/status\?/); return reply({ student: account, token: account.token }); });
