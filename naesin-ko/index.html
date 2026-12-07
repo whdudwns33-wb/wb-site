@@ -151,7 +151,8 @@
     .src { font-size: 13px; color: var(--soft); border-top: 1px solid var(--line); padding-top: 8px; margin-top: 14px; }
     .wm { position: fixed; inset: 0; pointer-events: none; z-index: 5; opacity: .022; overflow: hidden;
       font-size: 15px; font-weight: 700; color: #000; line-height: 3.2; white-space: pre; transform: rotate(-24deg) scale(1.6); }
-  </style>
+  .seg .paper-link{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;min-height:44px;padding:0 10px;color:inherit;font-weight:650;white-space:nowrap}
+</style>
 </head>
 <body>
   <div class="wm" id="wm" aria-hidden="true"></div>
@@ -165,6 +166,7 @@
     <button data-tab="works">작품</button>
     <button data-tab="vocab">어휘·개념</button>
     <button data-tab="quiz">문제</button>
+    <a class="paper-link" href="./papers.html">내 시험지</a>
     <button data-tab="progress">성취도</button>
   </nav>
   <div class="banner err" id="backupNotice" role="alert" aria-atomic="true" hidden></div>
@@ -306,7 +308,16 @@
   }
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'hidden') flush();
+    else redrawIfNewDay();
   });
+  /* 오늘 화면을 열어 둔 채 날짜가 바뀌면 오늘 계획(D-day · 남은 몫)을 다시 그린다. 공부 중 · 입력 중이면 미룬다 */
+  var shownDay = new Date().toDateString();
+  function redrawIfNewDay() {
+    var d = new Date().toDateString();
+    if (d === shownDay || S.tab !== 'home' || busy(true)) return;
+    shownDay = d; render();
+  }
+  setInterval(redrawIfNewDay, 60000);
   window.addEventListener('pagehide', flush);
 
   function push() {
@@ -379,6 +390,9 @@
 
   /* ── 부팅 ── */
   function boot() {
+    // 학생 QR은 국어 주소로 열고, 승인과 계정 전환은 공용 연동 화면에 맡긴다.
+    var code = new URLSearchParams(location.search).get('c');
+    if (code) { location.replace('/?app=naesin-ko&c=' + encodeURIComponent(code)); return; }
     S.data = load();
     /* 인쇄물 QR — ?paper=<작품id>. 종이로 푼 주석 복원을 ○△× 로 들이는 화면으로 바로 간다(§4.4).
        주소는 지우지 않는다 — 새로고침해도 같은 화면이라야 학생이 헤매지 않는다. */
@@ -737,6 +751,7 @@
 
   /* ── 오늘 ── */
   function renderHome() {
+    shownDay = new Date().toDateString();
     var p = plan();
     var sum = E.workSummary(pk().states);
     var m = [];
@@ -767,11 +782,13 @@
     m.push(btn('sess-blank', '개념 빈칸 ' + n1 + '개 · 5분', n1 === 0));
     m.push(btn('sess-vocab', '어휘·개념어 ' + n2 + '개 · 5분', n2 === 0));
     m.push(btn('sess-apply', '구절 적용 · 8분', p.works.length === 0));
-    m.push(btn('sess-essay', '서술형 ' + p.essay + '문항 · 15분', p.essay === 0));
+    /* 오늘 몫(p.essay, 팩의 서술형 수 이내)에서 지금 팩의 서술형 가운데 오늘 낸 것을 뺀 것이 남은 몫 — 다 냈으면 같은 단추는 '복습'으로 */
+    var essayLeft = Math.max(0, p.essay - essayDoneToday().length);
+    m.push(btn('sess-essay', essayLeft ? '서술형 ' + essayLeft + '문항 · 15분' : p.essay ? '서술형 복습 · 15분' : '서술형 0문항 · 15분', p.essay === 0));
     m.push(btn('sess-dump', '브레인덤프 · 2분', canonWorks().length === 0));
     m.push('</div>');
     /* 오늘 큐가 다 비면(테이퍼링 · 다 푼 날) 할 수 있는 것을 바로 말해 준다 — 작전표 할 일 '오늘 화면 안내대로'가 여기서 이어짐 */
-    if (!n1 && !n2 && !p.works.length && !p.essay && canonWorks().length) m.push('<div class="small" style="margin-top:10px">오늘 몫은 다 했어요. <b>브레인덤프 2분</b>으로 떠올려 보며 복습해요.</div>');
+    if (!n1 && !n2 && !p.works.length && !essayLeft && canonWorks().length) m.push('<div class="small" style="margin-top:10px">오늘 몫은 다 했어요. <b>브레인덤프 2분</b>으로 떠올려 보며 복습해요.</div>');
     m.push('</div>');
 
     m.push('<div class="card"><h3>오늘 볼 작품</h3>');
@@ -1285,11 +1302,21 @@
     });
   }
 
+  /* 지금 팩의 서술형 가운데 오늘(기기 날짜) 낸 문항 id — 팩에서 빠진 문항의 옛 기록은 세지 않는다 */
+  function essayDoneToday() {
+    var today = new Date().toDateString(), es = pk().essays || {};
+    return ((S.pack && S.pack.items) || []).filter(function (i) {
+      return i.format === 'essay' && es[i.id] && new Date(es[i.id].at).toDateString() === today;
+    }).map(function (i) { return i.id; });
+  }
   /* 5단계 서술형 — 루브릭 1층 채점 후 서버 제출(§5.3) */
   function startEssay(onlyWork) {
+    var done = essayDoneToday();
     var items = ((S.pack && S.pack.items) || []).filter(function (i) {
       return i.format === 'essay' && (!onlyWork || i.workId === onlyWork);
     });
+    /* 오늘 화면의 남은 몫이면 오늘 안 낸 문항부터. 몫을 다 낸 '복습'(과 작품 탭)은 원래 순서 그대로(방금 낸 문항부터) */
+    if (!onlyWork && plan().essay > done.length) items = items.filter(function (i) { return done.indexOf(i.id) < 0; }).concat(items.filter(function (i) { return done.indexOf(i.id) >= 0; }));
     if (!items.length) { S.err = '서술형 문항이 없어요.'; render(); return; }
     S.session = { title: '서술형', items: items, i: 0, kind: 'essay' };
     drawEssay();

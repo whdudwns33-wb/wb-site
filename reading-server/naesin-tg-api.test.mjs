@@ -85,6 +85,8 @@ await t('배정 전에는 학생에게 안 보인다', async () => {
   assert.strictEqual(r.body.sheets[0].id, 'sc-1');
   assert.strictEqual(r.body.exam.examDate, '2026-12-08');
   assert.strictEqual(r.body.progress['sc-1'].submitted, false);
+  assert.strictEqual(r.body.examClosed, 0);
+  assert.strictEqual(r.body.examGrade, '중2');
 });
 
 await t('제출 전에는 정답도 해설 쪽도 나가지 않는다', async () => {
@@ -211,7 +213,18 @@ await t('반별 현황 — 반 전원이 분모, 번호별 오답률은 처음 �
 
 await t('닫으면 학생에게서 사라지고, 지우면 쪽 그림도 지워진다', async () => {
   await call(ADMIN, 'POST', '/admin/sheet', { id: 'sc-1', sheet: { ...SHEET, open: false } });
-  assert.deepStrictEqual((await call(S2, 'GET', '/sheets')).body.sheets, []);
+  const closed = (await call(S2, 'GET', '/sheets')).body;
+  assert.deepStrictEqual(closed.sheets, []);
+  assert.strictEqual(closed.examClosed, 1, '시험 범위의 닫힌 문제지는 수만 알린다');
+  assert.ok(!JSON.stringify(closed).includes(SHEET.title), '닫힌 문제지 제목은 나가지 않는다');
+  assert.strictEqual(closed.examGrade, '중2', '학년은 닫힌 문제지까지 보고 정한다');
+  /* 학년이 학년 하나가 아니거나(공통 · 공란) 서로 다르면 빈 값 */
+  for (const grade of ['중1·2 공통', '', '고2']) {
+    await call(ADMIN, 'POST', '/admin/sheet', { id: 'sc-g', sheet: { ...SHEET, grade, open: false } });
+    assert.strictEqual((await call(ADMIN, 'POST', '/admin/exam', { scope: 'default', examDate: '2026-12-08', sheetIds: ['sc-1', 'sc-g'] })).status, 200);
+    assert.strictEqual((await call(S2, 'GET', '/sheets')).body.examGrade, '', grade + ' 이 섞이면 학년을 정하지 않는다');
+  }
+  await call(ADMIN, 'POST', '/admin/sheet-delete', { id: 'sc-g' });
   assert.strictEqual((await call(S2, 'GET', '/page?id=sc-1&n=1')).status, 403);
   assert.strictEqual((await call(ADMIN, 'POST', '/admin/sheet-delete', { id: 'sc-1' })).status, 200);
   assert.deepStrictEqual(Object.keys(store._raw.pages), []);

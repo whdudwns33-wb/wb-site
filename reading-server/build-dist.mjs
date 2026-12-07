@@ -76,7 +76,7 @@ fs.copyFileSync(path.join(ROOT, '..', 'naesin', 'pack-check.js'), path.join(DIST
    pack-sample.json 은 실제 교재와 무관한 자체 창작 체험 팩이라 실어도 된다. */
 const NAESIN = path.join(ROOT, '..', 'naesin');
 fs.mkdirSync(path.join(DIST, 'naesin'), { recursive: true });
-const NAESIN_FILES = ['index.html', 'engine.js', 'grade.js', 'gen.js', 'pack-sample.json', 'sw.js', 'manifest.webmanifest', 'icon.svg'];
+const NAESIN_FILES = ['index.html', 'engine.js', 'grade.js', 'gen.js', 'summary.js', 'pack-sample.json', 'sw.js', 'manifest.webmanifest', 'icon.svg'];
 for (const f of NAESIN_FILES) fs.copyFileSync(path.join(NAESIN, f), path.join(DIST, 'naesin', f));
 fs.copyFileSync(SHARED, path.join(DIST, 'naesin', 'voice.js'));
 
@@ -85,7 +85,7 @@ fs.copyFileSync(SHARED, path.join(DIST, 'naesin', 'voice.js'));
    정적 자산으로 나간다 — naesin-ko/concepts.test.cjs가 그 전제를 지킨다(국어 기획서 §9.3). */
 const NAESINKO = path.join(ROOT, '..', 'naesin-ko');
 fs.mkdirSync(path.join(DIST, 'naesin-ko'), { recursive: true });
-const NAESINKO_FILES = ['index.html', 'engine.js', 'grade.js', 'gen.js', 'pack-check.js',
+const NAESINKO_FILES = ['index.html', 'papers.html', 'papers.js', 'papers.css', 'engine.js', 'grade.js', 'gen.js', 'pack-check.js',
   'readiness.js', 'render.js', 'concepts.json', 'pack-sample.json', 'sw.js', 'manifest.webmanifest', 'icon.svg'];
 for (const f of NAESINKO_FILES) fs.copyFileSync(path.join(NAESINKO, f), path.join(DIST, 'naesin-ko', f));
 fs.copyFileSync(SHARED, path.join(DIST, 'naesin-ko', 'voice.js'));
@@ -198,7 +198,7 @@ const vTag = stampSW(path.join(DIST, 'vocab', 'sw.js'),
   ['index.html', 'voice.js', 'words.js', 'bridge.js', 'quiz.js', 'srs.js', 'trace.js', 'manifest.webmanifest', 'icon.svg']
     .map(f => path.join(DIST, 'vocab', f)), 'wbv-shell');
 const nTag = stampSW(path.join(DIST, 'naesin', 'sw.js'),
-  ['index.html', 'voice.js', 'engine.js', 'grade.js', 'gen.js', 'pack-sample.json', 'manifest.webmanifest', 'icon.svg']
+  ['index.html', 'voice.js', 'engine.js', 'grade.js', 'gen.js', 'summary.js', 'pack-sample.json', 'manifest.webmanifest', 'icon.svg']
     .map(f => path.join(DIST, 'naesin', f)), 'wbn-shell');
 const kTag = stampSW(path.join(DIST, 'naesin-ko', 'sw.js'),
   ['index.html', 'voice.js', 'engine.js', 'grade.js', 'gen.js', 'pack-check.js', 'readiness.js', 'render.js',

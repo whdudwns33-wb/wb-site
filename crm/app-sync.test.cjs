@@ -53,6 +53,36 @@ test('허브스팟 오류 메시지는 HTML로 실행되지 않는다', () => {
 });
 
 const automation = { enabled: false, intervalMinutes: 15, lastRunAt: 0, lastSuccessAt: 0, lastResult: null, error: '', running: false };
+test('다시 검토할 HubSpot 큐는 상태를 표시하고 수동 승인할 수 있다', () => {
+  const h = harness();
+  h.run("ui.hs.queue=[{ id:'q_fixture', leadId:'qa_lead', kind:'contact', track:'quick', status:'pending', version:'fixture-version', preview:{lead:{name:'<가상보호자>', inspection:{type:'주의력',date:'2026-12-05'}},writes:{contactCreate:{firstname:'<가상보호자>',wb_inspection_type:'주의력',wb_inspection_date:'2026-12-05'}}}, payload:{fields:['name']}, error:'문길 예약으로 고객 정보가 바뀌었습니다. 다시 검토해 주세요' }];");
+  const html = h.run('viewHubspot()');
+  assert.match(html, />다시 검토<\/span>/);
+  assert.match(html, /data-op="approve" data-id="q_fixture" data-version="fixture-version"/);
+  assert.match(html, /firstname<\/strong> &lt;가상보호자&gt;.*주의력.*2026-12-05/);
+  assert.match(html, /이 화면 전체 승인 \(1\)/);
+  h.run("ui.hs.queue.push({...ui.hs.queue[0], id:'q_failed', status:'failed', version:undefined, needsReview:true}); ui.hs.filter='failed';");
+  assert.match(h.run('viewHubspot()'), /data-op="retry" data-id="q_failed">다시 검토/);
+  assert.doesNotMatch(h.run('viewHubspot()'), /data-act="hs-approve-all"/);
+});
+
+test('개별·전체 승인은 표시된 판을 보내고 바뀐 건수를 표시한다', async () => {
+  const h = harness();
+  h.run(`loadHubspotPanel=async()=>{};
+    api=async(path,body)=>{captureRequest(path,body); return { changed:1, stale:1 };};
+    ui.hs.queue=[
+      {id:'q_seen',status:'pending',version:'newer-version'},
+      {id:'q_other',status:'approved'}
+    ];`);
+  await h.click('hs-q', { op: 'approve', id: 'q_seen', version: 'rendered-version' });
+  await h.click('hs-approve-all', { items: JSON.stringify([{ id: 'q_seen', version: 'seen-version' }]) });
+  assert.deepEqual(h.requests.map(r => r.body), [
+    { op: 'approve', items: [{ id: 'q_seen', version: 'rendered-version' }] },
+    { op: 'approveAll', items: [{ id: 'q_seen', version: 'seen-version' }] }
+  ]);
+  assert.match(h.messages.at(-1), /처리 1건.*바뀜 — 다시 확인 1건/);
+});
+
 function prepareAutomation(h, overrides = {}) {
   h.context.automationFixture = { ...automation, ...overrides };
   h.run('ui.hs.status={connected:true,automation:automationFixture}; loadHubspotPanel=async()=>{}; loadAll=async()=>{};');
@@ -443,4 +473,43 @@ test('실패 전송 취소는 원본 확인을 요청하고 확인했을 때만 
   h.run('confirm=()=>true;');
   await h.click('hs-q', { op: 'reject', id: 'qa_uncertain' });
   assert.deepEqual(h.requests, [{ path: '/api/hubspot/queue', body: { op: 'reject', ids: ['qa_uncertain'], reviewed: true } }]);
+});
+
+test('3차 검수 — 완료 200건 뒤의 재검토와 대기 301건 전체를 표시하고 승인한다', async () => {
+  const h = harness();
+  h.run(`const pendingFixture = Array.from({length:301}, (_, i) => ({
+    id:'q_'+i, kind:'contact', leadId:'fixture', payload:{}, status:'pending', version:'v'+i,
+    error:i === 300 ? '다시 검토해 주세요' : ''
+  }));
+  api=async(path,body)=>{
+    captureRequest(path,body);
+    if (body) return {changed:body.items.length,stale:0};
+    if (path.endsWith('/status')) return {connected:false,queue:{pending:301}};
+    return {counts:{pending:301,done:200},items:path.includes('status=pending') ? pendingFixture :
+      path.includes('status=done') || !path.includes('status=') ?
+      Array.from({length:200},()=>({status:'done'})) : []};
+  };`);
+  await h.run('loadHubspotPanel(true)');
+  assert.equal(h.run('hubspotQueueRows().length'), 301);
+  const html = h.run('viewHubspot()');
+  assert.match(html, /data-id="q_300" data-version="v300"/);
+  assert.match(html, /전체 승인 \(301\)/);
+  await h.click('hs-approve-all', {items: JSON.stringify(h.read('hubspotQueueRows().map(({id,version})=>({id,version}))'))});
+  assert.equal(h.requests.flatMap(r => r.body?.items || []).length, 301);
+  assert.ok(h.requests.filter(r => r.body).every(r => r.body.items.length <= 100));
+});
+
+test('3차 검수 — 실제 전송 속성 전체를 빈 값과 노트 원문까지 안전하게 표시한다', () => {
+  const h = harness();
+  h.run(`const itemFixture = {preview:{lead:{name:'가상보호자'}, writes:{
+    contactCreate:{wb_credit_balance:'12',wb_referrer_contact_id:'105',wb_partner:'가상파트너',lastname:''},
+    note:{hs_note_body:'<p>합성 기록</p>',hs_timestamp:'123'}
+  }}};`);
+  const before = h.run('hubspotQueuePreview(itemFixture)');
+  h.run("itemFixture.preview.writes.contactCreate.wb_credit_balance='23'");
+  const after = h.run('hubspotQueuePreview(itemFixture)');
+  assert.notEqual(after, before);
+  for (const value of ['wb_credit_balance', '23', 'wb_referrer_contact_id', '105', 'wb_partner', '가상파트너', 'lastname', '비움', '&lt;p&gt;합성 기록&lt;/p&gt;', 'hs_timestamp', '123']) {
+    assert.ok(after.includes(value), value);
+  }
 });

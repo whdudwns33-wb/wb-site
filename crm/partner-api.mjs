@@ -5,6 +5,7 @@
 import CORE from './crm-core.js';
 import { SYSTEM_ID, DOC_ID, PII_ALLOWED_PATHS, json, fail, hasPii, findPii, isPlainObject, changesOf, kstToday, readJson, sha256Hex, randomOpaqueValue, randomSlug,
   loadDoc, loadCollection, loadSettings, writeDocRaw, enqueueFor, LINK_CODE, CODE_TTL_MS } from './crm-shared.mjs';
+import { claimHubspot, releaseHubspot } from './portal-api.mjs';
 
 const TOKEN_TTL_MS = 180 * 24 * 60 * 60 * 1000;
 const LAST_SEEN_WRITE_GAP_MS = 60 * 1000;
@@ -140,10 +141,16 @@ async function createReferral(env, auth, body) {
   if (pii) return fail('PII', '이름·학년 칸에 전화번호·이메일을 적을 수 없습니다 — 전화는 전화 칸에');
   const id = 'ld_' + randomSlug(14);
   const data = Object.assign(v.data, { hubspot: {} });
-  await writeDocRaw(env, 'leads', id, data, partnerActor(auth.partnerId));
-  const settings = await loadSettings(env);
-  if (settings.hubspot.enabled) await enqueueFor(env, { staffId: partnerActor(auth.partnerId) }, settings, 'leads', id, null, data);
-  await writeDocRaw(env, 'activities', 'ac_' + randomSlug(14), { leadId: id, type: 'note', text: '파트너 포털에서 소개 접수' + (memo ? '\n' + memo : ''), result: '', at: today, ts: Date.now(), followupDay: 0, from: '', to: '', by: partnerActor(auth.partnerId), hubspot: {} }, partnerActor(auth.partnerId));
+  // 문길 수신 전에 소개 리드와 그 소개의 승인 값을 함께 확정한다.
+  const lease = await claimHubspot(env, id);
+  if (!lease) return fail('SYNC_BUSY', '동기화 중입니다. 잠시 후 다시 저장해 주세요', 409);
+  const actor = partnerActor(auth.partnerId);
+  try {
+    await writeDocRaw(env, 'leads', id, data, actor);
+    const settings = await loadSettings(env);
+    if (settings.hubspot.enabled) await enqueueFor(env, { staffId: actor }, settings, 'leads', id, null, data);
+    await writeDocRaw(env, 'activities', 'ac_' + randomSlug(14), { leadId: id, type: 'note', text: '파트너 포털에서 소개 접수' + (memo ? '\n' + memo : ''), result: '', at: today, ts: Date.now(), followupDay: 0, from: '', to: '', by: actor, hubspot: {} }, actor);
+  } finally { await releaseHubspot(env, id, lease); }
   return json({ ok: true, referral: inboundView(Object.assign({}, data, { id })) });
 }
 

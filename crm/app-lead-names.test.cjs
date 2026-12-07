@@ -53,6 +53,23 @@ function openLead(h, existing) {
   h.run(existing ? "openLeadForm('qa_student')" : "openLeadForm('')");
 }
 
+test('문길 고객은 앞 단계가 읽기 전용이고 검사완료부터 이동할 수 있다', () => {
+  const h = harness();
+  h.context.fixture = lead({ stage: 'booked', mungil: { bookedAt: '2026-12-05T15:00', channel: 'phone', test: 'wechsler' } });
+  h.run('state.leads=[fixture];');
+  const markup = h.run("viewLead('qa_student')");
+  assert.match(markup, /<option value="inquiry" disabled>/);
+  assert.match(markup, /<option value="contacted" disabled>/);
+  assert.match(markup, /<option value="booked" selected disabled>/);
+  assert.match(markup, /<option value="tested">/);
+  assert.match(markup, /문길 문의 경로<\/dt><dd>전화 <span class="muted small">\(phone\)<\/span><\/dd>/);
+  h.run("moveStage('qa_student','contacted')");
+  assert.equal(h.writes.length, 0);
+  h.run("moveStage('qa_student','tested')");
+  assert.equal(h.writes[0][2].stage, 'tested');
+  assert.equal(h.writes[0][2].mungil.channel, 'phone');
+});
+
 test('직원 신규·수정 폼에서 보호자는 선택이고 학생은 필수로 표시한다', () => {
   for (const existing of [false, true]) {
     const h = harness(); openLead(h, existing);

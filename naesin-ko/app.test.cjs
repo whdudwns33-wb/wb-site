@@ -34,6 +34,14 @@ t('인라인 코드가 파싱되고 화면 틀이 다 있다', () => {
   ['tabs', 'wrap', 'hstat', 'wm'].forEach((id) => assert.ok(app.includes('id="' + id + '"'), id + ' 가 없다'));
 });
 
+t('개인 QR은 학생 코드를 공용 연동 화면에 넘기고 체험 모드로 먼저 들어가지 않는다', () => {
+  const redirects = [];
+  vm.runInNewContext('function boot() ' + body('boot') + '; boot();', {
+    URLSearchParams, location: { search: '?c=OWN-7', replace: (url) => redirects.push(url) }
+  });
+  assert.deepEqual(redirects, ['/?app=naesin-ko&c=OWN-7']);
+});
+
 t('소설 읽기는 문단을 안전하게 표시하고 낭독한다', () => {
   const paragraphs = ['지도에 <새 길>을 그렸다.', '친구와 길을 다시 확인했다.'];
   let html, click, spoken;

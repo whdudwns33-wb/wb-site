@@ -1,5 +1,5 @@
 'use strict';
-/* 실제 학생 연동 스크립트: 자체 코드·토큰·기록만으로 영어 입구와 기존 독서 흐름을 검사한다. */
+/* 실제 학생 연동 스크립트: 자체 코드·토큰·기록만으로 시험 대비 앱 입구와 기존 독서 흐름을 검사한다. */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -26,6 +26,7 @@ function screen(opt = {}) {
     if (url === '/api/login') return reply({ nonce: 'own-pending', name: '자체 학생' });
     if (url.startsWith('/api/login/status')) return reply({ pending: true });
     if (url === '/api/naesin/exam') return reply({ exam: { packIds: [] } });
+    if (url === '/api/naesin-ko/exam') return reply({ exam: { packIds: [] } });
     if (url === '/api/naesin-tg/sheets') return reply({ sheets: [] });
     if (url === '/api/pull') return reply({ state: null, level: null });
     if (url === './version.json') return reply({ v: 'own-version' });
@@ -94,6 +95,19 @@ function noReading(ui) {
     await ui.syncRequest(' OWN-A '); assert.equal(JSON.parse(ui.requests.at(-1).body).code, account.code);
     const refreshed = screen({ search: ui.location.search }); await refreshed.boot;
     assert.equal(refreshed.get().NAESIN_LINK, true); assert.match(refreshed.node('#app').innerHTML, /내신브레인 학생 연동/); noReading(refreshed);
+  });
+  await t('국어 QR 승인 뒤 국어브레인으로 이동하고 기존 연동이면 국어 시험 API로 확인한다', async () => {
+    const search = '?app=naesin-ko&c=OWN-A';
+    const fresh = screen({ search }); await fresh.boot;
+    assert.equal(fresh.location.search, '?app=naesin-ko');
+    assert.equal(fresh.document.title, 'WB 국어브레인 · 학생 연동');
+    assert.equal(JSON.parse(fresh.requests.find(r => r.url === '/api/login').body).code, account.code);
+    fresh.setFetch(async url => { assert.match(url, /^\/api\/login\/status\?/); return reply({ student: account, token: account.token }); });
+    await fresh.syncPoll(true);
+    assert.deepEqual(fresh.location.replaced, ['/naesin-ko/']); noReading(fresh);
+    const linked = screen({ search, auth: account }); await linked.boot;
+    assert.deepEqual(linked.requests.map(r => r.url), ['/api/health', '/api/naesin-ko/exam']);
+    assert.deepEqual(linked.location.replaced, ['/naesin-ko/']); noReading(linked);
   });
   await t('기존 연동은 시험 메타만 재확인하며 같은 학생 QR도 새 승인 없이 복귀한다', async () => {
     for (const search of ['?app=naesin', '?c=OWN-A&app=naesin']) {
@@ -191,5 +205,5 @@ function noReading(ui) {
   await t('모르는 app 값(프로토타입 이름 포함)은 연동 모드로 들어가지 않는다', async () => {
     for (const search of ['?app=constructor', '?app=haru']) { const ui = screen({ search }); await ui.boot; assert.equal(ui.get().NAESIN_LINK, false); }
   });
-  console.log(`\nOK — 영어·탐구 학생 연동 ${passed}/${passed}`);
+  console.log(`\nOK — 영어·국어·탐구 학생 연동 ${passed}/${passed}`);
 })().catch(e => { console.error(e); process.exitCode = 1; });

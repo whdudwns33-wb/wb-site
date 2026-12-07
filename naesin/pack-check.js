@@ -60,7 +60,7 @@ var WBPACKCHECK = (function () {
   };
   var PACK_ARRAYS = Object.keys(rowShapes);
   var packShape = { rights: { basis: 'string', holder: 'string', evidenceRef: 'string', studentUseAllowed: 'boolean', derivativeUseAllowed: 'boolean', externalAiAllowed: 'boolean', expiresAt: 'string', notes: 'string' }, packId: 'string', curriculum: 'string', textbook: 'string', grade: 'string', school: 'string', gradeSem: 'string', exam: 'string', lesson: 'scalar',
-    lessonTitle: 'string', source: 'string', contentMode: 'string', notes: 'texts', passage: { titleEn: 'string', titleKo: 'string' }, counts: {} };
+    lessonTitle: 'string', source: 'string', contentMode: 'string', notes: 'texts', summary: 'object', /* 내용정리 — 모양은 summary.js check() 가 본다 */ passage: { titleEn: 'string', titleKo: 'string' }, counts: {} };
   PACK_ARRAYS.forEach(function (k) { packShape[k] = [rowShapes[k]]; packShape.counts[k] = 'scalar'; });
   ['examples', 'definitions', 'polysemy', 'synAnt'].forEach(function (k) { packShape.counts[k] = 'scalar'; });
 

@@ -25,6 +25,7 @@ function setup() {
     confirm() { return true; }, alert(msg) { calls.push({ alert: msg }); },
     setTimeout(fn) { const id = timers.size + 1; timers.set(id, fn); return id; },
     clearTimeout(id) { timers.delete(id); },
+    setInterval() { return 0; },   /* 앱의 '날짜가 바뀌면 다시 그리기'(1분마다) — 이 시험과 상관없어 돌리지 않는다 */
     fetch(url, opts) {
       calls.push({ url, opts });
       return Promise.resolve({ status: 200, json() { return Promise.resolve({}); } });

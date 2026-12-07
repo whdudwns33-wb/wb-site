@@ -49,7 +49,7 @@ reading-server/
 
 ## 서버 API
 
-학생: `GET /sheets` → `{sheets, exam, scope, progress, today, tasks, examIds}` · `GET /sheet?id=` → `{sheet, my, answers?}`(answers 는 제출 뒤에만)
+학생: `GET /sheets` → `{sheets, exam, scope, progress, today, tasks, examIds, examClosed, examGrade}`(examClosed = 시험 범위 가운데 닫힌 문제지 수, examGrade = 시험 범위 문제지(닫힌 것 포함, 지워진 것은 빼고) 학년이 '중2'처럼 하나로 같을 때 그 값, 아니면 빈 값 — 오늘 탭 '내신 작전표로 보내기'가 씀. 값이 없으면 코드를 만들지 않음) · `GET /sheet?id=` → `{sheet, my, answers?}`(answers 는 제출 뒤에만)
 · `GET /page?id=&n=` → `{page:{n,data}}` · `PUT /draft` · `POST /submit` → `{result}` · `POST /retry` → `{retry}` · `POST /essay`
 
 관리: `GET /admin/sheets` · `POST /admin/sheet {id, sheet}` · `POST /admin/page {id, n, data}`(1.4MB) · `POST /admin/sheet-delete`

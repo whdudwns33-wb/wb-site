@@ -9,17 +9,19 @@ const html = fs.readFileSync(path.join(__dirname, '../reading-server/public/naes
 const script = html.slice(html.lastIndexOf('<script>') + 8, html.lastIndexOf('</script>'));
 const decode = (s) => s.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 
-function page() {
+function page(studentFixture) {
   const elements = new Map(), calls = [], replies = [];
   class Element {
     constructor(id, tag, attrs) {
       this.id = id; this.tag = tag; this.value = decode((attrs.match(/\bvalue="([^"]*)"/) || [0, ''])[1]);
       this.disabled = /\bdisabled\b/.test(attrs); this.checked = /\bchecked\b/.test(attrs); this.textContent = '';
+      this.attrs = new Map([...attrs.matchAll(/([\w-]+)="([^"]*)"/g)].map((m) => [m[1], m[2]]));
+      this.nodes = new Map();
     }
     set innerHTML(value) {
       this._html = value;
       if (this.id === 'app') {
-        for (const id of elements.keys()) if (!['app', 'btnLogout', 'sheet'].includes(id)) elements.delete(id);
+        for (const id of elements.keys()) if (!['app', 'btnLogout', 'sheet', 'studentQrPrint'].includes(id)) elements.delete(id);
         for (const m of value.matchAll(/<([\w-]+)\b([^>]*\bid="([^"]+)"[^>]*)>/g)) elements.set(m[3], new Element(m[3], m[1], m[2]));
         for (const m of value.matchAll(/<select\b[^>]*id="([^"]+)"[^>]*>([\s\S]*?)<\/select>/g)) elements.get(m[1]).innerHTML = m[2];
       }
@@ -30,15 +32,41 @@ function page() {
     }
     get innerHTML() { return this._html || ''; }
     addEventListener() {}
+    setAttribute(k, v) { this.attrs.set(k, v); }
+    getAttribute(k) { return this.attrs.get(k); }
+    removeAttribute(k) { this.attrs.delete(k); }
+    replaceChildren() { this.innerHTML = ''; }
+    querySelectorAll(selector) {
+      if (selector === '[role="tab"]') return [...elements.values()].filter((el) => el.getAttribute('role') === 'tab');
+      if (selector === 'dialog') return [...elements.values()].filter((el) => el.tag === 'dialog');
+      return [];
+    }
+    querySelector(selector) {
+      if (!this.nodes.has(selector)) this.nodes.set(selector, new Element('', '', ''));
+      return this.nodes.get(selector);
+    }
+    closest() { return elements.get(this.id.replace(/Form$/, 'Dialog')); }
+    showModal() { this.open = true; }
+    close() { this.open = false; }
+    reset() { this.fields = []; }
+    focus() { this.focused = true; }
   }
-  ['app', 'btnLogout', 'sheet'].forEach((id) => elements.set(id, new Element(id, 'div', '')));
+  ['app', 'btnLogout', 'sheet', 'studentQrPrint'].forEach((id) => elements.set(id, new Element(id, 'div', '')));
   const storage = new Map();
   const context = vm.createContext({
-    window: {}, document: { querySelector: (s) => elements.get(s.slice(1)) || null, querySelectorAll: () => [] },
+    window: {}, document: { querySelector: (s) => s === '.admin-tabs' ? elements.get('app') : elements.get(s.slice(1)) || null, querySelectorAll: () => [] },
+    location: { origin: 'https://fixture.invalid', search: '' },
+    URLSearchParams,
+    WBQR: { svg: (link) => `<svg><title>${link}</title></svg>` },
+    FormData: class extends URLSearchParams { constructor(form) { super(form.fields); } },
     localStorage: { getItem: (k) => storage.get(k) || null, setItem: (k, v) => storage.set(k, v), removeItem: (k) => storage.delete(k) },
     WBAdminLogin: { mount() {} }, WBKORENDER: RENDER,
     confirm: () => true,
     fetch: async (url, opt) => {
+      if (!opt.method && (url === '/api/admin/overview' || url === '/api/admin/pending')) {
+        if (studentFixture) calls.push({ url, opt });
+        return { ok: true, status: 200, json: async () => studentFixture?.[url] || {} };
+      }
       calls.push({ url, opt });
       assert.ok(replies.length, '응답 없는 fetch: ' + url);
       return typeof replies[0] === 'function' ? replies.shift()() : replies.shift();
@@ -80,6 +108,73 @@ const overlay = {
 };
 
 (async () => {
+  await t('학생 탭이 기본이며 탭을 바꿔도 기존 시험 입력과 수업 화면을 유지한다', () => {
+    const p = page(), exam = p.el('exDate');
+    assert.equal(p.el('studentPanel').hidden, false);
+    assert.equal(p.el('tab-studentPanel').getAttribute('aria-selected'), 'true');
+    exam.value = '2026-12-15';
+    p.el('tab-studentPanel').onkeydown({ key: 'ArrowRight', preventDefault() {} });
+    assert.equal(p.el('packPanel').hidden, false);
+    assert.equal(p.el('tab-packPanel').focused, true);
+    p.el('tab-classPanel').onclick();
+    assert.equal(p.el('classPanel').hidden, false);
+    assert.equal(p.el('packPanel').hidden, true);
+    p.el('tab-packPanel').onclick();
+    assert.equal(p.el('exDate').value, '2026-12-15');
+    assert.equal(p.calls.length, 0);
+  });
+
+  await t('학생 명부·학교 QR·개인 시험과 공용 연동 처리가 각자의 대상만 사용한다', async () => {
+    const a = { code: 'OWN-A', name: '자체 <학생>', cls: '자체  학교', grade: '중2' };
+    const b = { code: 'OWN-B', name: '다른 학생', cls: '다른학교', grade: '중3' };
+    const roster = [a, b], pending = [{ ...a, nonce: 'own-approve' }, { ...b, nonce: 'own-deny' }];
+    const p = page({ '/api/admin/overview': { students: roster }, '/api/admin/pending': { pending } });
+    const settle = () => new Promise((resolve) => setImmediate(resolve));
+    const event = { preventDefault() {} };
+    await settle();
+    assert.match(p.el('studentRows').innerHTML, /자체 &lt;학생&gt;.*중2/s);
+    assert.match(p.el('studentSchool').innerHTML, /<option value="자체  학교">/);
+    p.el('studentSchool').value = a.cls; p.el('studentSchool').onchange();
+    assert.doesNotMatch(p.el('studentRows').innerHTML, /OWN-B/);
+    p.el('schoolQr').onclick();
+    assert.match(p.el('studentQrPrint').innerHTML, /\/naesin-ko\/\?c=OWN-A/);
+    assert.doesNotMatch(p.el('studentQrPrint').innerHTML, /OWN-B/);
+
+    const clickRow = (dataset) => p.el('studentRows').onclick({ target: { closest: () => ({ dataset }) } });
+    clickRow({ qr: a.code });
+    assert.match(p.el('studentQrCards').innerHTML, /readonly value="https:\/\/fixture\.invalid\/naesin-ko\/\?c=OWN-A"/);
+    clickRow({ exam: a.code });
+    const exam = p.el('studentExamForm');
+    exam.fields = [['examDate', '2026-12-15']];
+    await exam.onsubmit(event);
+    assert.ok(!p.calls.some((c) => c.opt.method === 'POST'));
+    exam.fields.push(['packIds', 'own']);
+    p.reply({ ok: true }); await exam.onsubmit(event);
+    assert.equal(p.calls.at(-1).url, '/api/naesin-ko/admin/exam');
+    assert.deepEqual(JSON.parse(p.calls.at(-1).opt.body), {
+      scope: a.code, examDate: '2026-12-15', packIds: ['own'], keepProfile: true
+    });
+
+    for (const [nonce, action] of [[pending[0].nonce, 'approve'], [pending[1].nonce, 'deny']]) {
+      p.reply({ ok: true });
+      await p.el('pendingRows').onclick({ target: { closest: () => ({ dataset: { nonce, action } }) } });
+      const post = p.calls.filter((c) => c.opt.method === 'POST').at(-1);
+      assert.equal(post.url, '/api/admin/pending');
+      assert.deepEqual(JSON.parse(post.opt.body), { nonce, action });
+    }
+
+    const form = p.el('studentAddForm');
+    form.fields = [['name', ' 자체 등록 '], ['grade', '중1'], ['cls', a.cls], ['code', a.code]];
+    await form.onsubmit(event);
+    assert.match(form.querySelector('[role="status"]').textContent, /이미 등록/);
+    const student = { name: '자체 등록', grade: '중1', cls: a.cls, code: 'OWN-C' };
+    form.fields[3][1] = student.code;
+    p.reply({ student }); await form.onsubmit(event);
+    const post = p.calls.filter((c) => c.opt.method === 'POST').at(-1);
+    assert.equal(post.url, '/api/admin/students');
+    assert.deepEqual(JSON.parse(post.opt.body), student);
+  });
+
   await t('세어 보기 성공 전에는 POST가 없고, 삭제 확인을 취소하면 기록을 건드리지 않는다', async () => {
     const p = page();
     assert.ok(p.el('btnScrubRun').disabled);
@@ -128,6 +223,20 @@ const overlay = {
     p.reply({ dryRun: true, records: 1, touched: 0, labels: 0 }); await p.el('btnScrubCount').onclick();
     assert.match(p.el('scrubMsg').textContent, /지울 발문이 없/);
     assert.ok(p.el('btnScrubRun').disabled && !p.el('btnScrubCount').disabled);
+  });
+
+  await t('시험지 바로가기는 강사 인증이 확인된 뒤 시험지 만들기를 연다', async () => {
+    const p = page();
+    const redirects = [];
+    p.context.location.search = '?open=paper';
+    p.context.location.replace = (url) => redirects.push(url);
+    p.reply({ error: 'expired' }, 401); p.reply({ packs: ['own'] });
+    await p.context.refresh();
+    assert.deepStrictEqual(redirects, []);
+    vm.runInContext("TOKEN = 'next-admin';", p.context);
+    p.reply({ students: [] }); p.reply({ packs: ['own'] });
+    await p.context.refresh();
+    assert.deepStrictEqual(redirects, ['/naesin-ko/papers.html?admin']);
   });
 
   await t('새로고침과 로그아웃 뒤 도착한 옛 카운트는 삭제를 허용하지 않는다', async () => {

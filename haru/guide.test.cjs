@@ -114,14 +114,17 @@ function serviceWorker(file = 'sw.js', offline = false) {
       assert.deepEqual(calls, { fetch: [], match: [], put: [] });
     }
   });
-  await t('하루브레인 워커: 탐색은 망으로, 끊기면 캐시한 셸로 답한다', async () => {
+  await t('하루브레인 워커: 학생 홈 탐색은 망으로, 끊기면 캐시한 셸로 답한다', async () => {
     const file = 'sw.js', home = '/haru/';
     const online = serviceWorker(file);
-    for (const route of [home, '/haru/parent.html', '/haru/guidebook', '/haru/guide.js', '/haru/guide/extra', '/haru/guide.html/extra']) {
-      assert.equal((await online.request(route)).from, 'network');
+    for (const route of [home, '/haru/index.html']) assert.equal((await online.request(route)).from, 'network');
+    assert.deepEqual(online.calls.put, [['./index.html', 'network'], ['./index.html', 'network']]);
+    /* 보호자·교사 화면 등 다른 탐색은 가로채지 않는다 — 그 응답이 학생 홈 캐시를 덮으면
+       오프라인에서 학생 홈 자리에 다른 역할의 화면이 열린다(PR #583 독립 검수 7) */
+    for (const route of ['/haru/parent.html', '/haru/staff/', '/haru/guidebook', '/haru/guide.js', '/haru/guide/extra', '/haru/guide.html/extra']) {
+      assert.equal(online.request(route), undefined, route);
     }
-    assert.equal(online.calls.fetch.length, 6);
-    assert.deepEqual(online.calls.put, Array.from({ length: 6 }, () => ['./index.html', 'network']));
+    assert.equal(online.calls.fetch.length, 2);
     const offline = serviceWorker(file, true);
     assert.equal((await offline.request(home)).from, 'cache');
     assert.deepEqual(offline.calls.match, ['./index.html']);
@@ -130,7 +133,7 @@ function serviceWorker(file = 'sw.js', offline = false) {
       assert.equal(online.request(route, options), undefined);
     }
     assert.equal(online.request('/haru/atoms.json'), undefined);
-    assert.equal(online.calls.fetch.length, 6);
+    assert.equal(online.calls.fetch.length, 2);
   });
   /* 진로독서 워커의 계약은 2026-11-21 설치 앱 전환으로 달라졌다 — 탐색 응답을 캐시에
      넣지 않고, 자기 뿌리의 지정된 화면만 가로채 망이 끊기면 오프라인 화면으로 답한다.

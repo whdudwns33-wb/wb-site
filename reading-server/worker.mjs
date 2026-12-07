@@ -11,6 +11,8 @@ import { handleNaesin, isReservedCode, dropReservedRows, naesinBodyLimit } from 
 import { handleStudio } from './naesin-studio.mjs';
 import { handleHaru, haruBodyLimit, allowedApp, appOfPath, dropStudentHaru, dumpHaru, weeklyAgg } from './haru-api.mjs';
 import { handleNaesinKo, naesinKoBodyLimit } from './naesin-ko-api.mjs';
+import { handleKoPapers, isKoPaperPath } from './naesin-ko-paper.mjs';
+import { handlePaperTeacherSession, isPaperTeacherOrigin, PAPER_TEACHER_SESSION_PATH, resolvePaperTeacher } from './naesin-ko-teacher-session.mjs';
 import { handleNaesinTg, naesinTgBodyLimit } from './naesin-tg-api.mjs';
 import { handleHanja, hanjaBodyLimit, dropStudentHanja, dumpHanja } from './hanja-api.mjs';
 import { handleChunk, dropStudentChunk, pushDueChunk } from './chunk-api.mjs';
@@ -273,6 +275,16 @@ function naesinTgStore(env) {
   };
 }
 
+function koPapers(env, objectName = 'wb-naesin-ko') {
+  if (!env.NAESIN_KO_PAPERS) return null;
+  const object=env.NAESIN_KO_PAPERS.get(env.NAESIN_KO_PAPERS.idFromName(objectName));
+  return async (action,args)=>{
+    const response=await object.fetch('https://papers.internal/operate',{method:'POST',body:JSON.stringify({action,args})});
+    if (!response.ok) throw new Error('Paper storage unavailable');
+    return response.json();
+  };
+}
+
 function naesinKoStore(env) {
   return {
     getPack: (id) => env.DB.get('naesinko:pack:' + id, 'json'),
@@ -297,6 +309,7 @@ function naesinKoStore(env) {
     getTask: (s) => env.DB.get('naesinko:task:' + s, 'json'),
     putTask: (s, rec) => env.DB.put('naesinko:task:' + s, JSON.stringify(rec)),
     getStudent: (c) => env.DB.get('student:' + c, 'json'),
+    listStudentCodes: async () => (await kvListAll(env, 'student:')).map(key => key.slice('student:'.length)),
   };
 }
 
@@ -766,14 +779,25 @@ export default {
         return json(out.status, out.body);
       }
 
-      const who = await auth(env, req);
+      if (p === PAPER_TEACHER_SESSION_PATH) {
+        return await handlePaperTeacherSession(req, env.TASK_PAPER_AUTH, koPapers(env, 'wb-naesin-ko-teacher-sessions'));
+      }
+
+      let who = await auth(env, req);
+      if (!who && /^\/api\/naesin-ko\/admin\/papers(?:\/|$)/.test(p)) {
+        const identity = await resolvePaperTeacher(req, env.TASK_PAPER_AUTH, koPapers(env, 'wb-naesin-ko-teacher-sessions'));
+        if (identity) {
+          if (req.method !== 'GET' && !isPaperTeacherOrigin(req)) return json(403, { error: '요청 출처를 확인해 주세요.' });
+          who = { admin: true, staffId: identity.staffId };
+        }
+      }
       if (!who) return json(401, { error: '로그인이 필요합니다.' });
 
       /* apps 게이트(기획서 D-6) — who 검증 직후 ★한 곳★. 모든 학생 라우트가 여기를 지난다.
          stu.apps == null → 재원생(전부 허용). 배열이면 그 목록만. 하루브레인 라우터에만 달면 외부 초6 토큰이 세 앱을 연다. */
       if (!who.admin) {
         const stuGate = await env.DB.get('student:' + who.code, 'json');
-        if (!allowedApp(stuGate, appOfPath(p))) return json(403, { error: '이 앱의 이용 대상이 아니에요.' });
+        if (!allowedApp(stuGate, isKoPaperPath(p)?'naesin-ko':appOfPath(p))) return json(403, { error: '이 앱의 이용 대상이 아니에요.' });
       }
       /* 토큰 재발급 — 승인 없이. 구 토큰은 만료 시각까지 그대로 유효하다(TTL 30일·refresh 없음이면 9/12 발급이 10/12에 반 전원 만료) */
       if (p === '/api/token/refresh' && req.method === 'POST') {
@@ -860,10 +884,9 @@ export default {
       if (p.startsWith('/api/naesin-ko/')) {
         const len = Number(req.headers.get('content-length') || 0);
         if (len > naesinKoBodyLimit(p)) return json(413, { error: '요청이 너무 커서 받을 수 없어요.' });
-        const out = await handleNaesinKo({
-          path: p, method: req.method, who, query: url.searchParams,
-          getBody: () => readJsonBody(req, naesinKoBodyLimit(p)), store: naesinKoStore(env),
-        });
+        const ctx = {path:p,method:req.method,who,query:url.searchParams,
+          getBody:()=>readJsonBody(req,naesinKoBodyLimit(p)),store:naesinKoStore(env)};
+        const out = isKoPaperPath(p) ? await handleKoPapers({...ctx,papers:koPapers(env)}) : await handleNaesinKo(ctx);
         return json(out.status, out.body);
       }
 
@@ -1184,6 +1207,7 @@ export default {
         await drop('naesinko:review:' + c);
         await drop('naesinko:exam:' + c);
         await drop('naesinko:overlay:' + c);
+        if (env.NAESIN_KO_PAPERS) await koPapers(env)('dropStudent',{student:c});
         /* 탐구브레인 — 풀이 기록(서술형 답안 포함)과 이 학생만의 시험 배정 */
         await drop('naesintg:state:' + c);
         await drop('naesintg:exam:' + c);

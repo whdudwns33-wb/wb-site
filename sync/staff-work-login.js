@@ -7,7 +7,16 @@ const TOKEN_RE = /^[a-f0-9]{64}$/;
 const PIN_ITERATIONS = 100000;
 const LOCK_MS = 5 * 60 * 1000;
 const MANAGER_INSPECTION_TTL_MS = 8 * 60 * 60 * 1000;
+const INITIAL_PIN = '0000';
+const INITIAL_TTL_MS = 3 * 24 * 60 * 60 * 1000;
+const LOGIN_ID_RE = /^[^\s\u0000-\u001f]{2,40}$/u;
 const textEncoder = new TextEncoder();
+
+export function staffLoginId(value) { return String(value || '').trim().normalize('NFC').toLowerCase(); }
+function taskManagerIdSet(env) {
+  return new Set([env.TASK_MANAGER_STAFF_IDS, env.TASK_MANAGER_STAFF_IDS_CONFIG]
+    .flatMap(value => String(value || '').split(',').map(id => id.trim())).filter(Boolean));
+}
 
 export function staffWorkLoginEnabled(env) {
   return String(env.WB_STAFF_WORK_LOGIN_ENABLED || '').toLowerCase() === 'true';
@@ -51,6 +60,61 @@ export function isRequired(env, auth, profile) {
     profile && Number(profile.login_enabled) === 1;
 }
 function configured(profile) { return !!profile && /^[a-f0-9]{64}$/.test(profile.pin_hash) && /^(?:[a-f0-9]{32}|[a-f0-9]{64})$/.test(profile.pin_salt); }
+export function isAllowedPaperTeacher(env, staffId) {
+  return typeof staffId === 'string' && SAFE_ID.test(staffId) &&
+    String(env.WB_KO_PAPER_TEACHER_IDS || '').split(',').some(id => id.trim() === staffId);
+}
+async function staffLoginProfile(env, loginId) {
+  return env.DB.prepare('SELECT p.*,l.must_change AS must_change,l.initial_expires_at AS initial_expires_at FROM staff_login_ids l ' +
+    'JOIN staff_private_profiles p ON p.app=l.app AND p.staff_id=l.staff_id WHERE l.app=? AND l.login_id=? LIMIT 1').bind('task', loginId).first();
+}
+async function readActivePaperStaff(env, staffId) {
+  const row = await env.DB.prepare('SELECT data FROM staff WHERE app=? AND id=? LIMIT 1').bind('task', staffId).first();
+  const data = row && parsed(row);
+  return data?.name && !data.deleted && data.active !== false ? data : null;
+}
+async function verifyStaffLoginPin(env, profile, pin, allow) {
+  if (!profile || !allow || !configured(profile) || !Number(profile.login_enabled) || taskManagerIdSet(env).has(String(profile.staff_id))) {
+    await deriveStaffPinHash(pin, '0'.repeat(32), env.WB_STAFF_PIN_PEPPER);
+    return 401;
+  }
+  // 같은 계정의 시도권을 두 로그인 경로에서 공유한다.
+  const staffId = String(profile.staff_id);
+  const attempt = await env.DB.prepare('UPDATE staff_login_ids SET failures=failures+1,' +
+    'locked=CASE WHEN failures+1>=5 THEN 1 ELSE 0 END,attempt_revision=attempt_revision+1 ' +
+    'WHERE app=? AND staff_id=? AND locked=0 RETURNING failures,attempt_revision').bind('task', staffId).first();
+  if (!attempt) return 423;
+  const candidate = await deriveStaffPinHash(pin, profile.pin_salt, env.WB_STAFF_PIN_PEPPER, Number(profile.pin_iterations));
+  if (!safeEqual(candidate, profile.pin_hash)) return 401;
+  await env.DB.prepare('UPDATE staff_login_ids SET failures=0,locked=0 WHERE app=? AND staff_id=? AND attempt_revision=?')
+    .bind('task', staffId, attempt.attempt_revision).run();
+  return 200;
+}
+
+export async function paperTeacherPinIsCurrent(env, staffId, revision) {
+  if (!staffWorkLoginEnabled(env) || !isAllowedPaperTeacher(env, staffId) || taskManagerIdSet(env).has(staffId)) return false;
+  const row = await env.DB.prepare('SELECT p.credential_revision,p.login_enabled,l.must_change FROM staff_login_ids l ' +
+    'JOIN staff_private_profiles p ON p.app=l.app AND p.staff_id=l.staff_id WHERE l.app=? AND l.staff_id=?').bind('task', staffId).first();
+  return Boolean(row && Number(row.credential_revision) === revision && Number(row.login_enabled) && !Number(row.must_change) && await readActivePaperStaff(env, staffId));
+}
+
+export async function verifyPaperTeacherPin(env, loginId, pin) {
+  if (!staffWorkLoginEnabled(env) || typeof env.WB_STAFF_PIN_PEPPER !== 'string' || env.WB_STAFF_PIN_PEPPER.length < 32) return { status: 503 };
+  if (typeof loginId !== 'string' || loginId.length > 64 || typeof pin !== 'string' || !PIN_RE.test(pin)) return { status: 400 };
+  const profile = await staffLoginProfile(env, staffLoginId(loginId));
+  const staffId = profile?.staff_id;
+  const staff = isAllowedPaperTeacher(env, staffId) && await readActivePaperStaff(env, staffId);
+  const status = await verifyStaffLoginPin(env, profile, pin, Boolean(staff));
+  if (status !== 200) return { status };
+  if (Number(profile.must_change)) return { status: 403 };
+  const revision = Number(profile.credential_revision);
+  if (!await paperTeacherPinIsCurrent(env, staffId, revision)) return { status: 401 };
+  return { status: 200, staffId, revision, name: staff.name };
+}
+async function readLoginRow(env, staffId) {
+  try { return await env.DB.prepare('SELECT * FROM staff_login_ids WHERE app=? AND staff_id=? LIMIT 1').bind('task', staffId).first(); }
+  catch { return null; } // 096 적용 전 설치에서도 기존 출근 로그인은 그대로 동작한다
+}
 async function readProfile(env, staffId) {
   return env.DB.prepare('SELECT * FROM staff_private_profiles WHERE app=? AND staff_id=? LIMIT 1').bind('task', staffId).first();
 }
@@ -246,6 +310,7 @@ export async function handleStaffWorkSession(env, app, body, origin, auth, json)
     if (!base.configured) return fail(json, origin, 'STAFF_WORK_PIN_NOT_CONFIGURED', '개인 비밀번호가 등록되지 않았습니다. 관리자에게 문의해 주세요');
     if (typeof env.WB_STAFF_PIN_PEPPER !== 'string' || env.WB_STAFF_PIN_PEPPER.length < 32) return unavailable(json, origin);
     if (!PIN_RE.test(String(body.pin || ''))) return fail(json, origin, 'STAFF_WORK_PIN_INVALID', '개인 비밀번호 숫자 4자리를 입력해 주세요', 400);
+    if (Number((await readLoginRow(env, auth.id) || {}).must_change)) return fail(json, origin, 'STAFF_LOGIN_CHANGE_REQUIRED', '처음 비밀번호 0000은 로그인 화면에서 새 4자리로 바꾼 뒤 사용해 주세요', 403);
 
     // 검증 전 시도권을 원자적으로 예약한다. 여러 기기에서 동시에 추측해도 5회를 넘겨 검증할 수 없다.
     const attempt = await env.DB.prepare('UPDATE staff_private_profiles SET ' +
@@ -288,6 +353,77 @@ export async function handleStaffWorkSession(env, app, body, origin, auth, json)
   } catch { return unavailable(json, origin); }
 }
 
+/**
+ * 아이디 + 4자리 PIN 로그인. 맞으면 이 기기를 그 직원 기기로 연결하고(QR과 같은 토큰) 출근 로그인까지 한다.
+ * 실패·잠금은 staff_login_ids 에서 출근 PIN과 따로 센다. 출근이 안 되면 방금 연결한 기기를 다시 끊는다.
+ * deps: previousTokenHash(staffId, hashes) · issueDeviceToken(staffId, previousHash, opts) → /exchange 응답 ·
+ * revokeDeviceToken(token) · revokeStoredToken(hash) · resolveAuth.
+ */
+export async function handleStaffLogin(env, app, body, origin, json, deps) {
+  const generic = () => fail(json, origin, 'STAFF_LOGIN_FAILED', '아이디 또는 비밀번호가 다릅니다', 401);
+  if (app !== 'task') return fail(json, origin, 'STAFF_WORK_APP_REQUIRED', '업무지시서에서만 사용할 수 있습니다', 400);
+  if (!['login', 'change_pin'].includes(body.action)) return fail(json, origin, 'STAFF_LOGIN_ACTION_INVALID', '요청 종류를 확인해 주세요', 400);
+  const loginId = staffLoginId(body.loginId), pin = String(body.pin || '');
+  if (!loginId || loginId.length > 64 || !PIN_RE.test(pin)) return fail(json, origin, 'STAFF_LOGIN_INVALID', '아이디와 비밀번호 숫자 4자리를 입력해 주세요', 400);
+  if (typeof env.WB_STAFF_PIN_PEPPER !== 'string' || env.WB_STAFF_PIN_PEPPER.length < 32) return unavailable(json, origin);
+  try {
+    const profile = await staffLoginProfile(env, loginId);
+    const staff = profile && await env.DB.prepare('SELECT data FROM staff WHERE app=? AND id=? LIMIT 1').bind('task', profile.staff_id).first();
+    const staffData = staff && parsed(staff);
+    const verified = await verifyStaffLoginPin(env, profile, pin, Boolean(staffData && !staffData.deleted));
+    if (verified === 423) return fail(json, origin, 'STAFF_LOGIN_LOCKED', '비밀번호를 5번 틀려 잠겼습니다. 관리자에게 잠금 풀기를 요청해 주세요', 423);
+    if (verified !== 200) return generic();
+    const staffId = String(profile.staff_id), now = Date.now();
+
+    let workPin = pin;
+    if (Number(profile.must_change)) {
+      if (now > Number(profile.initial_expires_at)) return fail(json, origin, 'STAFF_LOGIN_INITIAL_EXPIRED', '처음 비밀번호 0000은 3일이 지나 막혔습니다. 관리자에게 다시 설정을 요청해 주세요', 403);
+      if (body.action === 'login') return json({ ok: true, mustChange: true }, 200, origin);
+      const newPin = String(body.newPin || '');
+      if (!PIN_RE.test(newPin) || newPin === INITIAL_PIN) return fail(json, origin, 'STAFF_LOGIN_NEW_PIN_INVALID', '0000이 아닌 새 비밀번호 숫자 4자리를 정해 주세요', 400);
+      const salt = randomHex(16);
+      const [changed] = await env.DB.batch([
+        env.DB.prepare('UPDATE staff_private_profiles SET pin_salt=?,pin_hash=?,pin_iterations=?,' +
+          'credential_revision=credential_revision+1,failed_attempts=0,locked_until=0,updated_at=? WHERE app=? AND staff_id=? AND credential_revision=?')
+          .bind(salt, await deriveStaffPinHash(newPin, salt, env.WB_STAFF_PIN_PEPPER), PIN_ITERATIONS, now, 'task', staffId, profile.credential_revision),
+        env.DB.prepare('UPDATE staff_login_ids SET must_change=0,initial_expires_at=0,updated_at=? WHERE app=? AND staff_id=? AND must_change=1 ' +
+          'AND EXISTS (SELECT 1 FROM staff_private_profiles WHERE app=? AND staff_id=? AND credential_revision=? AND pin_salt=?)')
+          .bind(now, 'task', staffId, 'task', staffId, Number(profile.credential_revision) + 1, salt)
+      ]);
+      if (!Number(changed.meta && changed.meta.changes)) return fail(json, origin, 'STAFF_LOGIN_RETRY', '계정이 변경되었습니다. 다시 로그인해 주세요');
+      workPin = newPin;
+    } else if (body.action === 'change_pin') return fail(json, origin, 'STAFF_LOGIN_ACTION_INVALID', '이미 비밀번호를 바꾼 계정입니다', 400);
+
+    const hashes = Array.isArray(body.previousTokenHashes)
+      ? body.previousTokenHashes.filter(h => typeof h === 'string' && /^[a-f0-9]{64}$/.test(h)).slice(0, 10) : [];
+    // 같은 기기의 기존 연결은 출근까지 성공한 뒤에 끊는다(실패하면 기존 연결이 그대로 남는다).
+    const previousHash = await deps.previousTokenHash(staffId, hashes);
+    // 아이디·비밀번호를 맞힌 로그인은 기기 3대 한도에 막히지 않는다. 다른 기기는 끊지 않아 그 기기의 기록이 지워지지 않는다(2026-12-03 대표).
+    const exchanged = await deps.issueDeviceToken(staffId, previousHash, { keepPrevious: true, ignoreLimit: true });
+    if (!exchanged.ok) return exchanged;
+    const device = await exchanged.json();
+    try {
+      const personAuth = { mode: 'person', id: staffId, token: device.token };
+      const auth = await deps.resolveAuth(env, 'task', personAuth);
+      if (!auth || auth.scope !== 'own') { await deps.revokeDeviceToken(device.token); return unavailable(json, origin); }
+      // 로그인 = 출근. 출근 기록까지 끝나야 성공이고, 실패하면 방금 만든 기기 연결을 되돌린다.
+      const work = await handleStaffWorkSession(env, 'task', { action: 'login', pin: workPin, auth: personAuth }, origin, auth, json);
+      const workResult = await work.json();
+      if (!work.ok || !workResult.ok || (workResult.required && !(workResult.active && workResult.workSession))) {
+        await deps.revokeDeviceToken(device.token);
+        return json({ ok: false, code: workResult.code || 'STAFF_LOGIN_WORK_FAILED', error: workResult.error || '출근을 기록하지 못했습니다. 다시 로그인해 주세요' }, work.ok ? 409 : work.status, origin);
+      }
+      if (previousHash) await deps.revokeStoredToken(previousHash);
+      return json({ ok: true, staffId, token: device.token, expiresAt: device.expiresAt, authRole: 'staff',
+        workSession: workResult.workSession || '' }, 200, origin);
+    } catch (error) {
+      // 브라우저가 받지 못할 새 토큰이 3대 한도에 남지 않게 정리한다.
+      try { await deps.revokeDeviceToken(device.token); } catch (_) { /* 정리 실패도 503으로 알린다 */ }
+      throw error;
+    }
+  } catch { return unavailable(json, origin); }
+}
+
 function normalizePhone(value) {
   const digits = String(value || '').replace(/[\s()-]/g, '');
   if (!digits) return '';
@@ -299,15 +435,20 @@ export async function handleStaffProfile(env, app, body, origin, auth, json) {
   if (app !== 'task' || auth.scope !== 'all') return fail(json, origin, 'STAFF_PROFILE_ADMIN_REQUIRED', '관리자만 직원 연락처와 비밀번호를 관리할 수 있습니다', 403);
   try {
     if (body.action === 'list') {
-      const rows = await env.DB.prepare('SELECT s.id,s.data,p.phone,p.login_enabled,p.pin_hash,p.pin_salt,p.credential_revision ' +
-        'FROM staff s LEFT JOIN staff_private_profiles p ON p.app=s.app AND p.staff_id=s.id WHERE s.app=?').bind('task').all();
+      const rows = await env.DB.prepare('SELECT s.id,s.data,p.phone,p.login_enabled,p.pin_hash,p.pin_salt,p.credential_revision,' +
+        'l.login_id,l.must_change,l.initial_expires_at,l.locked AS login_locked ' +
+        'FROM staff s LEFT JOIN staff_private_profiles p ON p.app=s.app AND p.staff_id=s.id ' +
+        'LEFT JOIN staff_login_ids l ON l.app=s.app AND l.staff_id=s.id WHERE s.app=?').bind('task').all();
       const profiles = (rows.results || []).filter(r => { const d = parsed(r); return d && !d.deleted; }).map(r => ({
         staffId: r.id, staffName: String(parsed(r).name || ''), phone: r.phone || '', loginEnabled: Number(r.login_enabled) === 1,
-        configured: configured(r), revision: Number(r.credential_revision || 0)
+        configured: configured(r), revision: Number(r.credential_revision || 0),
+        loginId: String(r.login_id || ''), suggestedLoginId: staffLoginId('wb' + String(parsed(r).name || '').replace(/\s+/g, '')),
+        mustChange: Number(r.must_change) === 1, initialExpiresAt: Number(r.initial_expires_at || 0),
+        locked: Number(r.login_locked) === 1, manager: taskManagerIdSet(env).has(String(r.id))
       }));
       return json({ ok: true, profiles }, 200, origin);
     }
-    if (!['update', 'reset_pin'].includes(body.action) || !SAFE_ID.test(String(body.staffId || ''))) {
+    if (!['update', 'reset_pin', 'set_login', 'unlock'].includes(body.action) || !SAFE_ID.test(String(body.staffId || ''))) {
       return fail(json, origin, 'STAFF_PROFILE_INVALID', '직원과 요청 종류를 확인해 주세요', 400);
     }
     const staffId = String(body.staffId);
@@ -322,7 +463,38 @@ export async function handleStaffProfile(env, app, body, origin, auth, json) {
     let enabled = Number(current && current.login_enabled || 0);
     let salt = current && current.pin_salt || '';
     let pinHash = current && current.pin_hash || '';
-    if (body.action === 'update') {
+    const loginRow = await readLoginRow(env, staffId);
+    let loginId = String(loginRow && loginRow.login_id || '');
+    let mustChange = Number(loginRow && loginRow.must_change || 0);
+    let initialExpiresAt = Number(loginRow && loginRow.initial_expires_at || 0);
+    const now = Date.now();
+    const startInitial = () => { // PIN이 없거나 지금 PIN이 0000인 직원만 0000으로 시작해 3일 안에 바꾸게 한다
+      salt = randomHex(16); mustChange = 1; initialExpiresAt = now + INITIAL_TTL_MS;
+      return deriveStaffPinHash(INITIAL_PIN, salt, env.WB_STAFF_PIN_PEPPER);
+    };
+    if (body.action === 'unlock') {
+      // 아이디 로그인 잠금만 푼다. 비밀번호·출근 세션은 그대로 둔다.
+      await env.DB.prepare('UPDATE staff_login_ids SET failures=0,locked=0,attempt_revision=attempt_revision+1,updated_at=? ' +
+        'WHERE app=? AND staff_id=?').bind(now, 'task', staffId).run();
+      return json({ ok: true, staffId, revision }, 200, origin);
+    }
+    if (body.action === 'set_login') {
+      if (taskManagerIdSet(env).has(staffId)) return fail(json, origin, 'STAFF_PROFILE_MANAGER_LOGIN', '관리 담당자는 관리자 아이디로 로그인합니다. 직원 아이디를 만들지 않습니다', 400);
+      loginId = staffLoginId(body.loginId || 'wb' + String(parsed(staff).name || '').replace(/\s+/g, ''));
+      if (!LOGIN_ID_RE.test(loginId)) return fail(json, origin, 'STAFF_PROFILE_LOGIN_INVALID', '아이디는 띄어쓰기 없이 2~40자로 정해 주세요', 400);
+      const taken = await env.DB.prepare('SELECT staff_id FROM staff_login_ids WHERE app=? AND login_id=? AND staff_id<>? LIMIT 1').bind('task', loginId, staffId).first();
+      let adminTaken = null;
+      try {
+        adminTaken = await env.DB.prepare('SELECT login_id FROM task_director_account WHERE login_id=? UNION SELECT login_id FROM task_manager_accounts WHERE login_id=? LIMIT 1').bind(loginId, loginId).first();
+      } catch { adminTaken = null; } // 관리자 계정 표가 없는 설치
+      if (taken || adminTaken) return fail(json, origin, 'STAFF_PROFILE_LOGIN_TAKEN', '이미 쓰는 아이디입니다. 다른 아이디를 정해 주세요');
+      if (typeof env.WB_STAFF_PIN_PEPPER !== 'string' || env.WB_STAFF_PIN_PEPPER.length < 32) return unavailable(json, origin);
+      // PIN이 없거나 지금 PIN이 0000이면 처음 비밀번호로 보고 3일 안에 바꾸게 한다.
+      const initialNow = configured(current) && !loginRow && safeEqual(
+        await deriveStaffPinHash(INITIAL_PIN, current.pin_salt, env.WB_STAFF_PIN_PEPPER, Number(current.pin_iterations)), current.pin_hash);
+      if (!configured(current) || initialNow) pinHash = await startInitial();
+      enabled = 1;
+    } else if (body.action === 'update') {
       phone = normalizePhone(body.phone);
       if (phone === null) return fail(json, origin, 'STAFF_PROFILE_PHONE_INVALID', '올바른 휴대폰 번호를 입력해 주세요', 400);
       if (body.loginEnabled !== undefined) {
@@ -331,18 +503,34 @@ export async function handleStaffProfile(env, app, body, origin, auth, json) {
       }
     } else {
       if (!PIN_RE.test(String(body.pin || ''))) return fail(json, origin, 'STAFF_PROFILE_PIN_INVALID', '새 비밀번호는 숫자 4자리로 입력해 주세요', 400);
-      salt = randomHex(16);
-      pinHash = await deriveStaffPinHash(String(body.pin), salt, env.WB_STAFF_PIN_PEPPER);
+      if (String(body.pin) === INITIAL_PIN && !loginRow) return fail(json, origin, 'STAFF_PROFILE_LOGIN_REQUIRED', '0000으로 재설정하려면 로그인 아이디를 먼저 만들어 주세요', 400);
+      if (String(body.pin) === INITIAL_PIN) pinHash = await startInitial();
+      else {
+        salt = randomHex(16); mustChange = 0; initialExpiresAt = 0;
+        pinHash = await deriveStaffPinHash(String(body.pin), salt, env.WB_STAFF_PIN_PEPPER);
+      }
     }
-    const now = Date.now();
-    const result = await env.DB.prepare('INSERT INTO staff_private_profiles ' +
+    const profileWrite = env.DB.prepare('INSERT INTO staff_private_profiles ' +
       '(app,staff_id,phone,login_enabled,pin_salt,pin_hash,pin_iterations,credential_revision,updated_at) VALUES(?,?,?,?,?,?,?,?,?) ' +
       'ON CONFLICT(app,staff_id) DO UPDATE SET phone=excluded.phone,login_enabled=excluded.login_enabled,pin_salt=excluded.pin_salt,' +
       'pin_hash=excluded.pin_hash,pin_iterations=excluded.pin_iterations,credential_revision=excluded.credential_revision,' +
       'failed_attempts=0,locked_until=0,attempt_revision=staff_private_profiles.attempt_revision+1,updated_at=excluded.updated_at ' +
       'WHERE staff_private_profiles.credential_revision=?')
-      .bind('task', staffId, phone, enabled, salt, pinHash, PIN_ITERATIONS, revision + 1, now, revision).run();
+      .bind('task', staffId, phone, enabled, salt, pinHash, PIN_ITERATIONS, revision + 1, now, revision);
+    const writes = [profileWrite];
+    if (body.action === 'set_login' || (loginRow && body.action === 'reset_pin')) {
+      // PIN과 처음 비밀번호 상태를 한 번에 저장한다. 위 PIN 쓰기가 성공했을 때만 반영된다.
+      writes.push(env.DB.prepare('INSERT INTO staff_login_ids(app,staff_id,login_id,must_change,initial_expires_at,updated_at) ' +
+        'SELECT ?,?,?,?,?,? WHERE changes()=1 AND EXISTS (SELECT 1 FROM staff_private_profiles WHERE app=? AND staff_id=? AND credential_revision=?) ' +
+        'ON CONFLICT(app,staff_id) DO UPDATE SET login_id=excluded.login_id,must_change=excluded.must_change,' +
+        'initial_expires_at=excluded.initial_expires_at,updated_at=excluded.updated_at' +
+        (body.action === 'reset_pin' ? ',failures=0,locked=0,attempt_revision=staff_login_ids.attempt_revision+1' : ''))
+        .bind('task', staffId, loginId, mustChange, initialExpiresAt, now, 'task', staffId, revision + 1));
+    }
+    // changes()=1: 바로 앞 PIN 쓰기가 이 배치에서 성공했을 때만 아이디 상태를 쓴다(같은 리비전 동시 요청 방지).
+    const [result, loginWrite] = await env.DB.batch(writes);
     if (!Number(result.meta && result.meta.changes)) return fail(json, origin, 'STAFF_PROFILE_CONFLICT', '다른 화면에서 직원 정보가 변경되었습니다. 다시 열어 주세요');
-    return json({ ok: true, staffId, phone, loginEnabled: !!enabled, configured: !!pinHash, revision: revision + 1 }, 200, origin);
+    if (loginWrite && !Number(loginWrite.meta && loginWrite.meta.changes)) return unavailable(json, origin);
+    return json({ ok: true, staffId, phone, loginEnabled: !!enabled, configured: !!pinHash, revision: revision + 1, loginId, mustChange: !!mustChange }, 200, origin);
   } catch { return unavailable(json, origin); }
 }

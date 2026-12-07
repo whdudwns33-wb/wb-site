@@ -72,6 +72,7 @@ HubSpot에 **새 연락처를 생성**하려면 [이름 또는 이메일이 필�
 - **반영 큐**(원장 CRM 규칙 P4-A/B): 리드가 바뀌면 서버가 `contact`(연락처 속성) 줄을, 단계가 바뀌면 `deal`(딜 단계) 줄을, 기록이 생기면 `note`(노트) 줄을 만든다. 같은 리드의 같은 종류는 한 줄로 합쳐진다.
   **수동 모드**에서는 빠른 입력 자동 승인 설정을 쓰고 기존 딜 단계 전이는 원장이 승인한다. 승인한 검토 줄의 단계가 다시 바뀌면 승인 대기로 돌아간다. **자동 모드**에서는 이후 새 연락처·딜·노트 줄을 자동 승인하지만, 켜기 전에 남은 승인 대기 줄은 자동 승인하지 않는다(그 줄에 새 변경이 합쳐져도 대기를 유지). 리드가 다른 파이프라인으로 옮겨지면 옛 파이프라인의 열린 딜 줄은 반려된다. 승인된 줄은 [지금 반영] 또는 크론이 보내며, 먼저 생긴 승인 대기·실패가 있으면 같은 고객의 뒤 작업도 기다린다.
 - **검사 여정 → 학원 등록**으로 넘기면 검사 여정 딜은 성사로 닫히고 학원 등록 딜이 트라이얼로 생긴다(큐 두 줄).
+- **수동 승인과 다시 시도**. 원장 화면은 `GET /api/hubspot/queue?status=pending`으로 승인 대기와 재검토 전체를 읽는다. 나머지 상태는 각각 최근 200건을 읽는다. 대기 항목의 `preview.writes`는 HubSpot 연락처·딜의 생성/수정과 노트 생성에 쓰는 속성을 담는다. 연락처나 딜의 생성 여부는 실제 연결 상태에 따라 결정된다. `POST /api/hubspot/queue`의 `approve`와 `approveAll`은 화면에 표시된 `items: [{id, version}]`를 받으며, 화면은 전체 승인 요청을 묶음으로 보낸다. 최신 판만 승인하고 바뀐 건수(`stale`)를 표시한다. 승인 뒤 매핑이나 사용 가능한 속성이 바뀌거나 기존 수동 승인에 전송 속성이 없으면 반영 전에 재검토로 돌린다. 실패한 항목의 [다시 시도]는 승인 당시의 값을 사용하며, 현재 검토값과 다르면 최신값으로 다시 승인받는다.
 - **가져오기**: `lastmodifieddate` 기준 변경분 연락처(+연결된 딜)를 리드로 읽는다. 기존 연락처 연결표·`wb_crm_lead_id`로 연결하며, 새 리드는 `hs_<연락처 ID>`를 쓴다. 우리 쪽 승인 대기·반영 대기·실패 큐가 있으면 덮지 않고 **다음 가져오기 때 ID로 다시 읽는다**(커서와 별도). 원장이 지운 리드는 되살리지 않고, 이름에 전화 패턴이 섞인 연락처는 들여오지 않는다. 기록·팔로업·메모는 건드리지 않는다.
 - **중복 방지**: 연락처를 만들기 전에 이메일(첫 그룹)·전화(계산 속성 `hs_searchable_calculated_*` 숫자 + 우리 표기)로 찾는다. 같은 연락처가 이미 다른 리드에 연결돼 있으면 가로채지 않고 큐에 `LINKED` 실패로 남긴다(원장이 두 리드를 합치거나 전화를 바꾼다).
 - **속성**: 표준(이름·전화·이메일·lifecyclestage=customer 는 성사 때만) + WB 사용자 속성 `wb_source_channel`(선택지에 `파트너` 보강)·`wb_academy_status`·`wb_credit_balance`·`wb_referrer_contact_id`·`wb_retest_due_date`·`wb_inspection_type`·`wb_inspection_date`·`wb_child_name`·`wb_child_birth`·`wb_child_grade`·`wb_consult_date`·`wb_lost_reason`·`wb_crm_lead_id`·`wb_partner`. 포털에 없는 속성은 만들기 전까지 보내지 않는다.
@@ -118,6 +119,7 @@ HubSpot에 **새 연락처를 생성**하려면 [이름 또는 이메일이 필�
 | `POST /api/partner/link-exchange` · `GET /api/partner/me` · `GET\|POST /api/partner/referrals` · `POST /api/partner/referrals/<id>/status` · `POST /api/partner/logout` | 파트너 토큰 | 포털(`partner-api.mjs`). 파트너 토큰으로는 다른 `/api/*` 가 열리지 않고, 직원 토큰으로는 `/api/partner/*` 가 열리지 않는다 |
 | `GET /api/export` | 원장 | 전체 백업 JSON(토큰 없음) |
 | `GET /api/portal/link?leadId=` · `POST /api/portal/link {leadId,familyId,expectedUpdatedAt}` · `POST /api/portal/refresh {leadId,expectedUpdatedAt}` | 조회·갱신 직원, 연결 변경 원장 | 센터앱 고객번호 연결과 읽기 전용 요약. 연결은 버전 필수(신규 0), 새 번호 연결 시 이전 요약을 비움 |
+| `POST /api/integrations/mungil/booking` | 문길 전용 Bearer 키 | 버전이 있는 예약·취소 한 건. 수신 결과는 §13 참고 |
 
 동기화 실행 결과를 정상적으로 반환하면 일부 보류가 있어도 `ok:true`이며 실제 처리 상태는 `automation.error`와 `lastResult`로 판단한다. 보류·실패가 있으면 이전 `lastSuccessAt`을 유지한다. 인증·입력·활성화 조건 거절은 별도 오류 응답이다.
 
@@ -215,3 +217,17 @@ Windows 작업 `WB_Salesdesk_Server`·`WB_Salesdesk_Tunnel`은 사용자 로그�
 검증: `node scripts/check.mjs --only crm` 및 전체 검사. 가상 API 테스트는 아이디 누락/오류·원본 비밀번호 거절·Bearer 전달·쿠키 제외·고정 원본·호스트/Origin·파일 차단·본문 상한·실패 메시지·시도 제한을 확인한다. 실제 공개 후 HTTPS 화면/health와 비인증 고객 조회 401을 확인한다. 성공 로그인은 원장이 화면에서 직접 입력해 확인한다. PC 전원·인터넷·Windows 사용자 로그인이 필요하며 PC가 꺼져도 기존 Worker 주소는 쓸 수 있다.
 
 Cloudflare 설정 근거: [공식 로컬 터널 생성 가이드](https://developers.cloudflare.com/tunnel/features/locally-managed-tunnels/create-local-tunnel/), [ingress 설정](https://developers.cloudflare.com/tunnel/features/locally-managed-tunnels/configuration-file/).
+
+## 13. 문길 예약 받기
+
+문길은 `Authorization: Bearer <문길 전용 키>`와 `Content-Type: application/json`으로 Worker에 8 KiB 이내의 JSON 객체 한 건을 보낸다. 예약은 `portal_payload`에 필수 `version`을 더한다. `ref`는 `mungil-<번호>`, `bookedAt`은 한국 시각 `YYYY-MM-DDTHH:MM[:SS]`로 보낸다. 취소 본문에는 `ref`, `status: "cancelled"`, `version`을 보낸다. 예약금·환불·플랫폼 예약번호도 본문에 포함할 수 있다.
+
+- `version`은 참조별로 1부터 시작하는 양의 안전 정수다. 문길이 해당 예약을 변경할 때 1을 더하고, 재전송에는 같은 버전을 쓴다. 수신기가 보관한 최고 버전 이하의 유효 요청은 `{ok:true, stale:true}`로 응답한다. 연결 전에 도착한 취소도 버전을 저장하고 `leadId: null`을 반환한다. 이후 더 높은 버전으로 예약할 수 있다.
+- 새 참조는 전화 숫자가 같고 정규화한 학생 이름이 같은 열린 리드에 붙인다. 양쪽에 생년월일이 있으면 날짜도 같아야 한다. 일치 후보 중에는 생년월일이 확인된 리드와 최근 수정한 리드를 우선한다. 기존 리드의 아이 정보는 보존한다. 전화만 겹치면 새 리드를 만들고 활동과 응답의 `possibleDuplicates`에 후보 ID를 남긴다. 전화가 비어 있으면 참조로만 연결한다. 유효 요청의 응답은 `{ok, leadId, merged}`이며 `merged`는 최초 연결 때 기존 리드를 사용했는지 뜻한다.
+- 취소는 받은 참조의 예약만 취소한다. 남은 예약이 있으면 리드 단계를 유지하며, 가장 최근에 받은 유효 예약을 상세에 표시한다. 모두 취소되면 검사 여정은 미성사로 표시한다. 학원 등록 여정까지 진행한 고객은 취소 활동과 예약 상태를 기록한다.
+- 고객 상세에는 문의 경로의 한글 이름을 먼저 표시하고 원문 코드도 남긴다. 목록은 전화 → 센터폰, 지인 소개 → 지인추천, 카카오·네이버·방문·나머지 → 기타로 표시한다. 파트너 연결 고객은 파트너 분류를 유지한다. `attention`은 공통 검사 종류의 ‘주의력’으로 저장한다.
+- 문길 고객의 신규문의·연락완료·예약확정 단계는 문길이 관리한다. HubSpot 가져오기도 이 세 단계로 이동시키거나 CRM 검사일·검사 종류를 덮지 않는다. 검사완료 이후의 단계 변경은 기존 흐름을 따른다.
+- 문길 수신은 HubSpot 큐를 새로 만들지 않는다. 기존 큐는 승인 시점의 값을 보내며, 문길 예약으로 리드 정보가 바뀌면 승인된 큐는 다시 승인 대기로 돌아간다. 승인 당시 값이 없는 기존 큐도 실행 시 재검토를 기다린다. 센터앱 연결 고객의 HubSpot 보류 규칙을 유지한다. 실제 전송에 앞서 허브스팟 탭의 속성 만들기 기능으로 기존 `wb_inspection_type`에 ‘주의력’ 선택지를 추가할 수 있다.
+- `401`은 키 오류·만료, `400/413/415`는 본문 교정, `409 LEAD_DELETED`는 삭제된 고객 확인, `503`은 같은 버전으로 재시도할 대상이다.
+
+키는 `node crm/mungil-key-cli.mjs <발급SQL 파일> [키 파일]`로 만든다. 두 파일은 새 경로에 0600 권한으로 생성되며 키 파일을 생략하면 원문은 표준출력에 한 번 나온다. SQL에는 90일 만료와 해시만 있다. `004_mcp_keys.sql`이 적용된 D1에 발급 SQL을 적용한 뒤 키 파일을 문길의 보호된 설정으로 전달한다. 폐기할 때는 발급 ID와 `owner='mungil'`로 대상을 한정해 `wb_mcp_keys.revoked_at`에 현재 Unix 밀리초를 기록한다. 예약 참조와 HubSpot 승인 스냅숏의 마이그레이션은 각각 `005_mungil_bookings.sql`, `006_hubspot_approvals.sql`이다.
