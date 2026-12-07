@@ -26,6 +26,7 @@
 import fs from 'node:fs';
 import { get } from './net-get.mjs';
 import { shellGroups, shellReport } from './shell-detect.mjs';
+import { maintenanceNotice, maintenanceNote } from './maint-detect.mjs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
@@ -195,9 +196,15 @@ function judge(it, r) {
      섞여 신호가 흐려졌다. 파일이 진짜 PDF 이고 알맹이가 있을 만큼 크면 통과로 본다. */
   const isPdf = /^%PDF-/.test(r.html.slice(0, 8)) || (/\.pdf($|\?)/i.test(it.url) && r.html.length > 50000);
 
+  /* 점검 안내를 404 로 내주는 누리집이 있다. 2026-12-07 museum.go.kr 네 자리가 그래서
+     「없는 페이지」로 떴고, ✗ 는 루틴에서 「교체하라」는 신호라 멀쩡한 주소를 갈아 끼울 참이었다.
+     이미 뽑아 둔 txt 를 넘겨 본문을 두 번 긁지 않는다. */
+  const maint = maintenanceNotice(r.html, { textOf: () => txt });
+
   let verdict, note;
   if (shape) { verdict = 'bad'; note = shape; }
   else if (r.failed || n === 0) { verdict = 'warn'; note = '응답 없음 — 사람이 직접 열어 보세요'; }
+  else if (maint) { verdict = 'warn'; note = maintenanceNote(maint); }
   else if ([400, 404, 410].includes(n)) { verdict = 'bad'; note = '없는 페이지'; }
   else if (isPdf) {
     const kb = Math.round(r.html.length / 1024);

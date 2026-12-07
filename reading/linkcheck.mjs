@@ -6,6 +6,7 @@
    종료 코드: 죽은 링크(bad)가 있으면 1, 없으면 0. curl 사용(프록시 환경 호환). */
 import fs from 'node:fs';
 import { curlGet, get } from './net-get.mjs';
+import { maintenanceNotice, maintenanceNote } from './maint-detect.mjs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
@@ -73,6 +74,21 @@ if (rescued.length) {
   process.stderr.write(`curl 이 막혀 다른 길로 확인한 것 ${rescued.length}건 — 링크는 살아 있다\n`);
 }
 
+/* 3차: 깨짐으로 뜬 것만 본문을 받아 본다 — 점검 안내를 404 로 내주는 누리집이 있다.
+ * 2026-12-07 museum.go.kr 네 자리가 전산실 공사 안내를 404 와 함께 내줬다. 상태 코드로는
+ * 「없는 페이지」와 구별되지 않고, 깨짐은 루틴에서 「대체 링크로 교체하라」는 신호다. */
+const broken = results.filter(r => r.verdict === 'bad');
+if (broken.length) {
+  process.stderr.write(`깨짐 ${broken.length}건 — 점검 안내인지 본문을 확인합니다\n`);
+  for (const r of broken) {
+    const got = await get(target(r), { secs: 25, tries: 1, body: true });
+    const m = maintenanceNotice(got.html);
+    if (m) { r.verdict = 'warn'; r.maint = maintenanceNote(m); }
+  }
+  const n = broken.filter(r => r.maint).length;
+  if (n) process.stderr.write(`그 가운데 ${n}건은 점검 중인 누리집이다 — 주소를 바꾸지 않는다\n`);
+}
+
 const bad = results.filter(r => r.verdict === 'bad');
 const warn = results.filter(r => r.verdict === 'warn');
 const blocked = results.filter(r => r.verdict === 'blocked');
@@ -81,6 +97,7 @@ console.log(`\n총 ${results.length}개 링크 — 정상 ${ok} · 봇 차단 ${
 const tag = { bad: '✕ 깨짐', warn: '⚠ 확인', blocked: '· 봇차단' };
 for (const r of [...bad, ...warn, ...blocked]) {
   console.log(`[${tag[r.verdict]}] (${r.code}) ${r.kind} · ${r.id} · ${r.title}\n        ${r.url}`);
+  if (r.maint) console.log(`        ${r.maint}`);
 }
 if (blocked.length && !bad.length && !warn.length)
   console.log('\n봇 차단은 사람이 브라우저로 열면 정상입니다 — 조치 불필요.');
