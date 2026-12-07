@@ -3,7 +3,7 @@
  *
  * 망을 쓰지 않는다. 지면 모양을 흉내 낸 HTML 조각으로 「짧은 줄을 남기는 규칙」을 잰다 —
  * 그 규칙이 무너져서 W41·W44 에 두 번 사고가 났다. */
-import { htmlToText, decode, links } from './extract-source.mjs';
+import { htmlToText, decode, links, fetchPage } from './extract-source.mjs';
 
 let fail = 0;
 const ok = (c, what) => { if (!c) { console.error('X', what); fail++; } };
@@ -121,6 +121,49 @@ ok(decode('&unknownent;') === '&unknownent;', '모르는 엔티티는 그대로'
   noLine(found.map((f) => f.href).join('\n'), 'artclList', '패턴에 안 맞는 주소는 안 뽑는다');
   noLine(found.map((f) => f.title).join('\n'), '섬네일', '같은 주소를 두 번 걸어 둔 줄은 한 번만');
   noLine(found.map((f) => f.title).join('\n'), '짧음', '네 자 미만 제목은 글 제목이 아니다');
+}
+
+/* fetchPage — 받는 길. 가짜 전송기를 넣어 망을 타지 않는다.
+   2026-12-07 에 손으로 부르던 fetch 를 net-get 으로 바꿨다. 그때 지키려던 것을 못박아 둔다. */
+{
+  const fake = (seq) => {
+    const calls = [];
+    const get = async (url, o) => { calls.push({ url, o }); return seq[Math.min(calls.length - 1, seq.length - 1)]; };
+    return { get, calls, sleep: async () => {} };
+  };
+
+  const a = fake([{ code: '200', html: '<p>본문</p>', via: 'curl' }]);
+  ok((await fetchPage('http://x', 4, a)) === '<p>본문</p>', 'fetchPage 200 이면 지면을 돌려준다');
+  ok(a.calls.length === 1, '한 번에 받으면 더 묻지 않는다');
+  ok(a.calls[0].o.body === true, '본문을 달라고 한다');
+
+  /* 4xx 는 서버의 대답이므로 더 묻지 않는다 — 옛 코드는 네 번 물었다 */
+  const b = fake([{ code: '404', html: '<title>오류</title><body>페이지를 찾을 수 없습니다</body>', via: 'curl' }]);
+  let err = '';
+  try { await fetchPage('http://x', 4, b); } catch (e) { err = e.message; }
+  ok(/404/.test(err), '404 는 오류로 알린다: ' + err);
+  ok(b.calls.length === 1, '4xx 는 다시 묻지 않는다 (' + b.calls.length + '번 물었다)');
+
+  /* 404 로 오는 점검 안내는 「주소를 바꾸지 말라」고 알려 준다 — museum.go.kr 이 그랬다 */
+  const maint = '<title>누리집 서비스 일시 중단 안내</title><body><p>전산실 내부 공사로 인하여 서비스가 일시 중지되오니</p>' +
+    '<li>· 작업시간 2026년 12월 07일(월) 오후 3시</li></body>';
+  const c = fake([{ code: '404', html: maint, via: 'curl' }]);
+  err = '';
+  try { await fetchPage('http://x', 4, c); } catch (e) { err = e.message; }
+  ok(/점검 중인 누리집/.test(err), '점검 안내를 알아본다: ' + err);
+  ok(/주소를 바꾸지 말고/.test(err), '기다리라고 적는다');
+  ok(/작업시간/.test(err), '작업시간을 실어 준다');
+
+  /* 5xx·000 은 순간 장애일 수 있어 다시 묻는다 */
+  const d = fake([{ code: '503', html: '', via: 'curl' }, { code: '200', html: '<p>늦게 왔다</p>', via: 'fetch' }]);
+  ok((await fetchPage('http://x', 4, d)) === '<p>늦게 왔다</p>', '503 뒤 200 이면 그것을 쓴다');
+  ok(d.calls.length === 2, '503 은 한 번 더 묻는다');
+
+  const e2 = fake([{ code: '000', html: '', via: 'none' }]);
+  err = '';
+  try { await fetchPage('http://x', 3, e2); } catch (e) { err = e.message; }
+  ok(/응답 없음/.test(err), '000 은 「응답 없음」으로 적는다: ' + err);
+  ok(e2.calls.length === 3, '000 은 tries 만큼 묻는다 (' + e2.calls.length + ')');
 }
 
 if (fail) { console.error(`\nFAIL — ${fail}건`); process.exit(1); }
