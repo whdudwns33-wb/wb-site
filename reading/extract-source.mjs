@@ -19,6 +19,8 @@
  * 정부 누리집은 간헐적으로 끊기니 재시도한다. 끊긴다고 다른 주소로 바꿔 적지 않는다. */
 
 import fs from 'node:fs';
+import { get as netGet } from './net-get.mjs';
+import { maintenanceNotice } from './maint-detect.mjs';
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/128.0 Safari/537.36';
 
@@ -63,18 +65,34 @@ export function decode(s) {
     .replace(/&([a-z]+);/gi, (m, n) => (ENT[n.toLowerCase()] ?? m));
 }
 
-export async function fetchPage(url, tries = 4) {
+/* 받는 길은 net-get 하나로 모은다. 손으로 fetch 를 부르던 것을 2026-12-07 에 바꿨고,
+ * 두 가지를 같이 얻었다.
+ *   ① **지면이 <meta> 에만 적어 둔 charset 을 풀어 준다.** r.text() 는 HTTP 헤더만 보므로
+ *      www.kribb.re.kr 같은 EUC-KR 지면이 깨져 나왔다(W48 스캔에서 한글이 깨졌다).
+ *   ② **프록시가 터널을 닫아 curl 이 000 일 때 다른 길로 한 번 더 묻는다.**
+ *
+ * 다시 묻는 기준은 상태 코드다. 4xx 는 서버가 「없다」고 대답한 것이라 더 물어도 같지만,
+ * 5xx·000 은 순간 장애일 수 있어 넉넉히 다시 묻는다(정부 누리집이 자주 그렇다).
+ * 단 4xx 가운데 점검 안내 지면은 따로 알려 준다 — 주소를 갈아 끼우지 말고 기다려야 한다.
+ *
+ * get·sleep 을 주입할 수 있게 열어 둔 것은 검사가 망을 타지 않기 위해서다. */
+export async function fetchPage(url, tries = 4, opts = {}) {
+  const { get = netGet, sleep = (ms) => new Promise((z) => setTimeout(z, ms)) } = opts;
   let last = '';
   for (let i = 1; i <= tries; i++) {
-    try {
-      const r = await fetch(url, {
-        headers: { 'user-agent': UA, 'accept-language': 'ko-KR,ko;q=0.9' },
-        signal: AbortSignal.timeout(45000)
-      });
-      if (r.ok) return await r.text();
-      last = String(r.status);
-    } catch (e) { last = e.name === 'TimeoutError' ? '시간 초과' : e.message; }
-    if (i < tries) await new Promise((r) => setTimeout(r, i * 3000));
+    const r = await get(url, { secs: 45, body: true, tries: 2, gap: 2500 });
+    const n = parseInt(r.code, 10) || 0;
+    if (n >= 200 && n < 400 && r.html) return r.html;
+    last = r.code === '000' ? '응답 없음' : String(r.code);
+    if (n >= 400 && n < 500) {
+      const m = maintenanceNotice(r.html);
+      if (m) {
+        throw new Error(`점검 중인 누리집이다 (${r.code}) — 주소를 바꾸지 말고 공사가 끝난 뒤 다시 받는다` +
+          (m.window ? ` (작업시간 ${m.window})` : '') + ` — ${url}`);
+      }
+      break;
+    }
+    if (i < tries) await sleep(i * 3000);
   }
   throw new Error(`받지 못했다 (${last}) — ${url}`);
 }
