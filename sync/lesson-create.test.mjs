@@ -1493,3 +1493,31 @@ test('route is wired and no Solapi send code is introduced', () => {
   assert.match(worker, /\/lesson-create-batch/);
   assert.doesNotMatch(source, /api\.solapi\.com|SOLAPI_SECRET|phone|recipient/i);
 });
+
+test('exact same-assignment edit keeps an existing non-overlapping Friday lesson and both memo keys', async () => {
+  const db = new FakeDB();
+  const slotsOn = (days, startTime = '15:30', endTime = '16:20') => [{ days, startTime, endTime, lessonHours: '1T' }];
+  const active = await buildLessonTask(assignedLesson({scheduleSlots:slotsOn([2])}), 'teacher-1', 'admin', 100);
+  const friday = await buildLessonTask(assignedLesson({scheduleSlots:slotsOn([5])}), 'teacher-1', 'admin', 101);
+  active.id = 'fixture-tuesday';
+  seed(db,active); seed(db,friday);
+  for (const [task,date] of [[active,'2026-08-25'],[friday,'2026-08-28']]){
+    const key = task.id+'|'+date;
+    db.checks.set(key,{owner:'teacher-1',data:JSON.stringify({taskId:task.id,date,note:'기록 보존'}),updatedAt:201,srvAt:201});
+  }
+  const original = new Map(db.checks);
+  const fridayBefore = db.tasks.get(friday.id);
+  const request = {staffId:'teacher-1',sourceTaskId:active.id,expectedRevision:1,effectiveDate:'2026-09-01',
+    lesson:assignedLesson({scheduleSlots:slotsOn([2,4])})};
+  const result = await call(db,request,{scope:'all',role:'admin'});
+  assert.equal(result.response.status,200);
+  assert.equal(result.data.task.id,active.id);
+  assert.equal(db.tasks.size,2);
+  assert.deepEqual(db.tasks.get(friday.id),fridayBefore);
+  assert.deepEqual(db.checks,original);
+  const conflict = await call(db,{...request,expectedRevision:2,
+    lesson:assignedLesson({scheduleSlots:slotsOn([2,4,5])})},{scope:'all',role:'admin'});
+  assert.equal(conflict.response.status,409);
+  assert.equal(conflict.data.code,'STUDENT_SCHEDULE_CONFLICT');
+  assert.deepEqual(db.tasks.get(friday.id),fridayBefore);
+});
