@@ -297,12 +297,15 @@ test('cards expose direct scheduling and completion actions', () => {
 test('보강없음 확인창은 학생·수업·결석일·원수업일을 보여주고 확인 전 제출을 막는다', () => {
   const source = block('function makeupNoMakeupContextHtml', 'function makeupDateTimeInput');
   const calls = [];
-  const api = new Function('state', 'session', 'esc', 'staffStudentCompactLabelById', 'lessonAssignmentScheduleText',
+  const api = new Function('state', 'session', 'esc', 'staffStudentCompactLabelById', 'lessonScheduleTextOn', 'lessonRegistrationIsoDate',
     'makeupOriginalStaffId', 'makeupTeacherLabel', 'MAKEUP_STATUS_LABELS', 'makeupReasonSelect', 'makeupModalErrorHtml', 'modal',
     `${source}\nreturn { makeupNoMakeupContextHtml, makeupNoMakeupModal };`)(
     { tasks: [{ id: 'lesson-1', subject: '수학', scheduleSlots: [], lessonHours: '2T' }] },
     { isAdmin: true }, value => String(value || ''),
-    (id, name, grade) => `${name} ${grade}`.trim(), () => '토 13:00–14:50',
+    (id, name, grade) => `${name} ${grade}`.trim(), (task, date) => {
+      assert.equal(date, '2026-09-06');
+      return '토 13:00–14:50';
+    }, value => value,
     row => row.sourceTeacherId, id => `${id} 선생님`, { confirmed: '보강 예정' },
     id => `<select id="${id}"></select>`, () => '', (...args) => calls.push(args)
   );

@@ -42,3 +42,31 @@ vm.runInContext(source.slice(source.indexOf('function currentLessonDraft('),sour
 assert.equal(context.currentLessonDraft().scheduleSlots[0].validTo,'2026-09-28');
 assert.match(context.lessonSlotHtml(context.lessonDraft.scheduleSlots[0],0),/지난 시간표/);
 console.log('current/future summaries and legacy draft recovery passed');
+
+const briefingCode = source.slice(source.indexOf('function lessonWorkInstructionHtml('), source.indexOf('function showTodayLessonBriefing('));
+const scheduleTextCode = source.slice(source.indexOf('function lessonAssignmentScheduleText('), source.indexOf('async function submitLessonAssignmentRequest('));
+const display = new Function('groupedScheduleSlotsForDisplay', 'lessonScheduleSlotLabel', 'today', 'esc', 'studentChangedFieldSet', 'lessonAdminRequestsHtml',
+  scheduleTextCode + briefingCode + '\nreturn lessonWorkInstructionHtml;')(
+  rows => rows, slot => slot.startTime + '–' + slot.endTime, () => '2026-10-20', String, () => new Set(), () => ''
+);
+const changingLesson = {
+  start: '2026-08-04', subject: '독해력수업', scheduleText: '18:00–18:50',
+  scheduleSlots: [slots[0], { ...slots[1], validTo: '2026-10-18' }, { ...futureSlots[2], startTime:'18:00',endTime:'18:50' }]
+};
+assert.match(display(changingLesson,'2026-10-12'),/15:30–16:20/);
+assert.doesNotMatch(display(changingLesson,'2026-10-12'),/16:00–16:50|18:00–18:50/);
+assert.match(display(changingLesson,'2026-10-20'),/18:00–18:50/);
+assert.doesNotMatch(display(changingLesson,'2026-10-20'),/15:30–16:20|16:00–16:50/);
+
+const cacheCode = source.slice(source.indexOf('function load('), source.indexOf('function save()'));
+const cached = {
+  tasks: [{id:'same',updatedAt:1,lessonRevision:1},{id:'same',updatedAt:2,lessonRevision:2},
+    {id:'separate-friday',updatedAt:1,lessonRevision:1},{id:'same',updatedAt:1,lessonRevision:1}],
+  checks: {'same|2026-10-12':{taskId:'same',date:'2026-10-12',note:'합성 보존 메모'}}
+};
+const loadCached = new Function('localStorage','blankState','LS_KEY',
+  'let state;\n' + cacheCode + '\nload(); return state;'
+);
+const loaded = loadCached({getItem:() => JSON.stringify(cached)}, () => ({tasks:[],checks:{},settings:{}}), 'test');
+assert.deepEqual(loaded.tasks.map(row => [row.id,row.updatedAt]), [['same',2],['separate-friday',1]]);
+assert.deepEqual(loaded.checks,cached.checks);
