@@ -34,6 +34,7 @@ export const FROM_READING = [
   'net-get.mjs', 'net-get.test.mjs',
   'shell-detect.mjs', 'shell-detect.test.mjs',
   'maint-detect.mjs', 'maint-detect.test.mjs',
+  'sweep.mjs', 'sweep.test.mjs',
 ];
 
 /* reading/ 밖에서 와서 미러 뿌리에 다른 이름·자리로 놓이는 것 */
