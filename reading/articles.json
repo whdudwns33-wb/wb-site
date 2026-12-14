@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-07.1",
+  "version": "2026-12-14.1",
   "articles": [
     {
       "id": "nuri-space",
@@ -29977,8 +29977,8 @@
           "url": "https://www.khs.go.kr/cop/bbs/selectBoardArticle.do?nttId=6013&bbsId=BBSMSTR_1008"
         },
         {
-          "title": "대한민국 정책브리핑 — 온돌과 초가집",
-          "url": "https://www.korea.kr/news/policyNewsView.do?newsId=65082417"
+          "title": "한국민속대백과사전 — 마루",
+          "url": "https://folkency.nfm.go.kr/topic/detail/8320"
         }
       ],
       "levels": {
@@ -30120,7 +30120,7 @@
               "마루는 뒤의 문제를 푸는 장치다. ",
               "바닥을 땅에서 띄워 나무널을 깔면 ",
               "밑으로 바람이 지나가 습기가 차지 않는다. ",
-              "고온다습한 남쪽에서 나온 방식이다. ",
+              "바닥을 띄우던 옛 방식에서 나왔다. ",
               "온돌과는 정확히 반대 방향의 해법이다."
             ],
             [
@@ -30241,7 +30241,7 @@
           "en": [
             "Houses in cold places and houses in hot places have different problems to solve. A cold place must hold heat in; a hot place must let heat and damp out. For that reason houses in the two are usually built in opposite ways.",
             "The ondol is the device that solves the first problem. When a fire is lit in the kitchen furnace, the heat runs along flues cut beneath the floor and warms the flat stones above them. Once heated, those stones go on giving off warmth long after the fire has died. It is a method that came out of the cold of the north.",
-            "The maru solves the second problem. Wooden boards are laid on a floor raised above the ground, so that air passes underneath and damp does not gather. It is a method that came out of the hot, humid south — the exact opposite direction from the ondol.",
+            "The maru solves the second problem. Wooden boards are laid on a floor raised above the ground, so that air passes underneath and damp does not gather. It came from the old practice of lifting a floor off the ground — the exact opposite direction from the ondol.",
             "What marks the hanok is that these two were set side by side in a single building. In winter people lived in the ondol room, in summer on the wide wooden floor of the daecheong. In our climate, where both summer and winter are sharp, the house holds both answers at once. A form in which ondol and maru share one building is rare in the world."
           ],
           "envocab": [
@@ -30261,9 +30261,9 @@
               "base": "flue [fluː]"
             },
             {
-              "word": "humid",
-              "ko": "습한 (형용사)",
-              "base": "humid [ˈhjuːmɪd]"
+              "word": "underneath",
+              "ko": "밑으로, 아래로 (부사·전치사)",
+              "base": "underneath [ˌʌndərˈniːθ]"
             },
             {
               "word": "opposite",
@@ -30293,8 +30293,8 @@
               "Wooden boards are laid on a floor raised above the ground, ",
               "so that air passes underneath",
               " and damp does not gather. ",
-              "It is a method that came out of the hot, ",
-              "humid south — the exact opposite direction from the ondol."
+              "It came from the old practice of lifting a floor off the ground",
+              " — the exact opposite direction from the ondol."
             ],
             [
               "What marks the hanok is that these two were set side by side in a single building. ",
@@ -30335,9 +30335,10 @@
               "데워진 공기가 위아래로 도는 것은 대류다."
             ],
             [
-              "마루는 남방에서 온 해법이다. ",
-              "고온다습한 곳에서 습기를 피하려고 ",
-              "바닥을 지면에서 높이 띄우던 방식이 뿌리다. ",
+              "마루는 바닥을 띄우는 해법이다. ",
+              "습기와 지열, 벌레를 피하려고 ",
+              "바닥을 높이 들어 올린 ",
+              "선사시대 고상식 건축이 뿌리다. ",
               "귀틀을 가로세로로 짜맞추고 그 사이에 널을 끼워 ",
               "바닥 밑으로 바람이 통하게 만든다. ",
               "열을 붙잡는 온돌과는 정확히 반대 방향의 설계다."
@@ -30345,9 +30346,9 @@
             [
               "두 방식이 한 평면에서 만나기까지는 ",
               "오랜 시간이 걸렸다. ",
-              "남쪽에서 발달한 대청은 북으로 올라가고 ",
-              "온돌은 남으로 내려와 ",
-              "마침내 한 집에서 만났다. ",
+              "본래 따로 선 건물이던 마루를 ",
+              "온돌과 한 건물에 들이는 방식은 ",
+              "대략 고려 말에 시작된 것으로 추정된다. ",
               "겨울에는 온돌방에서 지내고 ",
               "여름에는 앞이 트인 대청마루에서 지낸다. ",
               "처마도 같은 계산 위에 놓인다. ",
@@ -30477,8 +30478,8 @@
           "en": [
             "A house is an answer to a climate. In a cold place the task is to hold heat in; in a hot and humid place the task is to let heat and damp out. The two tasks point in opposite directions, so choosing one usually means giving up the other. What makes the hanok remarkable is that it set both inside a single building.",
             "The ondol is the northern answer. Its structure runs from the furnace through the threshold, the flues, the flat stones, the ash pit and the chimney. Heat from the fire crosses the threshold into the flues beneath the floor, warms the stones laid over them, and escapes through the chimney. The threshold spreads the heat evenly while stopping ash from passing into the flues. Heated stone passing warmth to the floor is conduction; heat spreading from the stones through the room is radiation; warmed air circulating up and down is convection.",
-            "The maru is the southern answer. Its root is the practice of raising a floor high above the ground to escape damp in hot, humid regions. Frames are jointed lengthwise and crosswise with boards fitted between them, so that air moves beneath the floor. It is a design pointing in exactly the opposite direction from the heat-holding ondol.",
-            "It took a long time for the two methods to meet on one level. The daecheong that developed in the south moved northward and the ondol moved southward until at last they met in one house. In winter people live in the ondol room; in summer they live on the open wooden floor of the daecheong. The eaves rest on the same calculation. Their length is set by reckoning the sun's noon altitude, so that midsummer light falls outside the stone platform while winter light reaches into the room.",
+            "The maru is the answer that lifts the floor. Its root is the prehistoric raised-floor building, which held the floor high above the ground to escape damp, ground heat and vermin. Frames are jointed lengthwise and crosswise with boards fitted between them, so that air moves beneath the floor. It is a design pointing in exactly the opposite direction from the heat-holding ondol.",
+            "It took a long time for the two methods to meet on one level. The maru, once a building of its own, came to share a single building with the ondol around the end of the Goryeo period, it is thought. In winter people live in the ondol room; in summer they live on the open wooden floor of the daecheong. The eaves rest on the same calculation. Their length is set by reckoning the sun's noon altitude, so that midsummer light falls outside the stone platform while winter light reaches into the room.",
             "This house is not the result of pushing a single principle to its limit. It is the result of accepting two conflicting demands in the face of a climate whose summers and winters are both sharp. Had one answer been made to carry all four seasons, some season would surely have been uncomfortable. That is why a form in which ondol and maru coexist in one building is rare in the world."
           ],
           "envocab": [
@@ -30537,9 +30538,10 @@
               " and down is convection."
             ],
             [
-              "The maru is the southern answer. ",
-              "Its root is the practice of raising a floor high above the ground to escape damp in hot, ",
-              "humid regions. ",
+              "The maru is the answer that lifts the floor. ",
+              "Its root is the prehistoric raised-floor building, ",
+              "which held the floor high above the ground to escape damp, ",
+              "ground heat and vermin. ",
               "Frames are jointed lengthwise",
               " and crosswise with boards fitted between them, ",
               "so that air moves beneath the floor. ",
@@ -30547,8 +30549,8 @@
             ],
             [
               "It took a long time for the two methods to meet on one level. ",
-              "The daecheong that developed in the south moved northward",
-              " and the ondol moved southward until at last they met in one house. ",
+              "The maru, once a building of its own, ",
+              "came to share a single building with the ondol around the end of the Goryeo period, it is thought. ",
               "In winter people live in the ondol room; in summer they live on the open wooden floor of the daecheong. ",
               "The eaves rest on the same calculation. ",
               "Their length is set by reckoning the sun's noon altitude, ",
@@ -30596,9 +30598,10 @@
               "돌에 남은 열로 난방이 이어지는 축열 방식이다."
             ],
             [
-              "마루는 남방 계열의 해법이다. ",
-              "고온다습한 곳에서 습기를 피하려 ",
-              "바닥을 지면에서 띄우던 관습이 뿌리이며, ",
+              "마루는 바닥을 띄우는 계열의 해법이다. ",
+              "습기와 지열, 벌레를 피하려 ",
+              "바닥을 높이 들어 올린 ",
+              "선사시대 고상식 건축이 뿌리이며, ",
               "장귀틀과 동귀틀을 가로세로로 짜맞추고 ",
               "그 사이에 청판을 끼워 ",
               "바닥 밑으로 바람이 통하게 만든다. ",
@@ -30607,8 +30610,9 @@
             ],
             [
               "두 계열이 한 평면에서 만나기까지는 긴 시간이 필요했다. ",
-              "남쪽에서 발달한 대청은 북상하고 온돌은 남하해 ",
-              "서울과 경기 일대에서 만났다고 설명된다. ",
+              "본래 따로 선 건물이던 마루를 ",
+              "온돌과 한 건물에 들이는 방식은 ",
+              "대략 고려 말에 시작된 것으로 추정된다. ",
               "겨울에는 온돌방이 생활의 중심이 되고 ",
               "여름에는 앞이 트인 대청마루가 그 자리를 대신한다. ",
               "처마 역시 같은 계산 위에 있다. ",
@@ -30620,10 +30624,11 @@
             ],
             [
               "다만 이 집을 완벽한 해답으로 읽으면 곤란하다. ",
-              "재래식 온돌은 실내를 쾌적하게 유지하는 대신 ",
-              "아궁이와 굴뚝으로 빠져나가는 열이 많아 ",
-              "열효율이 30퍼센트 수준에 그친다는 평가가 있다. ",
-              "쾌적함과 효율은 여기서도 맞바꾸어진다. ",
+              "재래식 온돌은 불을 때야 작동한다. ",
+              "아궁이에서 생긴 재가 고래로 넘어가지 못하게 부넘기가 막고, ",
+              "고래에 들어온 재는 개자리에 모아 치운다. ",
+              "구조 자체가 재를 치우는 일을 전제로 짜여 있다. ",
+              "쾌적함에는 돌보는 품이 따라붙는다. ",
               "그럼에도 이 집이 가르쳐 주는 것은 분명하다. ",
               "조건이 서로 어긋날 때 한쪽을 포기하는 것만이 ",
               "선택지는 아니라는 것, ",
@@ -30649,9 +30654,9 @@
               "hanja": "輻(바퀴살 복)+射(쏠 사)"
             },
             {
-              "word": "열효율",
-              "easy": "공급한 열 가운데 실제로 쓰인 열의 비율",
-              "hanja": "熱(더울 열)+效(본받을 효)+率(비율 률)"
+              "word": "고상식",
+              "easy": "바닥을 땅에서 높이 들어 올려 짓는 방식",
+              "hanja": "高(높을 고)+床(평상 상)+式(법 식)"
             },
             {
               "word": "감수",
@@ -30688,15 +30693,15 @@
             },
             {
               "type": "detail",
-              "q": "재래식 온돌에 대한 평가로 글에 나온 것은?",
+              "q": "글이 재래식 온돌에 덧붙인 것은?",
               "choices": [
-                "열효율이 90퍼센트에 이른다",
-                "열이 전혀 새지 않는다",
-                "실내는 쾌적하나 열효율은 30퍼센트 수준에 그친다",
-                "여름에도 쓸 수 있다"
+                "불이 꺼지면 방이 곧바로 식어 밤새 불을 계속 때야 한다",
+                "불을 때야 작동하며 재 치우기가 구조에 전제되어 있다",
+                "굴뚝이 없어도 열기가 방을 돈다",
+                "여름에는 방을 식히는 장치로 쓰인다"
               ],
-              "answer": 2,
-              "explain": "아궁이와 굴뚝으로 빠져나가는 열이 많아 열효율이 30퍼센트 수준이라는 평가가 있다고 했다.",
+              "answer": 1,
+              "explain": "불을 때야 작동하고, 부넘기가 재를 막고 개자리가 재를 모으도록 짜여 있다고 했다.",
               "evidencePara": 4
             },
             {
@@ -30714,15 +30719,15 @@
             },
             {
               "type": "critical",
-              "q": "글쓴이가 열효율 30퍼센트를 굳이 밝힌 까닭으로 가장 알맞은 것은?",
+              "q": "글쓴이가 재를 치우는 일을 굳이 밝힌 까닭으로 가장 알맞은 것은?",
               "choices": [
                 "온돌을 그만 쓰자고 주장하려고",
                 "현대 난방이 더 낫다고 말하려고",
-                "옛 기술의 한계를 지적해 글을 마무리하려고",
-                "이 집을 완벽한 해답으로 읽지 않도록, 쾌적함과 효율의 맞바꿈을 함께 보이려고"
+                "완벽한 해답으로 읽지 않도록 맞바꿈을 함께 보이려고",
+                "옛사람들이 겨울마다 얼마나 부지런했는지를 칭찬하려고"
               ],
-              "answer": 3,
-              "explain": "글은 한옥을 예찬으로 끝내지 않고, 여기서도 쾌적함과 효율이 맞바꾸어진다는 점을 함께 든다.",
+              "answer": 2,
+              "explain": "글은 한옥을 예찬으로 끝내지 않고, 쾌적함에는 돌보는 품이 따라붙는다는 점을 함께 든다.",
               "evidencePara": 4
             }
           ],
@@ -30757,9 +30762,9 @@
           "en": [
             "Architecture usually pushes a single principle through. Houses in cold regions develop toward reducing heat loss, houses in hot and humid regions toward increasing ventilation. The two demands point in opposite directions, so strengthening one worsens the other. Most traditional architecture therefore chooses one and puts up with the rest. The hanok is counted a rare case because it did not choose; it embraced both.",
             "The ondol belongs to the northern line of answers. Heat raised in the furnace crosses the threshold, runs along flues cut beneath the floor to heat the flat stones, passes the ash pit and leaves by the chimney. The threshold spreads the heat evenly while keeping ash out of the flues, and the ash pit holds the fire's warmth back while collecting ash. Heated stone handing warmth to the floor is conduction; heat spreading from the stones into the room is radiation; warmed air turning up and down is convection. Because the stone keeps heat after the fire is out, it is a storage system.",
-            "The maru belongs to the southern line. Its root is the custom of lifting a floor off the ground to escape damp in hot, humid places. Long and short frames are jointed crosswise with boards fitted between them so that air passes below the floor. The ondol traps heat and the maru lets it flow away; inside one house they do opposite work.",
-            "It took a long time for the two lines to meet on a single level. The daecheong that developed in the south moved north and the ondol moved south until, it is said, they met around Seoul and Gyeonggi. In winter the ondol room becomes the centre of life; in summer the open daecheong takes its place. The eaves stand on the same calculation. Their length is set by the sun's noon altitude, so that light at midday on the summer solstice falls beyond the stone platform while light at the winter solstice reaches into the room. One fixed structure plays opposite roles as the seasons turn.",
-            "It would be wrong, though, to read this house as a perfect answer. A traditional ondol keeps a room comfortable, but much heat escapes through the furnace and the chimney, and its thermal efficiency has been assessed at only about thirty percent. Comfort and efficiency are traded off here too. Even so, what the house teaches is clear. When conditions conflict, giving one of them up is not the only option; sometimes keeping both answers and moving between them with the seasons turns out to be the better one."
+            "The maru belongs to the line of answers that lift the floor. Its root is the prehistoric raised-floor building, which held the floor high above the ground to escape damp, ground heat and vermin. Long and short frames are jointed crosswise with boards fitted between them so that air passes below the floor. The ondol traps heat and the maru lets it flow away; inside one house they do opposite work.",
+            "It took a long time for the two lines to meet on a single level. The maru, once a building of its own, is thought to have come to share a single building with the ondol around the end of the Goryeo period. In winter the ondol room becomes the centre of life; in summer the open daecheong takes its place. The eaves stand on the same calculation. Their length is set by the sun's noon altitude, so that light at midday on the summer solstice falls beyond the stone platform while light at the winter solstice reaches into the room. One fixed structure plays opposite roles as the seasons turn.",
+            "It would be wrong, though, to read this house as a perfect answer. A traditional ondol works only while a fire is burning. The threshold stops ash from passing into the flues, and ash that does reach them is gathered in the ash pit and cleared away. The structure itself is built around the work of clearing ash. Comfort comes with care attached. Even so, what the house teaches is clear. When conditions conflict, giving one of them up is not the only option; sometimes keeping both answers and moving between them with the seasons turns out to be the better one."
           ],
           "envocab": [
             {
@@ -30778,19 +30783,19 @@
               "base": "solstice [ˈsɑːlstɪs]"
             },
             {
-              "word": "thermal",
-              "ko": "열의 (형용사)",
-              "base": "thermal [ˈθɜːrml]"
+              "word": "prehistoric",
+              "ko": "선사시대의 (형용사)",
+              "base": "prehistoric [ˌpriːhɪˈstɔːrɪk]"
             },
             {
-              "word": "efficiency",
-              "ko": "효율 (명사)",
-              "base": "efficient [ɪˈfɪʃnt]"
+              "word": "threshold",
+              "ko": "문턱, 턱 — 여기서는 부넘기 (명사)",
+              "base": "threshold [ˈθreʃhoʊld]"
             },
             {
-              "word": "traded",
-              "ko": "맞바꾸어진 (동사 trade)",
-              "base": "trade [treɪd]"
+              "word": "vermin",
+              "ko": "해충, 해로운 짐승 (명사)",
+              "base": "vermin [ˈvɜːrmɪn]"
             }
           ],
           "enseg": [
@@ -30820,9 +30825,10 @@
               "it is a storage system."
             ],
             [
-              "The maru belongs to the southern line. ",
-              "Its root is the custom of lifting a floor off the ground to escape damp in hot, ",
-              "humid places. ",
+              "The maru belongs to the line of answers that lift the floor. ",
+              "Its root is the prehistoric raised-floor building, ",
+              "which held the floor high above the ground to escape damp, ",
+              "ground heat and vermin. ",
               "Long",
               " and short frames are jointed crosswise with boards fitted between them so that air passes below the floor. ",
               "The ondol traps heat",
@@ -30830,9 +30836,8 @@
             ],
             [
               "It took a long time for the two lines to meet on a single level. ",
-              "The daecheong that developed in the south moved north",
-              " and the ondol moved south until, it is said, ",
-              "they met around Seoul and Gyeonggi. ",
+              "The maru, once a building of its own, ",
+              "is thought to have come to share a single building with the ondol around the end of the Goryeo period. ",
               "In winter the ondol room becomes the centre of life; in summer the open daecheong takes its place. ",
               "The eaves stand on the same calculation. ",
               "Their length is set by the sun's noon altitude, ",
@@ -30843,11 +30848,11 @@
             [
               "It would be wrong, though, ",
               "to read this house as a perfect answer. ",
-              "A traditional ondol keeps a room comfortable, ",
-              "but much heat escapes through the furnace",
-              " and the chimney, ",
-              "and its thermal efficiency has been assessed at only about thirty percent. ",
-              "Comfort and efficiency are traded off here too. ",
+              "A traditional ondol works only while a fire is burning. ",
+              "The threshold stops ash from passing into the flues, ",
+              "and ash that does reach them is gathered in the ash pit and cleared away. ",
+              "The structure itself is built around the work of clearing ash. ",
+              "Comfort comes with care attached. ",
               "Even so, what the house teaches is clear. ",
               "When conditions conflict, ",
               "giving one of them up is not the only option; sometimes keeping both answers",
