@@ -239,3 +239,21 @@ test('comment-only history is visible without rewriting stored notes', () => {
   assert.equal(api('lesson-1', '2026-08-14')[0].note, '[코멘트]\n천천히 읽기');
   assert.equal(check.note, '');
 });
+
+test('예전 형식의 메모도 수업 메모에 표시되며 입력·발송 필드에 섞이지 않는다', () => {
+  const code = source.slice(source.indexOf('const LESSON_MEMO_FIELDS'), source.indexOf('function previousTaskMemos('));
+  const editor = new Function('isLesson','esc',code + '\nreturn taskMemoEditorHtml;')(() => true, String);
+  const check = {note:'과거 비공개 메모',lessonMemo:{contentProgress:'',homework:'숙제'}};
+  for (const editable of [true,false]) {
+    const html=editor({id:'fixture'},'2026-10-20',check,editable);
+    assert.match(html,/<b>이전 형식 메모<\/b><br>과거 비공개 메모/);
+    assert.doesNotMatch(html,/<textarea[^>]*>과거 비공개 메모<\/textarea>/);
+    const same = editor({id:'fixture'},'2026-10-20',{note:'[과제]\n숙제',lessonMemo:{homework:'숙제'}},editable);
+    assert.doesNotMatch(same,/이전 형식 메모/);
+    const historical = editor({id:'fixture'},'2026-10-20',{
+      note:'[코멘트]\n기존 코멘트\n\n[과제]\n숙제',
+      lessonMemo:{comment:'기존 코멘트',homework:'숙제'}
+    },editable);
+    assert.doesNotMatch(historical,/이전 형식 메모/);
+  }
+});

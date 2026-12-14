@@ -115,14 +115,17 @@ test('반·학생 목록 JSON은 활성 반과 학생 식별값·이름만 내�
     { id: 'makeup', studentId: 'student-a', staffId: 'staff-a', subject: '사회', makeupCaseId: 'case-a', makeupSecret: 'MAKEUP_SENTINEL' }
   ];
   const build = new Function('today', 'studentLinkCandidates', 'rosterStudentAssignedLessonTasks',
-    'lessonAssignmentScheduleText', 'staffById',
+    'lessonScheduleTextOn', 'staffById',
     functionSource('classRosterJsonExportPayload') +
     '; return classRosterJsonExportPayload("2026-10-01T00:00:00.000Z");');
   const payload = build(
     () => reference,
     () => students,
     (studentId, date) => tasks.filter(task => task.studentId === studentId && !task.deleted && !task.makeupCaseId && (!task.end || task.end >= date)),
-    () => '',
+    (task,date) => {
+      assert.equal(date, reference);
+      return task.scheduleText || '';
+    },
     id => id === 'staff-a' ? { id, name: '김담당', phone: 'STAFF_PHONE_SENTINEL' } : null
   );
 

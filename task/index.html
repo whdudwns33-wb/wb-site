@@ -1542,9 +1542,31 @@ function load() {
     if (raw) {
       const p = JSON.parse(raw);
       state = Object.assign(blankState(), p);
+      state.tasks = uniqueCachedTasks(state.tasks);
       state.settings = Object.assign(blankState().settings, p.settings || {});
     }
   } catch (e) { console.warn('load failed', e); }
+}
+
+function uniqueCachedTasks(rows) {
+  const byId = new Map();
+  const tasks = [];
+  for (const task of Array.isArray(rows) ? rows : []) {
+    const id = String(task && task.id || '');
+    if (!id || !byId.has(id)) {
+      if (id) byId.set(id, tasks.length);
+      tasks.push(task);
+      continue;
+    }
+    const index = byId.get(id);
+    const current = tasks[index];
+    const time = (Number(task.updatedAt) || 0) - (Number(current.updatedAt) || 0);
+    const revision = (Number(task.lessonRevision) || 0) - (Number(current.lessonRevision) || 0);
+    if (time > 0 || (time === 0 && (revision > 0 || (revision === 0 && task.deleted && !current.deleted)))) {
+      tasks[index] = task;
+    }
+  }
+  return tasks;
 }
 
 function save() {
@@ -1715,6 +1737,10 @@ function setCheck(taskId, date, patch) {
   const k = ckey(taskId, date);
   const cur = state.checks[k] || { taskId: taskId, date: date, done: false, note: '', steps: {}, count: 0, blocked: false };
   const next = Object.assign({}, cur, patch, { updatedAt: now() });
+  if (patch.lessonMemo && !cur.lessonLegacyNote && typeof lessonLegacyNote === 'function') {
+    const previous = lessonLegacyNote(cur);
+    if (previous) next.lessonLegacyNote = previous;
+  }
   state.checks[k] = next;
   save();
   queueSync();
@@ -5407,7 +5433,7 @@ function weekendVisitRowHtml(task, rows, editable) {
     .filter(row => row && row.status !== 'cancelled'));
   const referenceRow = preferredWeekendVisit(visits);
   const identity = weekendVisitStudentLabel(task, referenceRow);
-  const schedule = task ? (lessonAssignmentScheduleText(task.scheduleSlots, task.lessonHours) || task.scheduleText || '주말 시간 확인 필요') : '';
+  const schedule = task ? (lessonScheduleTextOn(task, referenceRow && referenceRow.sourceDate || cursor) || '주말 시간 확인 필요') : '';
   const subject = String(task && (task.subject || task.className) || '수업 정보 확인');
   const flexible = !!(task && isFlexibleWeekendLesson(task, referenceRow && referenceRow.visitDate || cursor));
   const progress = flexible ? flexibleWeekendProgressText(task, referenceRow && referenceRow.visitDate || cursor) : '';
@@ -5636,7 +5662,7 @@ function openWeekendFlexibleCheckIn(staffId) {
   if (!candidates.length) return toast('오늘 등원 처리할 비정기 수업이 없습니다');
   const rows = candidates.map(task => {
     const identity = weekendVisitStudentLabel(task, null);
-    const schedule = lessonAssignmentScheduleText(task.scheduleSlots, task.lessonHours) || task.scheduleText || '참고 시간표 없음';
+    const schedule = lessonScheduleTextOn(task, cursor) || '참고 시간표 없음';
     const sourceDate = weekendVisitSourceDate(task, {
       lessonTaskId: task.id, studentId: task.studentId, visitDate: cursor
     });
@@ -5678,7 +5704,7 @@ function openWeekendFlexibleSettings(taskId) {
     taskId: String(task.id), studentId: String(task.studentId), expectedUpdatedAt: Number(task.updatedAt || 0)
   };
   const identity = weekendVisitStudentLabel(task, null);
-  const schedule = lessonAssignmentScheduleText(task.scheduleSlots, task.lessonHours) || task.scheduleText || '참고 시간표 없음';
+  const schedule = lessonScheduleTextOn(task, today()) || '참고 시간표 없음';
   modal('주말 비정기 수업 설정',
     '<div class="guide"><b>' + esc(identity.name) + ' · ' + esc(task.subject || task.className || '과목 미지정') + '</b>' +
       '<div class="small mt8">담당 ' + esc(((staffById(task.staffId) || {}).name || '미지정')) + ' 선생님 · 기존 참고 시간표 ' + esc(schedule) + '</div></div>' +
@@ -6726,16 +6752,38 @@ function lessonMemoText(values) {
   }).filter(Boolean).join('\n\n');
 }
 
+function lessonLegacyNote(check) {
+  if (!check) return '';
+  const saved = String(check.lessonLegacyNote || '').trim();
+  if (saved) return saved;
+  const note = String(check.note || '').trim();
+  if (!note) return '';
+  const values = lessonMemoValues(check);
+  if (note === lessonMemoText(values) ||
+      Object.values(values).some(value => String(value || '').trim() === note)) return '';
+  const known = new Map(LESSON_MEMO_FIELDS.map(field => [field.label, values[field.key]]));
+  known.set('코멘트', values.comment);
+  // An older formatter included comment headings in the fallback note.
+  const represented = note.split(/\r?\n\r?\n(?=\[)/).every(section => {
+    const match = /^\[([^\r\n\]]+)\]\r?\n([\s\S]+)$/.exec(section);
+    return match && known.has(match[1]) && match[2].trim() === String(known.get(match[1]) || '').trim();
+  });
+  return represented ? '' : note;
+}
+
 function taskMemoEditorHtml(t, date, c, editable) {
   if (isLesson(t)) {
     const values = editable && typeof lessonHandoffSourceMemoValues === 'function'
       ? lessonHandoffSourceMemoValues(t.id, date, c) : lessonMemoValues(c);
+    const legacyNote = lessonLegacyNote(c);
+    const legacyHtml = legacyNote
+      ? '<div class="note"><b>이전 형식 메모</b><br>' + esc(legacyNote) + '</div>' : '';
     if (!editable) {
       const rows = LESSON_MEMO_FIELDS.filter(field => String(values[field.key] || '').trim());
-      return rows.length ? '<div class="lesson-memo-readonly">' + rows.map(field =>
-        '<div class="note"><b>' + esc(field.label) + '</b><br>' + esc(values[field.key]) + '</div>').join('') + '</div>' : '';
+      return rows.length || legacyHtml ? '<div class="lesson-memo-readonly">' + rows.map(field =>
+        '<div class="note"><b>' + esc(field.label) + '</b><br>' + esc(values[field.key]) + '</div>').join('') + legacyHtml + '</div>' : '';
     }
-    return '<div class="memo-editor lesson-memo-editor"><div class="lesson-memo-grid">' + LESSON_MEMO_FIELDS.map(field =>
+    return '<div class="memo-editor lesson-memo-editor">' + legacyHtml + '<div class="lesson-memo-grid">' + LESSON_MEMO_FIELDS.map(field =>
       '<label class="lesson-memo-field"><span class="fl">' + esc(field.label) + '</span>' +
       (field.key === 'guardianNotice' ? '<span class="lesson-memo-public">학부모 공개 · 피드백 발송용</span>' : '') +
       (field.key === 'otherNotes' ? '<span class="lesson-memo-private">선생님 내부 공유 · 학부모 미발송</span>' : '') +
@@ -6781,6 +6829,8 @@ function previousTaskMemos(taskId, beforeDate) {
       .filter(([key]) => String(memo[key] || '').trim()).map(([key,label]) => '[' + label + ']\n' + String(memo[key]).trim()).join('\n\n');
     const comment = String(memo.comment || '').trim();
     if (comment && !note.includes(comment)) note += (note ? '\n\n' : '') + '[코멘트]\n' + comment;
+    const legacy = String(row.lessonLegacyNote || '').trim();
+    if (legacy && !note.includes(legacy)) note += (note ? '\n\n' : '') + '[이전 형식 메모]\n' + legacy;
     return Object.assign({}, row, { note });
   });
   const seen = new Set();
@@ -6809,7 +6859,7 @@ function lessonWorkInstructionHtml(task, lessonDate) {
     ((keys || []).some(key => changed.has(key)) ? newMarker('수정된 ' + label) : '') + '</b><span>' + esc(value || '미지정') + '</span></div>';
   const rows = [
     ['과목·반', [task.subject, task.className].filter(Boolean).join(' · '), ['subject', 'className']],
-    ['수업 요일·시간·시수', lessonAssignmentScheduleText(task.scheduleSlots, task.lessonHours) || task.scheduleText, ['lessonHours', 'scheduleText', 'scheduleSlots', 'days', 'repeat']],
+    ['수업 요일·시간·시수', lessonScheduleTextOn(task, lessonDate || today()), ['lessonHours', 'scheduleText', 'scheduleSlots', 'days', 'repeat']],
     ['교재·현재 진도', task.materials, ['materials']],
     ['온라인 프로그램', task.onlineProgram, ['onlineProgram']],
     ['숙제 루틴과 수행률', task.homework, ['homework']],
@@ -9457,6 +9507,19 @@ function assignmentCandidateLabel(student) {
 
 function lessonAssignmentScheduleText(slots, fallbackLessonHours) {
   return groupedScheduleSlotsForDisplay(slots, fallbackLessonHours).map(lessonScheduleSlotLabel).join(' / ');
+}
+
+function lessonScheduleTextOn(task, date) {
+  if (!task || task.deleted || (task.start && date < task.start) || (task.end && date > task.end)) return '';
+  const slots = Array.isArray(task.scheduleSlots) ? task.scheduleSlots : [];
+  if (!slots.length) return String(task.scheduleText || task.time || '').trim();
+  const active = slots.filter(slot => {
+    if (!slot) return false;
+    const from = slot.validFrom || slot.startDate;
+    const to = slot.validTo || slot.endDate;
+    return (!from || from <= date) && (!to || date <= to);
+  });
+  return lessonAssignmentScheduleText(active, task.lessonHours);
 }
 
 function lessonCurrentScheduleText(task) {
@@ -13334,8 +13397,7 @@ function manualMakeupSourceLessons(studentId) {
 
 function manualMakeupSourceLessonLabel(task) {
   const teacher = staffById(task && task.staffId);
-  const schedule = lessonAssignmentScheduleText(task && task.scheduleSlots, task && task.lessonHours) ||
-    String(task && (task.scheduleText || task.time) || '').trim() || '시간표 미지정';
+  const schedule = lessonScheduleTextOn(task, today()) || '시간표 미지정';
   return [String(task && (task.subject || task.className) || '').trim() || '과목 미지정',
     teacher && teacher.name ? teacher.name + ' 선생님' : '담당 미지정', schedule].join(' · ');
 }
@@ -13632,9 +13694,7 @@ function makeupNoMakeupContextHtml(row) {
   const unrelated = String(row && row.sourceMode || '') === 'unrelated';
   const studentLabel = staffStudentCompactLabelById(row && row.studentId, row && row.studentName || '학생 연결 확인 필요', row && row.grade);
   const subject = String(row && (row.subject || row.className) || sourceTask && (sourceTask.subject || sourceTask.className) || '').trim();
-  const schedule = sourceTask
-    ? (lessonAssignmentScheduleText(sourceTask.scheduleSlots, sourceTask.lessonHours) || String(sourceTask.scheduleText || sourceTask.time || '').trim())
-    : '';
+  const schedule = lessonScheduleTextOn(sourceTask, lessonRegistrationIsoDate(row && row.sourceDate) || today());
   const lessonLabel = unrelated ? '수업무관 보강' : [subject || '수업 연결 확인 필요', schedule].filter(Boolean).join(' · ');
   const absenceDate = String(row && row.sourceDate || '').trim() || '확인 필요';
   const originalDate = unrelated ? '수업무관(해당 없음)' : absenceDate;
@@ -19830,8 +19890,7 @@ function teacherLiveRequestLessonLabel(task) {
   const student = staffStudentCompactLabelById(task.studentId, task.studentName || studentOf(task), task.grade);
   const rawTitle = taskTitleWithoutPrefix(task).split('—');
   const subject = String(task.subject || task.className || rawTitle.slice(1).join('—') || '과목 확인 필요').trim();
-  const schedule = lessonAssignmentScheduleText(task.scheduleSlots, task.lessonHours) ||
-    String(task.scheduleText || task.time || '').trim();
+  const schedule = lessonScheduleTextOn(task, today());
   return [student, subject, schedule].filter(Boolean).join(' · ');
 }
 
@@ -23427,7 +23486,7 @@ function classRosterJsonExportPayload(exportedAt) {
         const namedClass = String(task.className || '').trim();
         const role = String(task.lessonRole || '').trim();
         const baseName = [...new Set([subject, namedClass].filter(Boolean))].join(' · ') || role || '반 미지정';
-        const schedule = lessonAssignmentScheduleText(task.scheduleSlots, task.lessonHours) || String(task.scheduleText || '').trim();
+        const schedule = lessonScheduleTextOn(task, reference);
         const teacher = staffById(task.staffId);
         const teacherName = teacher && teacher.name ? String(teacher.name).trim() : '';
         const key = [String(task.staffId || ''), baseName, schedule].join('\u0000');

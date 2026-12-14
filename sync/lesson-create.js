@@ -692,7 +692,11 @@ export async function handleLessonCreate(env, app, body, origin, auth, json) {
       }, 403, origin);
     }
     const identityRows = await findAssignmentRows(env, app, staffId, task);
-    if (identityRows.some(row => row.task.id !== sourceTaskId)) {
+    // Historical forms may leave non-overlapping weekday groups with
+    // the same assignment key. Edit only the exact source and keep the
+    // independent schedule conflict check. New assignments stay guarded.
+    const keepsAssignment = sourceOwner === staffId && sameLessonAssignmentIdentity(sourceRow.task, task);
+    if (!keepsAssignment && identityRows.some(row => row.task.id !== sourceTaskId)) {
       return json({ ok: false, error: '변경하려는 학생·학년·과목 수업이 이미 등록되어 있습니다' }, 409, origin);
     }
     matches = [sourceRow];
