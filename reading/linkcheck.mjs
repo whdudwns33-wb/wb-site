@@ -6,6 +6,7 @@
    종료 코드: 죽은 링크(bad)가 있으면 1, 없으면 0. curl 사용(프록시 환경 호환). */
 import fs from 'node:fs';
 import { curlGet, get } from './net-get.mjs';
+import { sweep } from './sweep.mjs';
 import { maintenanceNotice, maintenanceNote } from './maint-detect.mjs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -39,35 +40,55 @@ function verdictOf(code) {
   return 'warn';                                     // 000(응답 없음)·5xx — 사람이 확인
 }
 
-/* 1차: 빠르게 훑는다 */
-const POOL = 8;
-const results = [];
-let i = 0;
-async function worker() {
-  while (i < items.length) {
-    const it = items[i++];
-    const code = await curlCode(target(it), 12);
-    results.push({ ...it, code, verdict: verdictOf(code) });
-    process.stderr.write(`\r점검 중 ${results.length}/${items.length}`);
-  }
-}
-await Promise.all(Array.from({ length: POOL }, worker));
+/* 1차: 빠르게 훑는다.
+ * 12초였다가 20초로 늘렸다 — 2026-12-14 에 같은 주소가 12초에 000, 40초에 200 이었다.
+ * 1차가 짧으면 멀쩡한 링크가 무더기로 재확인으로 떨어지고, 그러면 아래 순차 재확인이
+ * 시간 안에 끝나지 못한다. 1차를 조금 느긋하게 두는 편이 전체로는 훨씬 빠르다. */
+const results = items.map(it => ({ ...it }));
+await sweep(results, it => curlGet(target(it), 20, false), {
+  pool: 8,
+  apply: (row, got) => { row.code = got.code; row.verdict = verdictOf(got.code); },
+  onProgress: (d, n) => process.stderr.write(`\r점검 중 ${d}/${n}`),
+});
 process.stderr.write('\n');
 
 /* 2차: 실패한 것만 한 개씩 넉넉한 시간으로 다시.
  * 동시에 8개를 던지면 멀쩡한 정부 사이트도 타임아웃으로 000이 뜬다.
  * 그 노이즈를 매주 30건씩 보고하면 ⚠를 통째로 무시하게 되고,
  * 그때 진짜 죽은 링크가 섞여 들어간다. 그래서 재시도를 통과한 것만 보고한다. */
-const retry = results.filter(r => r.verdict !== 'ok' && r.verdict !== 'bad');
+const needRetry = r => r.verdict !== 'ok' && r.verdict !== 'bad';
+const applyGot = (row, got) => { row.code = got.code; row.verdict = verdictOf(got.code); row.via = got.via; };
+
+/* 2차: 느긋하게 한 번 더 훑는다 (동시 3개 · 40초).
+ * 길이 느린 날에는 1차에서 절반 넘게 떨어져 나온다. 그것을 전부 순차로 다시 받으면
+ * 한 건에 25~50초씩 걸려 끝나지 않는다(2026-12-14 에 124건으로 실제로 그랬다).
+ * 여기서 시간을 길게 주면 대부분 되살아나고, 순차로 넘어가는 것은 몇 건만 남는다.
+ * net-get 을 쓰므로 curl 이 000 일 때만 프록시를 지나지 않는 길로 한 번 더 묻는다. */
+const slow = results.filter(needRetry);
+if (slow.length) {
+  process.stderr.write(`재확인 ${slow.length}건 — 먼저 느긋하게 (동시 3 · 40초)\n`);
+  const s2 = await sweep(slow, r => get(target(r), { secs: 40, tries: 1, body: false }), {
+    pool: 3, budgetMs: 20 * 60 * 1000, apply: applyGot,
+    onProgress: (d, n) => process.stderr.write(`\r  느긋한 재확인 ${d}/${n}`),
+  });
+  process.stderr.write('\n');
+  if (s2.unreached) process.stderr.write(`  예산(20분) 안에 못 받은 것 ${s2.unreached}건 — 다음 단계로 넘긴다\n`);
+}
+
+/* 3차: 그래도 남은 것만 한 개씩 넉넉한 시간으로.
+ * 동시에 여럿을 던지면 멀쩡한 정부 사이트도 타임아웃으로 000이 뜬다.
+ * 그 노이즈를 매주 30건씩 보고하면 ⚠를 통째로 무시하게 되고,
+ * 그때 진짜 죽은 링크가 섞여 들어간다. 그래서 마지막은 순차로 둔다. */
+const retry = results.filter(r => needRetry(r) || r.unreached);
 if (retry.length) {
-  process.stderr.write(`재확인 ${retry.length}건 (순차)\n`);
-  for (const r of retry) {
-    /* 2차는 net-get 에 맡긴다 — curl 이 000(프록시가 터널을 닫음)일 때만
-       프록시를 지나지 않는 길로 한 번 더 묻는다. 2026-11-23 에 .go.kr 여러 곳이
-       curl 000 · fetch 200 이어서 ⚠ 가 20에서 84로 부풀었다. */
-    const got = await get(target(r), { secs: 25, tries: 2, body: false });
-    r.code = got.code; r.verdict = verdictOf(got.code); r.via = got.via;
-  }
+  process.stderr.write(`아직 남은 ${retry.length}건 — 순차로 다시 (25초 × 2)\n`);
+  retry.forEach(r => { delete r.unreached; });
+  const s3 = await sweep(retry, r => get(target(r), { secs: 25, tries: 2, body: false }), {
+    pool: 1, budgetMs: 30 * 60 * 1000, apply: applyGot,
+    onProgress: (d, n) => process.stderr.write(`\r  순차 재확인 ${d}/${n}`),
+  });
+  process.stderr.write('\n');
+  if (s3.unreached) process.stderr.write(`  예산(30분) 안에 못 받은 것 ${s3.unreached}건 — 보고에 「못 받음」으로 남긴다\n`);
 }
 const rescued = results.filter(r => r.via === 'fetch');
 if (rescued.length) {
@@ -89,6 +110,10 @@ if (broken.length) {
   if (n) process.stderr.write(`그 가운데 ${n}건은 점검 중인 누리집이다 — 주소를 바꾸지 않는다\n`);
 }
 
+for (const r of results) {
+  /* 예산 안에 끝내 받아 보지 못한 것 — 「링크가 이상하다」가 아니라 「재지 못했다」이다 */
+  if (r.unreached) { r.verdict = 'warn'; r.maint = '시간 안에 다시 받지 못했습니다 — 링크 문제가 아니라 재기를 못 끝낸 것입니다'; }
+}
 const bad = results.filter(r => r.verdict === 'bad');
 const warn = results.filter(r => r.verdict === 'warn');
 const blocked = results.filter(r => r.verdict === 'blocked');
