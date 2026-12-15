@@ -231,3 +231,26 @@ Cloudflare 설정 근거: [공식 로컬 터널 생성 가이드](https://develo
 - `401`은 키 오류·만료, `400/413/415`는 본문 교정, `409 LEAD_DELETED`는 삭제된 고객 확인, `503`은 같은 버전으로 재시도할 대상이다.
 
 키는 `node crm/mungil-key-cli.mjs <발급SQL 파일> [키 파일]`로 만든다. 두 파일은 새 경로에 0600 권한으로 생성되며 키 파일을 생략하면 원문은 표준출력에 한 번 나온다. SQL에는 90일 만료와 해시만 있다. `004_mcp_keys.sql`이 적용된 D1에 발급 SQL을 적용한 뒤 키 파일을 문길의 보호된 설정으로 전달한다. 폐기할 때는 발급 ID와 `owner='mungil'`로 대상을 한정해 `wb_mcp_keys.revoked_at`에 현재 Unix 밀리초를 기록한다. 예약 참조와 HubSpot 승인 스냅숏의 마이그레이션은 각각 `005_mungil_bookings.sql`, `006_hubspot_approvals.sql`이다.
+
+## 14. 이음길 결과 받기
+
+이음길은 Worker에 `POST /api/integrations/eumgil/result`로 마감 결과 한 건을 보낸다. 헤더는 `Authorization: Bearer <이음길 전용 키>`와 `Content-Type: application/json`이며 UTF-8 본문은 64,000바이트까지다. 맥 수신기와 별도 D1 토큰은 필요 없다.
+
+```json
+{"ref":"eumgil-42","group":"센터 검사","product":"웩슬러 지능","stage":"성사","amount":100000,"reason":"","channel":"phone","grade":"초1"}
+```
+
+- `ref`는 영숫자로 시작하는 1~64자의 영숫자와 `_.:-` 조합이며 정수는 문자열로 바꾼다. `group`은 학원 수업, 센터 검사, 컨설팅, 유료 프로그램, 함께해요 중 하나다. `product`에는 마감한 상품명만 넣는다. 이름·연락처·원생 번호를 보내지 않는다. 추가 필드와 이름·전화 패턴은 거절한다.
+- 성사는 0 이상의 예상 원화 정수와 빈 사유를 보낸다. 미성사는 0원과 P 가격, T 시간·거리, C 경쟁사, W 관망, N 필요성 못 느낌, U 미확인 중 한 코드를 보낸다.
+- `channel`은 phone, visit, web, referral, other, unknown이며 생략하면 unknown이다. `grade`는 유아, 초1~6, 중1~3, 고1~3, 기타 또는 미상일 때 빈 문자열이다.
+- 최초 저장은 200 `{"result":"created"}`, 같은 ref의 유효한 재전송은 200 `{"result":"same"}`이다. 최초 값을 유지한다. 키 누락·오류·만료·폐기는 401, 형식 오류는 400, 크기 초과는 413, JSON 외 형식은 415다. 503이나 응답 유실 때는 같은 ref와 본문으로 재시도한다.
+- `007_eumgil_results.sql`의 전용 표에만 쓴다. 성과 화면은 한국 시간 최초 접수월 기준으로 묶음별 금액·건수·미성사 사유를 표시한다. 원본은 관리자 전체 백업에 포함한다. 리드·활동·HubSpot 큐는 만들지 않는다.
+
+승인 후 저장소 밖의 보호된 새 경로 두 곳을 지정해 `node crm/eumgil-key-cli.mjs <발급SQL 파일> <키 파일>`로 발급한다. 두 파일은 0600으로 생성하고 덮어쓰지 않는다. 원문은 키 파일에만 한 번 기록한다. `004_mcp_keys.sql`이 적용된 D1에 발급 SQL을 적용하고 이음길에만 키 파일을 전달한다. D1에는 SHA-256 해시와 발급 정보만 남으며 유효 기간은 90일이다. 폐기할 때는 다음 문의 두 인자에 현재 Unix 밀리초와 발급 ID를 차례로 바인딩한다.
+
+```sql
+UPDATE wb_mcp_keys SET revoked_at=?
+WHERE id=? AND owner='eumgil' AND scope='write' AND revoked_at IS NULL;
+```
+
+로컬 HTTP 검증은 Wrangler 설치본의 `node_modules`를 `NODE_PATH`로 지정하고 `timeout 90 node crm/eumgil-http.cjs`를 실행한다. Miniflare와 esbuild를 사용하며 운영 계정과 연결하지 않는다.
