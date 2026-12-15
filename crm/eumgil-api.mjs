@@ -17,10 +17,8 @@ function paramsOf(body) {
   if (typeof ref !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/.test(ref)) return null;
   if (!['학원 수업', '센터 검사', '컨설팅', '유료 프로그램', '함께해요'].includes(group)) return null;
   if (typeof product !== 'string' || !product.trim() || /[\x00-\x1f]/.test(product)) return null;
-  // 상품명에 붙인 이름 표기와 연락처도 원본으로 보관하지 않는다.
-  if (/(?:이름|성명|학생명|보호자명|원생\s*번호|enrollId|studentName|guardianName)|(?:학생|보호자|형제)\s*[:=：]/i.test(product) ||
-      /(?:^|[^가-힣])[가-힣]{2,4}\s*(?:학생|어머님|아버님|보호자|님)(?:$|[^가-힣])/.test(product) ||
-      /(?:^|[^가-힣])(?!이음길|한국어|한글반|유아반|정규반|심화반|종합반)[김이박최정강조윤장임한오서신권황안송전홍유남심백배허][가-힣]{2}(?:$|[^가-힣])/.test(product)) return null;
+  // 이름은 이음길에서 제외한다. 상품명 낱말로 추정하면 정상 수업도 계속 거절된다.
+  if (/(?:이름|성명|학생명|보호자명|원생\s*번호|enrollId|studentName|guardianName)|(?:학생|보호자|형제)\s*[:=：]/i.test(product)) return null;
   if ([ref, product].some(value => CORE.hasPii(value) || CORE.hasPii(value.replace(/[\s_.:()\-]/g, '')))) return null;
   if (!Number.isSafeInteger(amount) || amount < 0) return null;
   if (stage === '성사' ? reason !== '' : stage !== '미성사' || amount !== 0 || !CORE.LOST_REASONS.includes(reason)) return null;

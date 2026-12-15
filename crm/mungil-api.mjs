@@ -158,7 +158,7 @@ async function saveBooking(db, booking) {
 export async function handleMungilBooking(request, env) {
   try {
     if (!await authorizeWrite(env.DB, request, MUNGIL_KEY_OWNER, MUNGIL_KEY_PREFIX)) return fail('AUTH', '문길 키가 필요합니다', 401);
-    const body = await readIntegrationJson(request, MAX_BYTES, '예약 본문은 8KB까지입니다');
+    const body = await readIntegrationJson(request, MAX_BYTES, '예약 본문은 8KB까지입니다', '예약 JSON 객체 한 건이 필요합니다');
     if (body instanceof Response) return body;
     const booking = bookingOf(body);
     if (!booking) return fail('INVALID', '문길 예약 형식이 올바르지 않습니다');

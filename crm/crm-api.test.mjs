@@ -149,7 +149,9 @@ test('문길 예약 — 전용 쓰기 키만 허용하고 다른 API·만료·�
   const key = await mungilKey(env);
   assert.equal((await call(env, 'GET', '/api/docs', { token: key })).status, 401);
   assert.equal((await call(env, 'GET', MUNGIL_PATH, { token: key })).status, 405);
-  assert.equal((await intake(env, key, [])).status, 400);
+  const invalid = await intake(env, key, []);
+  assert.equal(invalid.status, 400);
+  assert.equal(invalid.body.error, '예약 JSON 객체 한 건이 필요합니다');
   assert.equal((await intake(env, key, booking({ bookedAt: '2026-02-30T14:30' }))).status, 400);
   assert.equal((await intake(env, key)).status, 200);
 });
@@ -2103,10 +2105,24 @@ test('이음길은 UTF-8 JSON 한 건과 실제 스트림 64,000바이트까지 
   assert.deepEqual(await (await post(full)).json(), { result: 'created' });
 });
 
-test('이음길 추가 필드·이름·전화·잘못된 결과는 저장하지 않는다', async () => {
+test('이음길은 상품명 낱말을 사람 이름으로 추정하지 않는다', async () => {
+  const env = envFor(), token = await eumgilFixture(env, 'a');
+  const products = ['한국사 특강', '신학기 특강', '학부모님 상담', '고등학생 컨설팅', '오전반',
+    '서술형 대비', '전과목 관리', '이해력 향상', '정독반', '백일장 대비', '유치부', '강남점 수업', '초등학생 독해',
+    '김가상 검사', '합성학생'];
+  for (const [i, product] of products.entries()) {
+    const body = { ...resultSample, ref: 'product-' + i, product };
+    const r = await call(env, 'POST', EUMGIL_PATH, { token, body });
+    assert.equal(r.status, 200, product);
+    assert.deepEqual(r.body, { result: 'created' }, product);
+  }
+});
+
+test('이음길 추가 필드·명시된 이름·전화·잘못된 결과는 저장하지 않는다', async () => {
   const env = envFor(), token = await eumgilFixture(env, 'a');
   for (const patch of [{ ref: '_bad' }, { ref: 'a'.repeat(65) }, { ref: '010-0000-0001' },
-    { product: '010 0000 0001' }, { product: '김가상 검사' }, { product: '이름: 합성' }, { product: '합성학생' },
+    { product: '010 0000 0001' }, { product: '학생: 합성' }, { product: '이름: 합성' }, { product: 'enrollId=1' },
+    { product: 'test@example.invalid' }, { product: '000000-1000000' },
     { product: '' }, { studentName: '합성' }, { enrollId: 1 }, { phone: '' }, { siblingName: '' }, { extra: 1 },
     { group: '기타' }, { stage: '대기' }, { amount: -1 }, { amount: 0.1 }, { amount: '0' },
     { reason: 'U' }, { stage: '미성사', reason: 'T' }, { stage: '미성사', amount: 0, reason: 'X' },

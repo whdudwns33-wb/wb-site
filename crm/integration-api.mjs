@@ -11,13 +11,13 @@ export async function authorizeWrite(db, request, owner, prefix) {
     .bind(await hashKey(key), owner, Date.now()).first();
 }
 
-export async function readIntegrationJson(request, maxBytes, sizeMessage) {
+export async function readIntegrationJson(request, maxBytes, sizeMessage, invalidMessage = 'JSON 객체 한 건이 필요합니다') {
   const tooLarge = () => fail('TOO_LARGE', sizeMessage, 413);
   if (Number(request.headers.get('Content-Length')) > maxBytes) return tooLarge();
   if (request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/json') {
     return fail('MEDIA_TYPE', 'application/json이 필요합니다', 415);
   }
-  if (!request.body) return fail('INVALID', 'JSON 객체 한 건이 필요합니다');
+  if (!request.body) return fail('INVALID', invalidMessage);
   const reader = request.body.getReader();
   const decoder = new TextDecoder('utf-8', { fatal: true });
   let bytes = 0, text = '';
@@ -37,5 +37,5 @@ export async function readIntegrationJson(request, maxBytes, sizeMessage) {
     if (bytes > maxBytes) void reader.cancel().catch(() => {});
     reader.releaseLock();
   }
-  return fail('INVALID', 'JSON 객체 한 건이 필요합니다');
+  return fail('INVALID', invalidMessage);
 }
