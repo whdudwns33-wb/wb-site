@@ -26790,12 +26790,18 @@ document.addEventListener('change', async ev => {
   }
 });
 
+function loadOpenAttendancePanels(target) {
+  if (!target || !target.open || !target.querySelectorAll) return;
+  // 갱신 때 명단과 학생 행의 열림 상태가 따로 복원되므로 숨은 행과 중복 요청을 제외한다.
+  target.querySelectorAll('[data-student-attendance-calendar]:not([data-loaded="true"])').forEach(panel => {
+    if (panel.closest('.roster-transition-list') &&
+        (panel.closest('details:not([open])') || panel.dataset.requestId)) return;
+    loadStudentAttendance(String(panel.dataset.studentId || ''), String(panel.dataset.month || ''));
+  });
+}
+
 document.addEventListener('toggle', ev => {
-  if (ev.target && ev.target.open && ev.target.querySelectorAll && !ev.target.matches('.roster-transition-list')) {
-    ev.target.querySelectorAll('[data-student-attendance-calendar]:not([data-loaded="true"])').forEach(panel => {
-      loadStudentAttendance(String(panel.dataset.studentId || ''), String(panel.dataset.month || ''));
-    });
-  }
+  loadOpenAttendancePanels(ev.target);
   if (ev.target && ev.target.matches && ev.target.matches('.lesson-direct-entry')) {
     const wasOpen = lessonDirectEntryOpen;
     lessonDirectEntryOpen = ev.target.open;

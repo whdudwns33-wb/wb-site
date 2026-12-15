@@ -84,12 +84,23 @@ test('리더스 구독은 구독 수업으로 분류하고 정규 수업과 구�
 test('명단 열기와 열림 복원은 출결을 조회하지 않고 학생을 열 때만 한 명을 조회한다', () => {
   const calls = [];
   let toggle;
-  const handler = block("document.addEventListener('toggle', ev => {", "}, true);");
+  const handler = block("function loadOpenAttendancePanels(", "}, true);");
   require('node:vm').runInNewContext(handler + '}, true);', {
     document: { addEventListener: (_, fn) => { toggle = fn; } },
-    loadStudentAttendance: (id, month) => calls.push([id, month])
+    loadStudentAttendance: (id, month) => {
+      calls.push([id, month]);
+      panels.find(panel => panel.dataset.studentId === id).dataset.requestId = '1';
+    }
   });
-  const panels = ['a', 'b'].map(studentId => ({ dataset: { studentId, month: '2026-12' } }));
+  let listOpen = true;
+  const panels = ['a', 'b'].map(studentId => ({
+    dataset: { studentId, month: '2026-12' }, open: false,
+    closest(selector) {
+      if (selector === '.roster-transition-list') return {};
+      assert.equal(selector, 'details:not([open])');
+      return !listOpen || !this.open ? {} : null;
+    }
+  }));
   const fire = (cls, children, open = true) => toggle({ target: {
     open, matches: selector => selector === cls, querySelectorAll: () => children
   } });
@@ -97,9 +108,16 @@ test('명단 열기와 열림 복원은 출결을 조회하지 않고 학생을 
   fire('.roster-transition-list', panels, false);
   fire('.roster-transition-list', panels);
   assert.deepEqual(calls, []);
+  panels[1].open = true;
   fire('.roster-transition-item', [panels[1]]);
-  fire('.roster-transition-item', [panels[1]], false);
+  fire('.roster-transition-list', panels);
+  listOpen = false;
+  delete panels[1].dataset.requestId;
+  fire('.roster-transition-item', [panels[1]]);
   assert.deepEqual(calls, [['b', '2026-12']]);
+  listOpen = true;
+  fire('.roster-transition-list', panels);
+  assert.deepEqual(calls, [['b', '2026-12'], ['b', '2026-12']]);
 });
 
 test('휴원·퇴원 목록은 각자 접힌 상태로 시작하고 제목과 인원수는 항상 보인다', () => {
