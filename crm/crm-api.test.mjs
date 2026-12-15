@@ -2038,3 +2038,29 @@ test('3차 검수 — 승인 뒤 딜 매핑이 바뀌면 새 단계로 보내기
   assert.deepEqual(hs.calls.find(c => c.method === 'POST' && c.path === '/crm/v3/objects/deals').body.properties,
     deal.preview.writes.dealCreate);
 });
+
+test('이음길은 직원에게 한국 시간 접수월 집계만, 관리자 백업에 원본을 제공한다', async () => {
+  const env = envFor(), admin = await setupAdmin(env);
+  const { token } = await makeStaff(env, admin, '합성');
+  const path = '/api/eumgil/stats?ym=2026-12';
+  assert.equal((await call(env, 'GET', path)).status, 401);
+  assert.equal((await call(env, 'GET', '/api/eumgil/stats?ym=2026-13', { token })).status, 400);
+  assert.notEqual((await call(env, 'POST', '/api/ext/eumgil-result', { token, body: {} })).status, 200);
+  const insert = env.DB.database.prepare("INSERT INTO crm_eumgil_results VALUES (?,?,'합성상품',?,?,?,'phone','',?)");
+  const start = Date.parse('2026-12-01T00:00:00+09:00'), end = Date.parse('2027-01-01T00:00:00+09:00');
+  for (const [i, at] of [start - 1, start, start + 1, end - 1, end].entries())
+    insert.run('ref-' + i, '센터 검사', i === 2 ? '미성사' : '성사', i === 2 ? 0 : 100, i === 2 ? 'T' : '', at);
+  insert.run('ref-5', '함께해요', '미성사', 0, 'T', start);
+  insert.run('ref-6', '함께해요', '미성사', 0, 'C', start);
+  const { body } = await call(env, 'GET', path, { token });
+  assert.deepEqual(body.total, { won: 2, lost: 3, amount: 200, reasons: { T: 2, C: 1 } });
+  assert.deepEqual(body.groups, [
+    { group: '센터 검사', won: 2, lost: 1, amount: 200, reasons: { T: 1 } },
+    { group: '함께해요', won: 0, lost: 2, amount: 0, reasons: { T: 1, C: 1 } }
+  ]);
+  assert.equal((await call(env, 'GET', '/api/export', { token })).status, 403);
+  const backup = (await call(env, 'GET', '/api/export', { token: admin })).body;
+  assert.equal(backup.eumgilResults.length, 7);
+  assert.equal(backup.queue.length, 0);
+  assert.equal(backup.docs.filter(d => d.c === 'leads').length, 0);
+});
