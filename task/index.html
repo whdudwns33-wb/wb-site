@@ -1023,13 +1023,16 @@
   .student-info-name:hover { color: var(--navy); text-decoration-style: solid; }
   .student-info-name:focus-visible { outline: 3px solid var(--deep-blue); outline-offset: 2px; border-radius: 5px; }
   .roster-transition-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .roster-transition-list { margin: 0; }
+  .roster-transition-list { margin: 0; align-self: start; min-width: 0; }
+  .roster-transition-list > summary { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; list-style: none; }
+  .roster-transition-list > summary .card-title { margin: 0; }
+  .roster-transition-list[open] > summary { margin-bottom: 8px; }
   .roster-transition-item { border-top: 1px solid var(--line); }
   .roster-transition-item:first-child { border-top: 0; }
   .roster-transition-item > summary { min-height: 44px; display: flex; align-items: center; gap: 8px; overflow: hidden; cursor: pointer; list-style: none; }
-  .roster-transition-item > summary::-webkit-details-marker { display: none; }
-  .roster-transition-item > summary::after { content: '펼치기'; flex: 0 0 auto; margin-left: auto; color: var(--deep-blue); font-size: 11px; font-weight: 800; }
-  .roster-transition-item[open] > summary::after { content: '접기'; }
+  :is(.roster-transition-list, .roster-transition-item) > summary::-webkit-details-marker { display: none; }
+  :is(.roster-transition-list, .roster-transition-item) > summary::after { content: '펼치기'; flex: 0 0 auto; margin-left: auto; color: var(--deep-blue); font-size: 11px; font-weight: 800; }
+  :is(.roster-transition-list, .roster-transition-item)[open] > summary::after { content: '접기'; }
   .roster-transition-summary { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .roster-transition-detail { padding: 8px 0 14px; }
   @media(max-width:700px) { .roster-transition-grid { grid-template-columns: 1fr; } }
@@ -21025,13 +21028,13 @@ function rosterTransitionListsHtml(students) {
       String(a.student.name || '').localeCompare(String(b.student.name || ''), 'ko'));
   const section = (type, title, icon) => {
     const selected = rows.filter(row => row.transition.type === type);
-    return '<section class="card roster-transition-list"><div class="between mb8"><div class="card-title">' + icon + ' ' + title + '</div>' +
-      '<span class="pill ' + (type === 'withdrawal' && selected.length ? 'bad' : selected.length ? 'warn' : '') + '">' + selected.length + '명</span></div>' +
+    return '<details class="card roster-transition-list" data-persist-key="roster-list-' + type + '"><summary><span class="card-title">' + icon + ' ' + title + '</span>' +
+      '<span class="pill ' + (type === 'withdrawal' && selected.length ? 'bad' : selected.length ? 'warn' : '') + '">' + selected.length + '명</span></summary>' +
       (selected.length ? selected.map(row => '<details class="roster-transition-item"><summary><span class="roster-transition-summary"><b>' +
         esc(staffStudentCompactLabel(row.student)) + '</b> · ' + esc(row.transition.effectiveDate) +
         '</span></summary><div class="roster-transition-detail">' + rosterStudentInfoHtml(row.student, studentLessonReferenceItems(row.student.id)) +
         (session.isAdmin ? '<button class="btn btn-sm btn-ghost mt14" data-act="rosterstudentedit" data-id="' + esc(row.student.id) + '">원생 정보 수정</button>' : '') +
-        '</div></details>').join('') : '<div class="small muted">현재 ' + title + ' 명단이 없습니다.</div>') + '</section>';
+        '</div></details>').join('') : '<div class="small muted">현재 ' + title + ' 명단이 없습니다.</div>') + '</details>';
   };
   return '<div class="roster-transition-grid">' + section('leave', '휴원생', '⏸') + section('withdrawal', '퇴원생', '📁') + '</div>';
 }

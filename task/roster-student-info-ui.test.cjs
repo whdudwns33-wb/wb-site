@@ -81,6 +81,16 @@ test('리더스 구독은 구독 수업으로 분류하고 정규 수업과 구�
   assert.equal(classify({ lessonInstanceType: 'regular', subscriptionType: 'readers' }), false);
 });
 
+test('휴원·퇴원 목록은 각자 접힌 상태로 시작하고 제목과 인원수는 항상 보인다', () => {
+  const render = require('node:vm').runInNewContext(
+    '(' + block('function rosterTransitionListsHtml(', 'function showRosterStudentInfo(').trim() + ')',
+    { rosterStudentTransition: s => s.transition, esc: escapeHtml, staffStudentCompactLabel: s => s.name,
+      rosterStudentInfoHtml: () => '', studentLessonReferenceItems: () => [], session: { isAdmin: false } });
+  const html = render([{ name: '가상학생', transition: { type: 'withdrawal', effectiveDate: '2026-01-01' } }]);
+  assert.match(html, /<details class="card roster-transition-list" data-persist-key="roster-list-leave"><summary>.*?휴원생<\/span><span[^>]*>0명<\/span><\/summary><div[^>]*>현재 휴원생 명단이 없습니다\.<\/div><\/details>/);
+  assert.match(html, /<details class="card roster-transition-list" data-persist-key="roster-list-withdrawal"><summary>.*?퇴원생<\/span><span[^>]*>1명<\/span><\/summary><details class="roster-transition-item">.*가상학생.*<\/details><\/details>/);
+});
+
 test('원생 탭은 휴원생과 퇴원생을 한 줄 요약의 접힌 목록으로 분리한다', () => {
   const transition = block('function rosterStudentTransition(', 'function activeIn(');
   const lists = block('function rosterTransitionListsHtml(', 'function showRosterStudentInfo(');
