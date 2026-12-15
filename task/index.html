@@ -20899,8 +20899,7 @@ function applyStudentCycleSummary(panel, result) {
     });
 }
 
-async function loadStudentAttendance(studentId, month) {
-  const panel = studentAttendancePanelFor(studentId);
+async function loadStudentAttendance(studentId, month, panel = studentAttendancePanelFor(studentId)) {
   if (!panel) return false;
   const selectedMonth = /^\d{4}-\d{2}$/.test(String(month || '')) ? String(month) : today().slice(0, 7);
   const auth = sync.auth();
@@ -20909,6 +20908,7 @@ async function loadStudentAttendance(studentId, month) {
   panel.dataset.requestId = requestId;
   panel.innerHTML = '<div class="student-attendance-loading" role="status">' + esc(selectedMonth) + ' 출결을 불러오는 중입니다.</div>';
   if (!auth) {
+    delete panel.dataset.requestId;
     panel.innerHTML = '<div class="student-attendance-loading" role="alert">인증을 확인한 뒤 출결 달력을 다시 열어 주세요.</div>';
     return false;
   }
@@ -20916,21 +20916,24 @@ async function loadStudentAttendance(studentId, month) {
     const result = await sync.post('/student-attendance', {
       app: SYNC_APP, auth: auth, action: 'get', studentId: String(studentId), month: selectedMonth
     });
-    const current = studentAttendancePanelFor(studentId);
-    if (!current || current.dataset.requestId !== requestId || String(result && result.studentId || '') !== String(studentId)) return false;
+    // 같은 학생의 팝업이 열려도 응답은 요청을 시작한 패널에만 표시한다.
+    const current = panel;
+    if (!current.isConnected || current.dataset.requestId !== requestId || String(result && result.studentId || '') !== String(studentId)) return false;
     applyStudentCycleSummary(current, result);
     current.innerHTML = studentAttendanceCalendarHtml(result, selectedMonth);
     current.dataset.loaded = 'true';
     return true;
   } catch (error) {
-    const current = studentAttendancePanelFor(studentId);
-    if (!current || current.dataset.requestId !== requestId) return false;
+    const current = panel;
+    if (!current.isConnected || current.dataset.requestId !== requestId) return false;
     Array.from((current.closest('.roster-transition-detail, .modal-box') || document).querySelectorAll('[data-student-cycle-count]'))
       .filter(element => String(element.dataset.studentId || '') === String(studentId)).forEach(element => { element.textContent = '현재 회차 확인 필요'; });
     current.innerHTML = '<div class="student-attendance-loading" role="alert">' + esc(error.message || '출결 달력을 불러오지 못했습니다') + '<br>' +
       '<button type="button" class="btn btn-sm btn-ghost mt8" data-act="studentattendanceretry" data-id="' + esc(studentId) +
       '" data-month="' + esc(selectedMonth) + '">다시 시도</button></div>';
     return false;
+  } finally {
+    if (panel.dataset.requestId === requestId) delete panel.dataset.requestId;
   }
 }
 
@@ -26796,7 +26799,7 @@ function loadOpenAttendancePanels(target) {
   target.querySelectorAll('[data-student-attendance-calendar]:not([data-loaded="true"])').forEach(panel => {
     if (panel.closest('.roster-transition-list') &&
         (panel.closest('details:not([open])') || panel.dataset.requestId)) return;
-    loadStudentAttendance(String(panel.dataset.studentId || ''), String(panel.dataset.month || ''));
+    loadStudentAttendance(String(panel.dataset.studentId || ''), String(panel.dataset.month || ''), panel);
   });
 }
 

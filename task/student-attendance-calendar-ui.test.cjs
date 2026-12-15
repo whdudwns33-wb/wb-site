@@ -85,7 +85,7 @@ test('학생 정보의 출결 달력은 월 이동과 출석·지각·결석·�
 test('관리자와 담당 선생님 학생 정보 진입점 모두 stable studentId로 서버 달력을 불러온다', () => {
   const rosterPopup = block('function showRosterStudentInfo(studentId)', 'function showRosterStudentLessons(studentId)');
   const lessonPopup = block('function showTodayLessonBriefing(taskId, lessonDate)', 'let lessonBriefingEditor');
-  const loader = block('async function loadStudentAttendance(studentId, month)', 'function rosterStudentLessonsHtml(student)');
+  const loader = block('async function loadStudentAttendance(', 'function rosterStudentLessonsHtml(student)');
 
   assert.match(rosterPopup, /loadStudentAttendance\(student\.id, today\(\)\.slice\(0, 7\)\)/);
   assert.match(lessonPopup, /if \(student\) loadStudentAttendance\(student\.id, today\(\)\.slice\(0, 7\)\)/);
@@ -93,6 +93,27 @@ test('관리자와 담당 선생님 학생 정보 진입점 모두 stable studen
   assert.match(loader, /action: 'get', studentId: String\(studentId\), month: selectedMonth/);
   assert.match(loader, /data-act="studentattendanceretry"/);
   assert.match(html, /querySelectorAll\('\[data-student-attendance-calendar\]:not\(\[data-loaded="true"\]\)'\)/);
+});
+
+test('출결 응답 전에 같은 학생 팝업이 열려도 명단과 팝업을 각각 갱신한다', async () => {
+  const pending = [];
+  const list = { dataset: {}, isConnected: true };
+  const popup = { dataset: {}, isConnected: true };
+  let selected = list;
+  const load = require('node:vm').runInNewContext('(' + block('async function loadStudentAttendance(', 'function rosterStudentLessonsHtml(student)').trim() + ')', {
+    studentAttendancePanelFor: () => selected, studentAttendanceRequestSerial: 0,
+    sync: { auth: () => true, post: () => new Promise(resolve => pending.push(resolve)) },
+    SYNC_APP: 'test', esc: escapeHtml, applyStudentCycleSummary() {}, studentAttendanceCalendarHtml: result => result.label
+  });
+  const first = load('a', '2026-12', list);
+  selected = popup;
+  const second = load('a', '2026-12');
+  pending[1]({ studentId: 'a', label: '팝업' });
+  pending[0]({ studentId: 'a', label: '명단' });
+  await Promise.all([first, second]);
+  assert.equal(list.innerHTML, '명단');
+  assert.equal(popup.innerHTML, '팝업');
+  assert.equal(list.dataset.requestId, undefined);
 });
 
 test('회차제·클리닉은 보강 필요 생성을 건너뛴다', () => {
