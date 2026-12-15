@@ -2064,3 +2064,74 @@ test('이음길은 직원에게 한국 시간 접수월 집계만, 관리자 백
   assert.equal(backup.queue.length, 0);
   assert.equal(backup.docs.filter(d => d.c === 'leads').length, 0);
 });
+
+const EUMGIL_PATH = '/api/integrations/eumgil/result';
+const resultSample = { ref: 'eumgil-42', group: '센터 검사', product: '웩슬러 지능', stage: '성사',
+  amount: 100000, reason: '', channel: 'phone', grade: '초1' };
+async function eumgilFixture(env, ch, { owner = 'eumgil', scope = 'write', expired = false, revoked = false } = {}) {
+  const token = 'egl_' + ch.repeat(43), now = Date.now();
+  await env.DB.prepare('INSERT INTO wb_mcp_keys (id,owner,token_hash,name,scope,created_at,expires_at,revoked_at) VALUES (?,?,?,?,?,?,?,?)')
+    .bind(ch, owner, await hashKey(token), '합성', scope, now - 10000, now + (expired ? -1 : 60000), revoked ? now : null).run();
+  return token;
+}
+test('이음길 전용 쓰기 권한과 만료·폐기·문길·직원 키를 구분한다', async () => {
+  const env = envFor();
+  for (const token of [undefined, 'egl_' + '0'.repeat(43), await setupAdmin(env), await mungilKey(env),
+    await eumgilFixture(env, 'a', { expired: true }), await eumgilFixture(env, 'b', { revoked: true }),
+    await eumgilFixture(env, 'c', { owner: 'mungil' }), await eumgilFixture(env, 'd', { scope: 'read' })]) {
+    assert.equal((await call(env, 'POST', EUMGIL_PATH, { token, body: resultSample })).status, 401);
+  }
+  const token = await eumgilFixture(env, 'e');
+  assert.equal((await intake(env, token)).status, 401);
+  assert.equal((await call(env, 'GET', '/api/docs', { token })).status, 401);
+  assert.equal((await call(env, 'GET', EUMGIL_PATH, { token })).status, 405);
+  assert.equal((await env.DB.prepare('SELECT COUNT(*) n FROM crm_eumgil_results').first()).n, 0);
+});
+
+test('이음길은 UTF-8 JSON 한 건과 실제 스트림 64,000바이트까지 허용한다', async () => {
+  const env = envFor(), token = await eumgilFixture(env, 'a');
+  const post = (body, headers = {}) => worker.fetch(new Request(BASE + EUMGIL_PATH, {
+    method: 'POST', body, duplex: 'half', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', ...headers }
+  }), env, {});
+  const data = Buffer.from(JSON.stringify(resultSample));
+  const full = Buffer.concat([data, Buffer.alloc(64000 - data.length, 32)]);
+  const stream = new ReadableStream({ start(c) { c.enqueue(full); c.enqueue(Uint8Array.of(32)); c.close(); } });
+  assert.equal((await post(stream)).status, 413);
+  assert.equal((await post(data, { 'Content-Length': '64001' })).status, 413);
+  assert.equal((await post(data, { 'Content-Type': 'text/plain' })).status, 415);
+  for (const body of ['{}{}', '[]', 'null', Uint8Array.of(255)]) assert.equal((await post(body)).status, 400);
+  assert.deepEqual(await (await post(full)).json(), { result: 'created' });
+});
+
+test('이음길 추가 필드·이름·전화·잘못된 결과는 저장하지 않는다', async () => {
+  const env = envFor(), token = await eumgilFixture(env, 'a');
+  for (const patch of [{ ref: '_bad' }, { ref: 'a'.repeat(65) }, { ref: '010-0000-0001' },
+    { product: '010 0000 0001' }, { product: '김가상 검사' }, { product: '이름: 합성' }, { product: '합성학생' },
+    { product: '' }, { studentName: '합성' }, { enrollId: 1 }, { phone: '' }, { siblingName: '' }, { extra: 1 },
+    { group: '기타' }, { stage: '대기' }, { amount: -1 }, { amount: 0.1 }, { amount: '0' },
+    { reason: 'U' }, { stage: '미성사', reason: 'T' }, { stage: '미성사', amount: 0, reason: 'X' },
+    { grade: '합성' }, { channel: 'bad' }]) {
+    const r = await call(env, 'POST', EUMGIL_PATH, { token, body: { ...resultSample, ...patch } });
+    assert.equal(r.status, 400);
+  }
+  assert.equal((await env.DB.prepare('SELECT COUNT(*) n FROM crm_eumgil_results').first()).n, 0);
+});
+
+test('이음길 동시 재전송은 최초 접수만 저장하며 리드·활동·HubSpot에 쓰지 않는다', async () => {
+  const hs = fakeHubspot(), env = envFor(hs), token = await eumgilFixture(env, 'a');
+  const send = patch => call(env, 'POST', EUMGIL_PATH, { token, body: { ...resultSample, ...patch } });
+  const pair = await Promise.all([send(), send()]);
+  assert.deepEqual(pair.map(r => r.body.result).sort(), ['created', 'same']);
+  assert.deepEqual((await send({ amount: 1 })).body, { result: 'same' });
+  for (const [i, reason] of [...'PTCWNU'].entries()) {
+    const lost = { ref: i, product: '주의력 검사', stage: '미성사', reason, amount: 0, grade: '', channel: undefined };
+    assert.deepEqual((await send(lost)).body, { result: 'created' });
+    assert.deepEqual((await send({ ...lost, ref: String(i) })).body, { result: 'same' });
+  }
+  const row = await env.DB.prepare('SELECT COUNT(*) n, SUM(amount) total FROM crm_eumgil_results').first();
+  assert.equal(row.n, 7);
+  assert.equal(row.total, 100000);
+  for (const table of ['crm_documents', 'crm_sync_queue', 'crm_mungil_bookings'])
+    assert.equal((await env.DB.prepare('SELECT COUNT(*) n FROM ' + table).first()).n, 0);
+  assert.equal(hs.calls.length, 0);
+});

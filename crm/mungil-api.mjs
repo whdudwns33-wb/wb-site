@@ -1,9 +1,8 @@
 // 문길 예약 전용 입구. 직원 저장과 달리 HubSpot 반영 큐를 만들지 않는다.
 import CORE from './crm-core.js';
-import { hashKey } from '../shared/read-mcp.mjs';
 import { dealName } from './hubspot.mjs';
-import { apiKey } from './mcp-keys.mjs';
-import { changesOf, fail, findPii, isPlainObject, json, kstToday, parseJson, same } from './crm-shared.mjs';
+import { authorizeWrite, readIntegrationJson } from './integration-api.mjs';
+import { changesOf, fail, findPii, json, kstToday, parseJson, same } from './crm-shared.mjs';
 
 export const MUNGIL_KEY_PREFIX = 'mgl_';
 export const MUNGIL_KEY_OWNER = 'mungil';
@@ -19,43 +18,6 @@ const REVIEW_NOTE = '문길 예약으로 고객 정보가 바뀌었습니다. �
 const OPEN_PHONE = `collection='leads' AND deleted=0 AND json_extract(data,'$.status')='open'
   AND json_extract(data,'$.stage') NOT IN ('won','lost','churned')
   AND replace(json_extract(data,'$.phone'), '-', '')=?`;
-
-async function authorize(db, request) {
-  const key = apiKey(request.headers.get('Authorization'));
-  if (!key?.startsWith(MUNGIL_KEY_PREFIX)) return false;
-  return !!await db.prepare(`SELECT id FROM wb_mcp_keys
-    WHERE token_hash=? AND owner=? AND scope='write' AND revoked_at IS NULL AND expires_at>?`)
-    .bind(await hashKey(key), MUNGIL_KEY_OWNER, Date.now()).first();
-}
-
-async function readBooking(request) {
-  const tooLarge = () => fail('TOO_LARGE', '예약 본문은 8KB까지입니다', 413);
-  if (Number(request.headers.get('Content-Length')) > MAX_BYTES) return tooLarge();
-  if (request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/json') {
-    return fail('MEDIA_TYPE', 'application/json이 필요합니다', 415);
-  }
-  if (!request.body) return fail('INVALID', '예약 JSON 객체 한 건이 필요합니다');
-  const reader = request.body.getReader();
-  const decoder = new TextDecoder('utf-8', { fatal: true });
-  let bytes = 0, text = '';
-  try {
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      bytes += value.byteLength;
-      if (bytes > MAX_BYTES) return tooLarge();
-      text += decoder.decode(value, { stream: true });
-    }
-    const body = parseJson(text + decoder.decode());
-    if (isPlainObject(body)) return body;
-  } catch {
-    // 읽을 수 없는 본문은 요청 내용을 돌려주지 않고 400으로 처리한다.
-  } finally {
-    if (bytes > MAX_BYTES) void reader.cancel().catch(() => {});
-    reader.releaseLock();
-  }
-  return fail('INVALID', '예약 JSON 객체 한 건이 필요합니다');
-}
 
 function bookingOf(body) {
   const { ref, status, version } = body;
@@ -195,8 +157,8 @@ async function saveBooking(db, booking) {
 
 export async function handleMungilBooking(request, env) {
   try {
-    if (!await authorize(env.DB, request)) return fail('AUTH', '문길 키가 필요합니다', 401);
-    const body = await readBooking(request);
+    if (!await authorizeWrite(env.DB, request, MUNGIL_KEY_OWNER, MUNGIL_KEY_PREFIX)) return fail('AUTH', '문길 키가 필요합니다', 401);
+    const body = await readIntegrationJson(request, MAX_BYTES, '예약 본문은 8KB까지입니다');
     if (body instanceof Response) return body;
     const booking = bookingOf(body);
     if (!booking) return fail('INVALID', '문길 예약 형식이 올바르지 않습니다');

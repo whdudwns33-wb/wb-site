@@ -13,6 +13,7 @@ import { SYSTEM_ID, SETTINGS_ID, DOC_ID, PII_ALLOWED_PATHS, json, fail, hasPii, 
 import { manageMcpKey } from './mcp-keys.mjs';
 import { MCP_OWNER, MCP_PREFIX } from './salesdesk-mcp.mjs';
 import { handlePartnerApi, partnerOp } from './partner-api.mjs';
+import { handleEumgilResult } from './eumgil-api.mjs';
 import { handleMungilBooking } from './mungil-api.mjs';
 import { handlePortalApi, portalLinked, portalOwnsContact, portalOwnsDeal, claimHubspot, releaseHubspot, canWriteHubspot, PORTAL_HOLD } from './portal-api.mjs';
 
@@ -1262,6 +1263,7 @@ export async function handleApi(request, env, ctx) {
     if (path === '/api/setup') return method === 'POST' ? setup(env, await readJson(request)) : methodNotAllowed();
     if (path === '/api/login') return method === 'POST' ? login(env, await readJson(request)) : methodNotAllowed();
     if (path === '/api/link-exchange') return method === 'POST' ? linkExchange(env, await readJson(request)) : methodNotAllowed();
+    if (path === '/api/integrations/eumgil/result') return method === 'POST' ? handleEumgilResult(request, env) : methodNotAllowed();
     if (path === '/api/integrations/mungil/booking') return method === 'POST' ? handleMungilBooking(request, env) : methodNotAllowed();
 
     // 파트너 포털 API — 파트너 토큰만 받고 직원 토큰과 섞이지 않는다(partner-api.mjs). 다른 /api/* 는 파트너 토큰으로 열리지 않는다.
