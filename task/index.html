@@ -1023,13 +1023,16 @@
   .student-info-name:hover { color: var(--navy); text-decoration-style: solid; }
   .student-info-name:focus-visible { outline: 3px solid var(--deep-blue); outline-offset: 2px; border-radius: 5px; }
   .roster-transition-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .roster-transition-list { margin: 0; }
+  .roster-transition-list { margin: 0; align-self: start; min-width: 0; }
+  .roster-transition-list > summary { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; list-style: none; }
+  .roster-transition-list > summary .card-title { margin: 0; }
+  .roster-transition-list[open] > summary { margin-bottom: 8px; }
   .roster-transition-item { border-top: 1px solid var(--line); }
   .roster-transition-item:first-child { border-top: 0; }
   .roster-transition-item > summary { min-height: 44px; display: flex; align-items: center; gap: 8px; overflow: hidden; cursor: pointer; list-style: none; }
-  .roster-transition-item > summary::-webkit-details-marker { display: none; }
-  .roster-transition-item > summary::after { content: '펼치기'; flex: 0 0 auto; margin-left: auto; color: var(--deep-blue); font-size: 11px; font-weight: 800; }
-  .roster-transition-item[open] > summary::after { content: '접기'; }
+  :is(.roster-transition-list, .roster-transition-item) > summary::-webkit-details-marker { display: none; }
+  :is(.roster-transition-list, .roster-transition-item) > summary::after { content: '펼치기'; flex: 0 0 auto; margin-left: auto; color: var(--deep-blue); font-size: 11px; font-weight: 800; }
+  :is(.roster-transition-list, .roster-transition-item)[open] > summary::after { content: '접기'; }
   .roster-transition-summary { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .roster-transition-detail { padding: 8px 0 14px; }
   @media(max-width:700px) { .roster-transition-grid { grid-template-columns: 1fr; } }
@@ -20896,8 +20899,7 @@ function applyStudentCycleSummary(panel, result) {
     });
 }
 
-async function loadStudentAttendance(studentId, month) {
-  const panel = studentAttendancePanelFor(studentId);
+async function loadStudentAttendance(studentId, month, panel = studentAttendancePanelFor(studentId)) {
   if (!panel) return false;
   const selectedMonth = /^\d{4}-\d{2}$/.test(String(month || '')) ? String(month) : today().slice(0, 7);
   const auth = sync.auth();
@@ -20906,6 +20908,7 @@ async function loadStudentAttendance(studentId, month) {
   panel.dataset.requestId = requestId;
   panel.innerHTML = '<div class="student-attendance-loading" role="status">' + esc(selectedMonth) + ' 출결을 불러오는 중입니다.</div>';
   if (!auth) {
+    delete panel.dataset.requestId;
     panel.innerHTML = '<div class="student-attendance-loading" role="alert">인증을 확인한 뒤 출결 달력을 다시 열어 주세요.</div>';
     return false;
   }
@@ -20913,21 +20916,24 @@ async function loadStudentAttendance(studentId, month) {
     const result = await sync.post('/student-attendance', {
       app: SYNC_APP, auth: auth, action: 'get', studentId: String(studentId), month: selectedMonth
     });
-    const current = studentAttendancePanelFor(studentId);
-    if (!current || current.dataset.requestId !== requestId || String(result && result.studentId || '') !== String(studentId)) return false;
+    // 같은 학생의 팝업이 열려도 응답은 요청을 시작한 패널에만 표시한다.
+    const current = panel;
+    if (!current.isConnected || current.dataset.requestId !== requestId || String(result && result.studentId || '') !== String(studentId)) return false;
     applyStudentCycleSummary(current, result);
     current.innerHTML = studentAttendanceCalendarHtml(result, selectedMonth);
     current.dataset.loaded = 'true';
     return true;
   } catch (error) {
-    const current = studentAttendancePanelFor(studentId);
-    if (!current || current.dataset.requestId !== requestId) return false;
+    const current = panel;
+    if (!current.isConnected || current.dataset.requestId !== requestId) return false;
     Array.from((current.closest('.roster-transition-detail, .modal-box') || document).querySelectorAll('[data-student-cycle-count]'))
       .filter(element => String(element.dataset.studentId || '') === String(studentId)).forEach(element => { element.textContent = '현재 회차 확인 필요'; });
     current.innerHTML = '<div class="student-attendance-loading" role="alert">' + esc(error.message || '출결 달력을 불러오지 못했습니다') + '<br>' +
       '<button type="button" class="btn btn-sm btn-ghost mt8" data-act="studentattendanceretry" data-id="' + esc(studentId) +
       '" data-month="' + esc(selectedMonth) + '">다시 시도</button></div>';
     return false;
+  } finally {
+    if (panel.dataset.requestId === requestId) delete panel.dataset.requestId;
   }
 }
 
@@ -21025,13 +21031,13 @@ function rosterTransitionListsHtml(students) {
       String(a.student.name || '').localeCompare(String(b.student.name || ''), 'ko'));
   const section = (type, title, icon) => {
     const selected = rows.filter(row => row.transition.type === type);
-    return '<section class="card roster-transition-list"><div class="between mb8"><div class="card-title">' + icon + ' ' + title + '</div>' +
-      '<span class="pill ' + (type === 'withdrawal' && selected.length ? 'bad' : selected.length ? 'warn' : '') + '">' + selected.length + '명</span></div>' +
+    return '<details class="card roster-transition-list" data-persist-key="roster-list-' + type + '"><summary><span class="card-title">' + icon + ' ' + title + '</span>' +
+      '<span class="pill ' + (type === 'withdrawal' && selected.length ? 'bad' : selected.length ? 'warn' : '') + '">' + selected.length + '명</span></summary>' +
       (selected.length ? selected.map(row => '<details class="roster-transition-item"><summary><span class="roster-transition-summary"><b>' +
         esc(staffStudentCompactLabel(row.student)) + '</b> · ' + esc(row.transition.effectiveDate) +
         '</span></summary><div class="roster-transition-detail">' + rosterStudentInfoHtml(row.student, studentLessonReferenceItems(row.student.id)) +
         (session.isAdmin ? '<button class="btn btn-sm btn-ghost mt14" data-act="rosterstudentedit" data-id="' + esc(row.student.id) + '">원생 정보 수정</button>' : '') +
-        '</div></details>').join('') : '<div class="small muted">현재 ' + title + ' 명단이 없습니다.</div>') + '</section>';
+        '</div></details>').join('') : '<div class="small muted">현재 ' + title + ' 명단이 없습니다.</div>') + '</details>';
   };
   return '<div class="roster-transition-grid">' + section('leave', '휴원생', '⏸') + section('withdrawal', '퇴원생', '📁') + '</div>';
 }
@@ -26787,12 +26793,18 @@ document.addEventListener('change', async ev => {
   }
 });
 
+function loadOpenAttendancePanels(target) {
+  if (!target || !target.open || !target.querySelectorAll) return;
+  // 갱신 때 명단과 학생 행의 열림 상태가 따로 복원되므로 숨은 행과 중복 요청을 제외한다.
+  target.querySelectorAll('[data-student-attendance-calendar]:not([data-loaded="true"])').forEach(panel => {
+    if (panel.closest('.roster-transition-list') &&
+        (panel.closest('details:not([open])') || panel.dataset.requestId)) return;
+    loadStudentAttendance(String(panel.dataset.studentId || ''), String(panel.dataset.month || ''), panel);
+  });
+}
+
 document.addEventListener('toggle', ev => {
-  if (ev.target && ev.target.open && ev.target.querySelectorAll) {
-    ev.target.querySelectorAll('[data-student-attendance-calendar]:not([data-loaded="true"])').forEach(panel => {
-      loadStudentAttendance(String(panel.dataset.studentId || ''), String(panel.dataset.month || ''));
-    });
-  }
+  loadOpenAttendancePanels(ev.target);
   if (ev.target && ev.target.matches && ev.target.matches('.lesson-direct-entry')) {
     const wasOpen = lessonDirectEntryOpen;
     lessonDirectEntryOpen = ev.target.open;
