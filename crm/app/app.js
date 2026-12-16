@@ -252,7 +252,11 @@ async function poll() {
     const res = await api('/api/docs?since=' + Math.max(0, lastSync - 1));
     const n = applyDocs(res.docs, res.now);
     syncErr = '';
-    if (n && !typingInView()) render(); else patchSyncBar();
+    if (n && !typingInView()) render();
+    else {
+      patchSyncBar();
+      if (route === 'stats') loadEumgilStats();
+    }
     if (outbox.size()) scheduleFlush(0);
   } catch (e) { if (e.code !== 'AUTH') { syncErr = e.message; patchSyncBar(); } }
 }
@@ -389,6 +393,7 @@ function render() {
     h = '<div class="card alert"><div class="card-title">화면을 그리지 못했습니다</div><div class="card-sub">' + esc(e && e.message || e) + '</div><button class="btn btn-sm btn-ghost mt8" data-act="reload">다시 불러오기</button></div>';
   }
   view.innerHTML = h;
+  if (session && route === 'stats') loadEumgilStats();
 }
 function updateTabs() {
   const wrap = $('#tabsWrap'); if (!wrap || !session) return;
@@ -817,6 +822,24 @@ function barList(obj, labelFn, cls) {
   if (!entries.length) return '<div class="hint">자료 없음</div>';
   return entries.map(([k, n]) => '<div class="bar' + (cls ? ' ' + cls : '') + '"><span>' + esc(labelFn ? labelFn(k) : k) + '</span><div class="track"><div class="fill" style="width:' + Math.round(n / max * 100) + '%"></div></div><span class="num">' + n + '</span></div>').join('');
 }
+function eumgilRow(row) {
+  const reasons = C.LOST_REASONS.filter(code => row.reasons[code])
+    .map(code => C.LOST_REASON_LABEL[code] + ' ' + row.reasons[code] + '건');
+  return '<div class="mt8"><strong>' + esc(row.group || '합계') + ' · ' + fmtWon(row.amount) + '</strong>' +
+    ' · 성사 ' + esc(row.won) + '건 · 미성사 ' + esc(row.lost) + '건' +
+    (reasons.length ? '<div class="hint">미성사 사유 · ' + esc(reasons.join(' · ')) + '</div>' : '') + '</div>';
+}
+async function loadEumgilStats() {
+  const target = $('#eumgil-stats'), active = session, ym = ui.ym;
+  if (!target || !active) return;
+  try {
+    const data = await api('/api/eumgil/stats?ym=' + encodeURIComponent(ym));
+    if (session !== active || ui.ym !== ym || target !== $('#eumgil-stats')) return;
+    target.innerHTML = data.groups.length ? eumgilRow(data.total) + data.groups.map(eumgilRow).join('') : '이달 접수된 결과가 없습니다.';
+  } catch {
+    target.textContent = '추가 매출을 불러오지 못했습니다.';
+  }
+}
 function viewStats() {
   const ym = ui.ym;
   const k = C.kpi(state.leads, state.activities, ym, today());
@@ -831,6 +854,8 @@ function viewStats() {
     '<div class="tile"><div class="n">' + esc(pct(k.followup1Response)) + '</div><div class="l">팔로업1 응답률 (목표 40%)</div></div>' +
     '<div class="tile"><div class="n">' + k.lostMonth + '</div><div class="l">이달 이탈 확정</div></div>' +
     '<div class="tile"><div class="n">' + esc(pct(k.hotRate)) + '</div><div class="l">핫 리드 비율</div></div></div>';
+  h += '<div class="card"><div class="card-title">상담 뒤 추가 매출(이음길)</div>' +
+    '<div class="card-sub">한국 시간 접수월 기준 · 성사 금액은 예상 매출입니다.</div><div id="eumgil-stats" role="status">불러오는 중…</div></div>';
   h += '<div class="grid2"><div class="card"><div class="card-title">채널별 유입</div><div class="card-sub mb8">이달 신규 문의</div>' + barList(k.channels) + '</div>' +
     '<div class="card"><div class="card-title">이탈 사유</div><div class="card-sub mb8">이달 이탈 확정</div>' + barList(k.lostReasons, c => c + ' ' + (C.LOST_REASON_LABEL[c] || ''), 'bad') + '</div></div>';
   h += '<div class="grid2">' + C.PIPELINES.map(p => '<div class="card"><div class="card-title">' + esc(C.PIPELINE_LABEL[p]) + ' — 진행 중</div><div class="card-sub mb8">지금 열려 있는 리드</div>' + barList(k.stages[p], s => C.stageLabel(p, s)) + '</div>').join('') + '</div>';
@@ -1355,7 +1380,7 @@ function viewAdmin() {
     '<div class="field"><label class="fl" for="f-offsets">팔로업 간격(일, 쉼표) — 기본 3, 7, 14</label><input class="in" id="f-offsets" value="' + esc((s.followupOffsets || C.FOLLOWUP_OFFSETS).join(', ')) + '"></div>' +
     '<button class="btn btn-ghost" data-act="settings-save">저장</button></div>';
   h += '<div class="card"><div class="card-title">계정·백업</div><div class="row wraprow mt8"><button class="btn btn-ghost" data-act="pw-form">비밀번호 변경</button><button class="btn btn-ghost" data-act="export">전체 백업(JSON)</button></div>' +
-    '<div class="hint mt8">백업에는 리드·기록·크레딧·설정·직원·HubSpot 큐가 들어갑니다(토큰 없음). 보관은 원장 드라이브에.</div></div>';
+    '<div class="hint mt8">백업에는 리드·기록·이음길 결과·크레딧·설정·직원·HubSpot 큐가 들어갑니다(토큰 없음). 보관은 원장 드라이브에.</div></div>';
   return h;
 }
 async function staffOp(body, okMsg) {

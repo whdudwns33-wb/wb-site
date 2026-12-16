@@ -149,7 +149,9 @@ test('문길 예약 — 전용 쓰기 키만 허용하고 다른 API·만료·�
   const key = await mungilKey(env);
   assert.equal((await call(env, 'GET', '/api/docs', { token: key })).status, 401);
   assert.equal((await call(env, 'GET', MUNGIL_PATH, { token: key })).status, 405);
-  assert.equal((await intake(env, key, [])).status, 400);
+  const invalid = await intake(env, key, []);
+  assert.equal(invalid.status, 400);
+  assert.equal(invalid.body.error, '예약 JSON 객체 한 건이 필요합니다');
   assert.equal((await intake(env, key, booking({ bookedAt: '2026-02-30T14:30' }))).status, 400);
   assert.equal((await intake(env, key)).status, 200);
 });
@@ -2037,4 +2039,115 @@ test('3차 검수 — 승인 뒤 딜 매핑이 바뀌면 새 단계로 보내기
   assert.equal((await flushQueue(env, 5)).done, 1);
   assert.deepEqual(hs.calls.find(c => c.method === 'POST' && c.path === '/crm/v3/objects/deals').body.properties,
     deal.preview.writes.dealCreate);
+});
+
+test('이음길은 직원에게 한국 시간 접수월 집계만, 관리자 백업에 원본을 제공한다', async () => {
+  const env = envFor(), admin = await setupAdmin(env);
+  const { token } = await makeStaff(env, admin, '합성');
+  const path = '/api/eumgil/stats?ym=2026-12';
+  assert.equal((await call(env, 'GET', path)).status, 401);
+  assert.equal((await call(env, 'GET', '/api/eumgil/stats?ym=2026-13', { token })).status, 400);
+  assert.notEqual((await call(env, 'POST', '/api/ext/eumgil-result', { token, body: {} })).status, 200);
+  const insert = env.DB.database.prepare("INSERT INTO crm_eumgil_results VALUES (?,?,'합성상품',?,?,?,'phone','',?)");
+  const start = Date.parse('2026-12-01T00:00:00+09:00'), end = Date.parse('2027-01-01T00:00:00+09:00');
+  for (const [i, at] of [start - 1, start, start + 1, end - 1, end].entries())
+    insert.run('ref-' + i, '센터 검사', i === 2 ? '미성사' : '성사', i === 2 ? 0 : 100, i === 2 ? 'T' : '', at);
+  insert.run('ref-5', '함께해요', '미성사', 0, 'T', start);
+  insert.run('ref-6', '함께해요', '미성사', 0, 'C', start);
+  const { body } = await call(env, 'GET', path, { token });
+  assert.deepEqual(body.total, { won: 2, lost: 3, amount: 200, reasons: { T: 2, C: 1 } });
+  assert.deepEqual(body.groups, [
+    { group: '센터 검사', won: 2, lost: 1, amount: 200, reasons: { T: 1 } },
+    { group: '함께해요', won: 0, lost: 2, amount: 0, reasons: { T: 1, C: 1 } }
+  ]);
+  assert.equal((await call(env, 'GET', '/api/export', { token })).status, 403);
+  const backup = (await call(env, 'GET', '/api/export', { token: admin })).body;
+  assert.equal(backup.eumgilResults.length, 7);
+  assert.equal(backup.queue.length, 0);
+  assert.equal(backup.docs.filter(d => d.c === 'leads').length, 0);
+});
+
+const EUMGIL_PATH = '/api/integrations/eumgil/result';
+const resultSample = { ref: 'eumgil-42', group: '센터 검사', product: '웩슬러 지능', stage: '성사',
+  amount: 100000, reason: '', channel: 'phone', grade: '초1' };
+async function eumgilFixture(env, ch, { owner = 'eumgil', scope = 'write', expired = false, revoked = false } = {}) {
+  const token = 'egl_' + ch.repeat(43), now = Date.now();
+  await env.DB.prepare('INSERT INTO wb_mcp_keys (id,owner,token_hash,name,scope,created_at,expires_at,revoked_at) VALUES (?,?,?,?,?,?,?,?)')
+    .bind(ch, owner, await hashKey(token), '합성', scope, now - 10000, now + (expired ? -1 : 60000), revoked ? now : null).run();
+  return token;
+}
+test('이음길 전용 쓰기 권한과 만료·폐기·문길·직원 키를 구분한다', async () => {
+  const env = envFor();
+  for (const token of [undefined, 'egl_' + '0'.repeat(43), await setupAdmin(env), await mungilKey(env),
+    await eumgilFixture(env, 'a', { expired: true }), await eumgilFixture(env, 'b', { revoked: true }),
+    await eumgilFixture(env, 'c', { owner: 'mungil' }), await eumgilFixture(env, 'd', { scope: 'read' })]) {
+    assert.equal((await call(env, 'POST', EUMGIL_PATH, { token, body: resultSample })).status, 401);
+  }
+  const token = await eumgilFixture(env, 'e');
+  assert.equal((await intake(env, token)).status, 401);
+  assert.equal((await call(env, 'GET', '/api/docs', { token })).status, 401);
+  assert.equal((await call(env, 'GET', EUMGIL_PATH, { token })).status, 405);
+  assert.equal((await env.DB.prepare('SELECT COUNT(*) n FROM crm_eumgil_results').first()).n, 0);
+});
+
+test('이음길은 UTF-8 JSON 한 건과 실제 스트림 64,000바이트까지 허용한다', async () => {
+  const env = envFor(), token = await eumgilFixture(env, 'a');
+  const post = (body, headers = {}) => worker.fetch(new Request(BASE + EUMGIL_PATH, {
+    method: 'POST', body, duplex: 'half', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', ...headers }
+  }), env, {});
+  const data = Buffer.from(JSON.stringify(resultSample));
+  const full = Buffer.concat([data, Buffer.alloc(64000 - data.length, 32)]);
+  const stream = new ReadableStream({ start(c) { c.enqueue(full); c.enqueue(Uint8Array.of(32)); c.close(); } });
+  assert.equal((await post(stream)).status, 413);
+  assert.equal((await post(data, { 'Content-Length': '64001' })).status, 413);
+  assert.equal((await post(data, { 'Content-Type': 'text/plain' })).status, 415);
+  for (const body of ['{}{}', '[]', 'null', Uint8Array.of(255)]) assert.equal((await post(body)).status, 400);
+  assert.deepEqual(await (await post(full)).json(), { result: 'created' });
+});
+
+test('이음길은 상품명 낱말을 사람 이름으로 추정하지 않는다', async () => {
+  const env = envFor(), token = await eumgilFixture(env, 'a');
+  const products = ['한국사 특강', '신학기 특강', '학부모님 상담', '고등학생 컨설팅', '오전반',
+    '서술형 대비', '전과목 관리', '이해력 향상', '정독반', '백일장 대비', '유치부', '강남점 수업', '초등학생 독해',
+    '김가상 검사', '합성학생'];
+  for (const [i, product] of products.entries()) {
+    const body = { ...resultSample, ref: 'product-' + i, product };
+    const r = await call(env, 'POST', EUMGIL_PATH, { token, body });
+    assert.equal(r.status, 200, product);
+    assert.deepEqual(r.body, { result: 'created' }, product);
+  }
+});
+
+test('이음길 추가 필드·명시된 이름·전화·잘못된 결과는 저장하지 않는다', async () => {
+  const env = envFor(), token = await eumgilFixture(env, 'a');
+  for (const patch of [{ ref: '_bad' }, { ref: 'a'.repeat(65) }, { ref: '010-0000-0001' },
+    { product: '010 0000 0001' }, { product: '학생: 합성' }, { product: '이름: 합성' }, { product: 'enrollId=1' },
+    { product: 'test@example.invalid' }, { product: '000000-1000000' },
+    { product: '' }, { studentName: '합성' }, { enrollId: 1 }, { phone: '' }, { siblingName: '' }, { extra: 1 },
+    { group: '기타' }, { stage: '대기' }, { amount: -1 }, { amount: 0.1 }, { amount: '0' },
+    { reason: 'U' }, { stage: '미성사', reason: 'T' }, { stage: '미성사', amount: 0, reason: 'X' },
+    { grade: '합성' }, { channel: 'bad' }]) {
+    const r = await call(env, 'POST', EUMGIL_PATH, { token, body: { ...resultSample, ...patch } });
+    assert.equal(r.status, 400);
+  }
+  assert.equal((await env.DB.prepare('SELECT COUNT(*) n FROM crm_eumgil_results').first()).n, 0);
+});
+
+test('이음길 동시 재전송은 최초 접수만 저장하며 리드·활동·HubSpot에 쓰지 않는다', async () => {
+  const hs = fakeHubspot(), env = envFor(hs), token = await eumgilFixture(env, 'a');
+  const send = patch => call(env, 'POST', EUMGIL_PATH, { token, body: { ...resultSample, ...patch } });
+  const pair = await Promise.all([send(), send()]);
+  assert.deepEqual(pair.map(r => r.body.result).sort(), ['created', 'same']);
+  assert.deepEqual((await send({ amount: 1 })).body, { result: 'same' });
+  for (const [i, reason] of [...'PTCWNU'].entries()) {
+    const lost = { ref: i, product: '주의력 검사', stage: '미성사', reason, amount: 0, grade: '', channel: undefined };
+    assert.deepEqual((await send(lost)).body, { result: 'created' });
+    assert.deepEqual((await send({ ...lost, ref: String(i) })).body, { result: 'same' });
+  }
+  const row = await env.DB.prepare('SELECT COUNT(*) n, SUM(amount) total FROM crm_eumgil_results').first();
+  assert.equal(row.n, 7);
+  assert.equal(row.total, 100000);
+  for (const table of ['crm_documents', 'crm_sync_queue', 'crm_mungil_bookings'])
+    assert.equal((await env.DB.prepare('SELECT COUNT(*) n FROM ' + table).first()).n, 0);
+  assert.equal(hs.calls.length, 0);
 });
