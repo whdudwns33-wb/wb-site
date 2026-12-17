@@ -1364,8 +1364,8 @@
   .week-time-teacher summary { cursor:pointer; font-size:17px; font-weight:800; padding:5px 0; }
   .week-time-teacher[open] summary { margin-bottom:14px; }
 </style>
-<link rel="stylesheet" href="readability.css?v=2026-12-17.1">
-<script src="roster-search-core.js?v=2026-12-17.1"></script>
+<link rel="stylesheet" href="readability.css?v=2026-12-17.2">
+<script src="roster-search-core.js?v=2026-12-17.2"></script>
 <script src="tab-scroll.js" defer></script>
 <link rel="manifest" href="/task/manifest.webmanifest" crossorigin="use-credentials">
 <link rel="icon" href="/task/icon.svg" type="image/svg+xml">
@@ -1444,22 +1444,22 @@
   </section>
 </div>
 
-<script src="./lesson-form-core.js?v=2026-12-17.1"></script>
-<script src="./lesson-progress-core.js?v=2026-12-17.1"></script>
-<script src="./task-push-client.js?v=2026-12-17.1"></script>
-<script src="./schedule-board-core.js?v=2026-12-17.1"></script>
-<script src="./week-timetable.js?v=2026-12-17.1&patch=weekend-20261028"></script>
-<script src="./asset-core.js?v=2026-12-17.1"></script>
-<script src="./qr-core.js?v=2026-12-17.1"></script>
-<script src="./acaflow-import-core.js?v=2026-12-17.1"></script>
-<script src="./feedback-subject-catalog.js?v=2026-12-17.1"></script>
-<script src="./sync-recovery-core.js?v=2026-12-17.1"></script>
-<script src="./staff-work-session-core.js?v=2026-12-17.1"></script>
-<script src="./private-chat.js?v=2026-12-17.1"></script>
-<script src="./self-identity.js?v=2026-12-17.1"></script>
-<script src="./staff-attendance-history-core.js?v=2026-12-17.1"></script>
-<script src="./makeup-groups.js?v=2026-12-17.1"></script>
-<script src="./makeup-recovery-core.js?v=2026-12-17.1"></script>
+<script src="./lesson-form-core.js?v=2026-12-17.2"></script>
+<script src="./lesson-progress-core.js?v=2026-12-17.2"></script>
+<script src="./task-push-client.js?v=2026-12-17.2"></script>
+<script src="./schedule-board-core.js?v=2026-12-17.2"></script>
+<script src="./week-timetable.js?v=2026-12-17.2&patch=weekend-20261028"></script>
+<script src="./asset-core.js?v=2026-12-17.2"></script>
+<script src="./qr-core.js?v=2026-12-17.2"></script>
+<script src="./acaflow-import-core.js?v=2026-12-17.2"></script>
+<script src="./feedback-subject-catalog.js?v=2026-12-17.2"></script>
+<script src="./sync-recovery-core.js?v=2026-12-17.2"></script>
+<script src="./staff-work-session-core.js?v=2026-12-17.2"></script>
+<script src="./private-chat.js?v=2026-12-17.2"></script>
+<script src="./self-identity.js?v=2026-12-17.2"></script>
+<script src="./staff-attendance-history-core.js?v=2026-12-17.2"></script>
+<script src="./makeup-groups.js?v=2026-12-17.2"></script>
+<script src="./makeup-recovery-core.js?v=2026-12-17.2"></script>
 <script>
 "use strict";
 
@@ -1607,6 +1607,8 @@ function mondayOf(s) { const d = parseYmd(s); return addDays(s, -((d.getDay() + 
    3. 도메인 로직
    ══════════════════════════════════════════════════════ */
 const liveStaff = () => state.staff.filter(s => !s.deleted);
+const staffIsListed = staff => staff.owner || staff.hiddenFromStaffList !== true;
+const listedStaff = () => liveStaff().filter(staffIsListed);
 /** 통계에 넣을 사람 — 대표는 제외한다. 대표 업무가 섞이면 직원 수행률이 흐려진다. */
 const teamStaff = () => liveStaff().filter(s => !s.owner);
 const owners = () => liveStaff().filter(s => s.owner);
@@ -4315,7 +4317,7 @@ function paintStatus() {
 
 function currentStaff() {
   if (session.isStaffLink && !session.isAdmin) return staffById(session.staffId);
-  return staffById(viewStaff) || todayStaffList()[0] || null;
+  return staffById(viewStaff) || todayStaffList().find(staffIsListed) || null;
 }
 
 /**
@@ -8974,14 +8976,14 @@ function todayStaffList() {
   return liveStaff().slice().sort((a, b) => rank(a.name) - rank(b.name) || String(a.name || '').localeCompare(String(b.name || ''), 'ko'));
 }
 
-function lessonRegistrationStaffList() {
+function lessonRegistrationStaffList(existingStaffId = '') {
   const rank = name => String(name || '').trim() === '김혜지' ? 0 : String(name || '').trim() === '김남기' ? 1 : 2;
-  return liveStaff().slice().sort((a, b) => rank(a.name) - rank(b.name) ||
+  return liveStaff().filter(staff => staffIsListed(staff) || staff.id === existingStaffId).sort((a, b) => rank(a.name) - rank(b.name) ||
     String(a.name || '').localeCompare(String(b.name || ''), 'ko') || String(a.id || '').localeCompare(String(b.id || '')));
 }
 
 function staffSwitcher(activeId) {
-  const list = todayStaffList();
+  const list = todayStaffList().filter(staffIsListed);
   if (list.length < 2) return '';
   return '<div class="chips mb14">' + list.map(s =>
     '<button class="chip ' + (s.id === activeId ? 'on' : '') + '" data-act="pickstaff" data-id="' + s.id + '">' + esc(s.name) + '</button>'
@@ -10002,7 +10004,7 @@ function viewLessonEntry() {
   const staffSelect = session.isStaffLink && !session.isAdmin
     ? '<div class="sect">3. 담당 선생님</div><div class="guide mb14"><b>담당 선생님</b>' + esc(((staffById(session.staffId) || {}).name || '본인')) + ' 선생님으로 자동 지정됩니다.</div>'
     : '<div class="sect">3. 담당 선생님</div><div class="field"><label class="fl">이번 수업 담당 선생님</label><select class="in" data-lesson-field="staffId"' + (teacherReady ? '' : ' disabled') + '>' +
-      '<option value="">선생님을 선택하세요</option>' + lessonRegistrationStaffList().map(staff =>
+      '<option value="">선생님을 선택하세요</option>' + lessonRegistrationStaffList((taskById(draft._sourceTaskId) || {}).staffId).map(staff =>
         '<option value="' + staff.id + '"' + (draft.staffId === staff.id ? ' selected' : '') + '>' + esc(staff.name) + '</option>'
       ).join('') + '</select>' + (teacherReady ? '<div class="small muted mt8">선택한 선생님은 이 과목 수업의 담당자로만 저장됩니다.</div>' :
         '<div class="small muted mt8">학생과 수업 과목을 먼저 선택해 주세요.</div>') + '</div>';
@@ -11301,7 +11303,7 @@ function lessonChangeQueueCard(item) {
     '<div class="hint mt14"><b>요청 사유</b><br>' + esc(item.note || '입력 없음') + '</div>' +
     (item.status === 'approval_waiting' && item.changes && item.changes.operation === 'teacher_assignment'
       ? '<label class="field mt14"><span class="fl">변경할 담당 선생님</span><select class="in" data-lc-teacher data-key="' + esc(item.requestKey) + '">' +
-        '<option value="">선생님을 선택하세요</option>' + liveStaff().filter(row => !task || row.id !== task.staffId).map(row =>
+        '<option value="">선생님을 선택하세요</option>' + listedStaff().filter(row => !task || row.id !== task.staffId).map(row =>
           '<option value="' + esc(row.id) + '">' + esc(row.name) + '</option>').join('') + '</select></label>' : '') +
     (item.reviewNote ? '<div class="hint mt14">반려 사유: ' + esc(item.reviewNote) + '</div>' : '') +
     (item.status === 'approval_waiting'
@@ -12515,7 +12517,7 @@ const MAKEUP_COMPLETION_ATTENDANCE_OPTIONS = [
 
 function makeupStaffOptionsHtml(selectedStaffId) {
   const selected = String(selectedStaffId || '');
-  const staff = lessonRegistrationStaffList();
+  const staff = lessonRegistrationStaffList(selected);
   const hasSelected = staff.some(row => String(row.id || '') === selected);
   return (!hasSelected ? '<option value="">활성 선생님을 선택하세요</option>' : '') + staff.map(row =>
     '<option value="' + esc(row.id) + '"' + (String(row.id || '') === selected ? ' selected' : '') + '>' +
@@ -12524,7 +12526,7 @@ function makeupStaffOptionsHtml(selectedStaffId) {
 
 function makeupActiveStaff(staffId) {
   const id = String(staffId || '');
-  return lessonRegistrationStaffList().find(row => String(row.id || '') === id) || null;
+  return liveStaff().find(row => String(row.id || '') === id) || null;
 }
 
 function makeupOriginalStaffId(row) {
@@ -14051,7 +14053,7 @@ let draft = [];
 const wForm = { staff: [], repeat: 'once', days: [], start: today(), end: '', carry: true };
 
 function viewWrite() {
-  const list = liveStaff();
+  const list = listedStaff();
   if (!list.length) return emptyStaffCard();
 
   return '<div class="card">' +
@@ -15317,7 +15319,7 @@ function viewDevices() {
 
 /* ── 직원 현황 ── */
 function viewBoard() {
-  const list = teamStaff();
+  const list = teamStaff().filter(staffIsListed);
   const mine = owners();
   if (!list.length && !mine.length) return emptyStaffCard();
 
@@ -21321,7 +21323,7 @@ function showRosterTransitionModal() {
   if (draft.operation === 'return') {
     const selectedSubjects = new Set(draft.subjects || []);
     body += '<label class="field"><span class="fl">복귀 수업 담당 선생님</span><select class="in" data-roster-transition-staff><option value="">선택</option>' +
-      liveStaff().map(staff => '<option value="' + esc(staff.id) + '"' + (staff.id === draft.staffId ? ' selected' : '') + '>' + esc(staff.name) + '</option>').join('') + '</select></label>' +
+      listedStaff().map(staff => '<option value="' + esc(staff.id) + '"' + (staff.id === draft.staffId ? ' selected' : '') + '>' + esc(staff.name) + '</option>').join('') + '</select></label>' +
       '<div class="field"><span class="fl">복귀 수업 과목 · 한 과목만 선택</span><div class="chips">' + ROSTER_SUBJECT_OPTIONS.map(subject =>
         '<label class="chip"><input type="radio" name="roster-return-subject" data-roster-return-subject value="' + esc(subject) + '"' +
         (selectedSubjects.has(subject) ? ' checked' : '') + '> ' + esc(subject) + '</label>').join('') + '</div></div>' +
@@ -22488,7 +22490,8 @@ async function saveStaffPrivateProfile(action, button) {
   finally { if (button && button.isConnected) button.disabled = false; }
 }
 function viewStaffAdmin() {
-  const list = liveStaff();
+  const list = listedStaff();
+  const hidden = liveStaff().filter(staff => !staffIsListed(staff));
   return '<div class="card">' +
     '<div class="card-title">직원 등록</div>' +
     '<div class="card-sub mb14">등록한 뒤 <b>연락처 · 로그인 관리 → 아이디 만들기</b>를 누르면, 직원은 아이디와 출근 비밀번호로 로그인합니다. QR · 개인 링크 연결은 2026-12-02에 끝났습니다.</div>' +
@@ -22500,8 +22503,14 @@ function viewStaffAdmin() {
       ? '<button class="btn btn-ghost btn-block mt8" data-act="retryexistingauth">🔄 이 기기의 기존 연결 상태 확인</button>'
       : '') +
   '</div>' +
-  (list.length
-    ? list.map(s => '<div class="card"><div class="between">' +
+  (list.length ? list.map(staffAdminCard).join('')
+    : '<div class="card"><div class="empty"><b>👤</b>목록에 표시할 직원이 없습니다.</div></div>') +
+  (hidden.length ? '<details class="card" data-persist-key="hidden-staff-list"><summary>숨긴 직원 · ' + hidden.length +
+    '명</summary><div class="mt14">' + hidden.map(staffAdminCard).join('') + '</div></details>' : '');
+}
+
+function staffAdminCard(s) {
+  return '<div class="card"><div class="between">' +
         '<div class="row"><div class="ava">' + esc(initials(s.name)) + '</div>' +
         '<div><div class="card-title">' + esc(s.name) +
           (s.owner ? ' <span class="tag add">대표</span>' : '') +
@@ -22510,7 +22519,11 @@ function viewStaffAdmin() {
         '<div class="small muted">지시 ' + tasksForStaff(s.id).filter(t => !t.deleted && !isBookOrderWorkTask(t)).length + '건' +
           (s.owner ? ' · 직원 통계에서 제외' : '') +
           (s.manager ? ' · 관리 담당 표시 · 운영 권한은 서버에서 별도 승인 · 급여 집계 포함' : '') + '</div></div></div>' +
-        '<button class="btn btn-sm btn-danger" data-act="delstaff" data-id="' + s.id + '">삭제</button></div>' +
+        '<div class="row wraprow">' +
+        (!s.owner ? '<button type="button" class="btn btn-sm btn-ghost" data-act="staffvisibility" data-id="' + esc(s.id) +
+          '" aria-label="' + esc(s.name + (staffIsListed(s) ? ' 목록에서 숨기기' : ' 목록에 다시 표시')) + '">' +
+          (staffIsListed(s) ? '목록에서 숨기기' : '다시 표시') + '</button>' : '') +
+        '<button class="btn btn-sm btn-danger" data-act="delstaff" data-id="' + s.id + '">삭제</button></div></div>' +
         '<hr class="sep">' +
         '<div class="row wraprow" style="gap:8px">' +
           '<button class="btn btn-sm btn-danger" data-act="revokeaccess" data-id="' + s.id + '">기기 연결 모두 해제</button>' +
@@ -22523,8 +22536,36 @@ function viewStaffAdmin() {
             (staffWorkRole(s) === 'driver_facility' ? '수업 담당으로 지정' : '차량·시설 담당으로 지정') + '</button>' +
           '<button class="btn btn-sm btn-ghost" data-act="atteditopen" data-id="' + s.id + '">🕘 출퇴근 수정</button>' +
           '<button class="btn btn-sm btn-ghost" data-act="staffprofile" data-id="' + s.id + '">연락처 · 로그인 관리</button>' +
-        '</div></div>').join('')
-    : '<div class="card"><div class="empty"><b>👤</b>아직 등록된 직원이 없습니다.</div></div>');
+        '</div></div>';
+}
+
+async function setStaffListVisibility(staffId, button) {
+  if (!session.isAdmin || button.disabled) return;
+  const staff = staffById(staffId);
+  const auth = sync.auth();
+  if (!staff || staff.deleted || staff.owner || !auth) return;
+  const hidden = staffIsListed(staff);
+  const expectedUpdatedAt = Number(staff.updatedAt) || 0;
+  button.disabled = true;
+  try {
+    const result = await sync.post('/staff-visibility', { app: SYNC_APP, auth, staffId, hidden, expectedUpdatedAt });
+    if (JSON.stringify(sync.auth()) !== JSON.stringify(auth)) return;
+    if (result.staffId !== staffId || result.hidden !== hidden || !Number.isSafeInteger(result.updatedAt) ||
+        result.updatedAt <= expectedUpdatedAt) throw new Error('직원 목록 저장 결과를 확인하지 못했습니다');
+    const current = staffById(staffId);
+    if (current && !current.deleted && (Number(current.updatedAt) || 0) < result.updatedAt) {
+      current.hiddenFromStaffList = result.hidden;
+      current.updatedAt = result.updatedAt;
+      save();
+      render();
+    }
+    toast(hidden ? '직원 목록에서 숨겼습니다' : '직원 목록에 다시 표시했습니다');
+  } catch (error) {
+    if (error && error.code === 'STALE_REVISION') { sync.dirty = true; sync.run(); }
+    toast((error && error.message) || '직원 목록 표시를 변경하지 못했습니다');
+  } finally {
+    if (button.isConnected) button.disabled = false;
+  }
 }
 
 /* ── 보호자 공지 ── */
@@ -24347,7 +24388,7 @@ const pad2 = n => String(n).padStart(2, '0');
 
 /** "혜지쌤", "김혜지", "혜지 선생님" 모두 잡는다 */
 function matchStaff(text) {
-  const list = liveStaff();
+  const list = listedStaff();
   for (const s of list) if (text.includes(s.name)) return { s: s, token: s.name };
   for (const s of list) {
     const short = s.name.length >= 3 ? s.name.slice(1) : '';
@@ -25092,6 +25133,7 @@ document.addEventListener('click', async ev => {
       save(); queueSync(); render(); toast(name + ' 등록 완료');
       break;
     }
+    case 'staffvisibility': setStaffListVisibility(id, el); break;
     case 'delstaff': {
       if (!session.isAdmin) break;
       const s = staffById(id);
@@ -27147,7 +27189,7 @@ setInterval(() => {
 /* ── 새 버전 감지 ──
  * 단일 HTML이라 브라우저가 예전 파일을 계속 물고 있는 일이 잦다.
  * version.json을 주기적으로 확인해 새 버전이 올라오면 알려주고 한 번에 새로고침한다. */
-const APP_VER = '2026-12-17.1';
+const APP_VER = '2026-12-17.2';
 const VERSION_RELOAD_KEY = 'wb_task_version_reload';
 function reloadVersion(version) {
   const next = new URL(location.href);

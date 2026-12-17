@@ -106,6 +106,46 @@ async function replace(db, config = configFixture(), revision = 0) {
   return call(db, { auth: admin, action: 'replace', config, revision });
 }
 
+test('staff visibility changes only the directory flag, with authorization and revision checks', async () => {
+  const db = new TestD1();
+  seed(db);
+  const staffRow = () => db.prepare('SELECT * FROM staff WHERE id=?').bind('driver-a').first();
+  const original = staffRow();
+  const payload = { staffId: 'driver-a', hidden: true, expectedUpdatedAt: original.updated_at };
+  const setVisibility = (body, auth = admin) => callPath(db, '/staff-visibility', { ...body, auth });
+  const tokensBefore = db.prepare('SELECT * FROM tokens').all().results;
+  db.prepare('INSERT INTO checks(app,k,owner,data,updated_at,srv_at) VALUES(?,?,?,?,?,?)')
+    .bind('task', 'lesson-a|2026-12-17', 'driver-a', '{"att":"P","note":"preserve"}', 1, 1).run();
+  db.prepare('INSERT INTO tasks(app,id,owner,data,updated_at,srv_at) VALUES(?,?,?,?,?,?)')
+    .bind('task', 'lesson-a', 'driver-a', '{"staffId":"driver-a"}', 1, 1).run();
+  const checksBefore = db.prepare('SELECT * FROM checks').all().results;
+  const tasksBefore = db.prepare('SELECT * FROM tasks').all().results;
+  assert.equal((await setVisibility(payload, person('driver-a', 'token-a'))).status, 401);
+  assert.equal((await setVisibility({ ...payload, hidden: 'true' })).status, 400);
+  assert.equal((await setVisibility({ ...payload, expectedUpdatedAt: original.updated_at - 1 })).status, 409);
+  assert.deepEqual(staffRow(), original);
+
+  const hide = await setVisibility(payload);
+  assert.equal(hide.status, 200);
+  const stored = staffRow();
+  assert.deepEqual(JSON.parse(stored.data), {
+    ...JSON.parse(original.data), hiddenFromStaffList: true, updatedAt: stored.updated_at
+  });
+  assert.deepEqual(hide.body, {
+    ok: true, staffId: 'driver-a', hidden: true, updatedAt: stored.updated_at
+  });
+  assert.deepEqual(db.prepare('SELECT * FROM tokens').all().results, tokensBefore);
+  assert.deepEqual(db.prepare('SELECT * FROM tasks').all().results, tasksBefore);
+  assert.deepEqual(db.prepare('SELECT * FROM checks').all().results, checksBefore);
+  assert.equal((await setVisibility({ ...payload, hidden: false })).status, 409);
+  const concurrentEditAt = stored.updated_at + 10;
+  const otherEdit = { ...JSON.parse(original.data), name: '이름 수정', updatedAt: concurrentEditAt };
+  assert.equal((await syncStaff(db, 'driver-a', otherEdit, concurrentEditAt)).status, 200);
+  assert.deepEqual(JSON.parse(staffRow().data), { ...otherEdit, hiddenFromStaffList: true });
+  assert.equal((await setVisibility({ ...payload, hidden: false, expectedUpdatedAt: concurrentEditAt })).status, 200);
+  assert.equal(JSON.parse(staffRow().data).hiddenFromStaffList, false);
+});
+
 async function syncStaff(db, id, data, updatedAt) {
   const response = await worker.fetch(new Request('https://worker.example/sync', {
     method: 'POST', headers: { 'content-type': 'application/json' },
