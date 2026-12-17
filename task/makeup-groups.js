@@ -2,6 +2,10 @@
 (function(root) {
   'use strict';
   function normalize(value) { return String(value || '').replace(/\s+/g, '').toLocaleLowerCase('ko'); }
+  function pastConfirmed(rows, today) {
+    return (rows || []).filter(row => row.status === 'confirmed' &&
+      /^\d{4}-\d{2}-\d{2}$/.test(String(row.confirmedDate || '')) && row.confirmedDate < today);
+  }
   function group(rows, options) {
     var o = options || {}, query = normalize(o.query), groups = new Map();
     (rows || []).forEach(function(row) {
@@ -25,7 +29,7 @@
       }); return g;
     });
   }
-  var api={group:group,normalize:normalize};
+  var api={group:group,normalize:normalize,pastConfirmed:pastConfirmed};
   if(typeof module==='object'&&module.exports) module.exports=api;
   root.WBMakeupGroups=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

@@ -64,8 +64,8 @@ async function withFetch(stub, action) {
   try { return await action(); } finally { globalThis.fetch = original; }
 }
 
-async function call(db, body, envPatch = {}) {
-  const response = await worker.fetch(new Request('https://worker.example/parent-feedback-send', {
+async function call(db, body, envPatch = {}, path = '/parent-feedback-send') {
+  const response = await worker.fetch(new Request('https://worker.example' + path, {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ app: 'task', ...body })
   }), { DB: db, ...fullEnvBase, ...envPatch });
@@ -1308,6 +1308,60 @@ test('scheduled status refresh recovers a delivered orphan by exact customFields
   assert.equal(db.prepare(
     'SELECT COUNT(*) AS count FROM parent_feedback_sends WHERE feedback_request_key=?'
   ).bind(requestKey).first().count, 1, '복구는 기존 원장 한 건을 갱신하고 재발송 원장을 만들지 않는다');
+});
+
+test('a teacher can look up the result of their uncertain feedback without sending it again', async () => {
+  const db = new TestD1();
+  const { requestKey } = seedFeedback(db, { templateVersion: 'v2' });
+  const sendId = seedFeedbackSend(db, requestKey, {
+    status:'unknown', safeErrorCode:'SOLAPI_STATUS_RECOVERY_NOT_FOUND', messageHash:v2FeedbackMessageHash()
+  });
+  let lookups = 0;
+  await withFetch(async (url, init) => {
+    assert.equal(new URL(url).pathname, '/messages/v4/list');
+    assert.equal(init?.method || 'GET', 'GET');
+    lookups++;
+    return Response.json({messageList:{RECOVERED:{
+      messageId:'RECOVERED', groupId:'RECOVERED_GROUP', type:'ATA', statusCode:'4000', customFields:{wbSendId:sendId}
+    }}});
+  }, async () => {
+    const result = await call(db, { auth:person('S-kim','tok-kim'), action:'check_delivery', requestKey }, {}, '/feedback-request');
+    assert.equal(result.status, 200, JSON.stringify(result.body));
+    assert.equal(result.body.request.messageDeliveryState, 'delivered');
+    assert.equal(result.body.request.status, 'sent');
+  });
+  assert.equal(lookups,1);
+  assert.equal(db.prepare('SELECT count(*) n FROM parent_feedback_sends').first().n,1);
+});
+
+test('manual result lookup denies another teacher and leaves an unmatched attempt uncertain', async () => {
+  const db = new TestD1();
+  const { requestKey } = seedFeedback(db, { templateVersion:'v2' });
+  const sendId = seedFeedbackSend(db, requestKey, {
+    status:'unknown', safeErrorCode:'SOLAPI_STATUS_RECOVERY_NOT_FOUND', messageHash:v2FeedbackMessageHash()
+  });
+  const now = Date.now();
+  db.prepare("INSERT INTO staff(app,id,owner,data,updated_at,srv_at) VALUES ('task','S-other','S-other',?,?,?)")
+    .bind(JSON.stringify({id:'S-other',name:'다른 합성 선생님',deleted:false}),now,now).run();
+  db.prepare("INSERT INTO tokens(app,token,staff_id,created_at,revoked) VALUES ('task','tok-other','S-other',?,0)").bind(now).run();
+  let lookups = 0;
+  await withFetch(async (url,init) => {
+    assert.equal(new URL(url).pathname,'/messages/v4/list');
+    assert.equal(init?.method || 'GET','GET');
+    lookups++;
+    return Response.json({messageList:{}});
+  }, async () => {
+    const other = await call(db,{auth:person('S-other','tok-other'),action:'check_delivery',requestKey},{},'/feedback-request');
+    assert.equal(other.status,404);
+    assert.equal(lookups,0);
+    const first = await call(db,{auth:admin,action:'check_delivery',requestKey},{},'/feedback-review');
+    assert.equal(first.status,200);
+    assert.equal(first.body.request.messageDeliveryState,'unknown');
+    const repeat = await call(db,{auth:admin,action:'check_delivery',requestKey},{},'/feedback-review');
+    assert.equal(repeat.status,200);
+    assert.equal(lookups,1);
+  });
+  assert.equal(db.prepare('SELECT status FROM parent_feedback_sends WHERE send_id=?').bind(sendId).first().status,'unknown');
 });
 
 test('orphan recovery fails closed when customFields wbSendId differs and a repeat click still cannot resend', async () => {

@@ -36,3 +36,18 @@ test('date filter shows scheduled day only; unscheduled needs remain in all date
  const archived=[{...rows[0],status:'completed',completedDate:'2026-11-21'}];
  assert.equal(core.group(archived,{...options,archived:true,date:'2026-11-21'}).length,1);
 });
+
+test('지난 예정일 필터는 출결과 무관하게 미완료 확정 보강만 표시한다',()=>{
+ const sample=[
+  {...rows[0],caseId:'past-absent',absent:true,confirmedDate:'2026-11-18'},
+  {...rows[0],caseId:'past-attended',confirmedDate:'2026-11-17'},
+  {...rows[0],caseId:'today',confirmedDate:'2026-11-19'},
+  {...rows[0],caseId:'future',confirmedDate:'2026-11-20'},
+  {...rows[0],caseId:'done',status:'completed',confirmedDate:'2026-11-18'},
+  {...rows[0],caseId:'cancelled',status:'cancelled',confirmedDate:'2026-11-18'},
+  {...rows[1],caseId:'unscheduled',sourceDate:'2026-11-18'}
+ ];
+ assert.deepEqual(core.pastConfirmed(sample,'2026-11-19').map(r=>r.caseId),['past-absent','past-attended']);
+ const html=fs.readFileSync(__dirname+'/index.html','utf8');
+ assert.match(html,/data-act="mudatepast"/);
+});
