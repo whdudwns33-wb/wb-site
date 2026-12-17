@@ -360,8 +360,10 @@ function upsertStmt(env, table, app, c, now, ownScope, managerTask, managerId, m
   // 목록 표시 설정은 전용 경로에서만 바꾼다. 오래 열린 관리 화면의 다른 직원 수정에도 보존한다.
   const updateData = managerTask
     ? "json_set(excluded.data, '$.origin', COALESCE(json_extract(tasks.data,'$.origin'),'manager'), '$.lastEditBy', 'manager')"
-    : taskStaff ? "json_patch(excluded.data, CASE json_type(staff.data,'$.hiddenFromStaffList') " +
-      "WHEN 'true' THEN '{\"hiddenFromStaffList\":true}' WHEN 'false' THEN '{\"hiddenFromStaffList\":false}' ELSE '{}' END)"
+    : taskStaff ? "CASE WHEN json_type(excluded.data)='object' AND json_valid(staff.data) THEN " +
+      "CASE WHEN json_type(staff.data,'$.hiddenFromStaffList') IN ('true','false') " +
+      "THEN json_set(excluded.data,'$.hiddenFromStaffList',staff.data -> '$.hiddenFromStaffList') ELSE excluded.data END " +
+      "ELSE excluded.data END"
     : 'excluded.data';
   // CAS endpoint를 한 번 통과한 onboarding 행은 예전 클라이언트의 generic LWW가 덮지 못한다.
   // casVersion이 없는 기존 행은 Worker→Pages 배포 창 동안만 기존 저장과 호환한다.

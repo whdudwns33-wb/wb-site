@@ -44,7 +44,7 @@ test('오늘 탭은 개인 태블릿의 담당자를 앞에 두고 나머지 기
   assert.deepEqual(hyejiList.map(row => row.name), ['김혜지', '김남기', '강민지', '박지원', '테스트 선생님']);
   assert.deepEqual(otherList.map(row => row.name), ['김혜지', '김남기', '강민지', '박지원', '테스트 선생님']);
   assert.notEqual(namgiList, staff, '원본 직원 배열은 변경하지 않아야 한다');
-  assert.match(source, /return staffById\(viewStaff\) \|\| todayStaffList\(\)\[0\] \|\| null/);
+  assert.match(source, /return staffById\(viewStaff\) \|\| todayStaffList\(\)\.find\(staffIsListed\) \|\| null/);
 });
 
 test('수업 카드는 학생정보 업무지시 팝업과 수업진행 펼침의 두 탭을 사용한다', () => {
