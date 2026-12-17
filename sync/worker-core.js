@@ -43,6 +43,7 @@
  *   POST /book-edit-review  { app, auth(admin) }   → 원장, 교재 수정 신청 승인·반려
  *   POST /transport { app, auth, action, ... }      → 차량 노선 설정·승하차 상태
  *   POST /staff-deactivate { app, auth(all), staffId, expectedUpdatedAt } → 직원 비활성화 CAS + 링크 해지
+ *   POST /staff-visibility { app, auth(all), staffId, hidden, expectedUpdatedAt } → 직원 목록 표시만 변경
  *   POST /onboarding-patch { app, auth, ... }       → 신규 학생 30일 기록 CAS 수정
  *   POST /makeup { app, auth, action, ... }          → 모든 학생의 결석·보강 일정 원장
  *   POST /session-pack { app, auth, action, ... }    → 지정 수업의 회차권·사용 원장
@@ -351,12 +352,16 @@ function upsertStmt(env, table, app, c, now, ownScope, managerTask, managerId, m
     ? (' AND ' + table + '.owner=excluded.owner' +
       (table === 'tasks' ? " AND json_extract(tasks.data,'$.origin')='staff'" : ''))
     : '';
+  const taskStaff = app === 'task' && table === 'staff';
   const insertData = managerTask
     ? "json_set(?, '$.origin', 'manager', '$.lastEditBy', 'manager', " +
       "'$.lastEditByManagerId', ?, '$.lastEditByManagerName', ?)"
-    : '?';
+    : taskStaff ? "json_remove(?, '$.hiddenFromStaffList')" : '?';
+  // 목록 표시 설정은 전용 경로에서만 바꾼다. 오래 열린 관리 화면의 다른 직원 수정에도 보존한다.
   const updateData = managerTask
     ? "json_set(excluded.data, '$.origin', COALESCE(json_extract(tasks.data,'$.origin'),'manager'), '$.lastEditBy', 'manager')"
+    : taskStaff ? "json_patch(excluded.data, CASE json_type(staff.data,'$.hiddenFromStaffList') " +
+      "WHEN 'true' THEN '{\"hiddenFromStaffList\":true}' WHEN 'false' THEN '{\"hiddenFromStaffList\":false}' ELSE '{}' END)"
     : 'excluded.data';
   // CAS endpoint를 한 번 통과한 onboarding 행은 예전 클라이언트의 generic LWW가 덮지 못한다.
   // casVersion이 없는 기존 행은 Worker→Pages 배포 창 동안만 기존 저장과 호환한다.
@@ -2861,6 +2866,30 @@ async function handleStaffDeactivate(env, app, body, origin) {
   }, 200, origin);
 }
 
+async function handleStaffVisibility(env, app, body, origin) {
+  if (app !== 'task') return json({ ok: false, error: '업무지시서 직원 목록에서만 사용할 수 있습니다' }, 400, origin);
+  const auth = await resolveAuth(env, app, body.auth);
+  if (!auth || auth.scope !== 'all') return json({ ok: false, error: '전체 관리 권한이 필요합니다' }, 401, origin);
+  const staffId = String(body.staffId || '');
+  const expected = body.expectedUpdatedAt;
+  if (!SAFE_ID.test(staffId) || !Number.isSafeInteger(expected) || expected < 0 || typeof body.hidden !== 'boolean') {
+    return json({ ok: false, error: '직원과 목록 표시 상태를 확인해 주세요' }, 400, origin);
+  }
+
+  const now = Date.now();
+  const updatedAt = Math.max(now, expected + 1);
+  const saved = await env.DB.prepare(
+    "UPDATE staff SET data=json_set(data,'$.hiddenFromStaffList',json(?),'$.updatedAt',?),updated_at=?,srv_at=? " +
+    "WHERE app=? AND id=? AND updated_at=? AND json_valid(data) AND json_type(data)='object' " +
+    "AND COALESCE(json_extract(data,'$.deleted'),0)=0 AND COALESCE(json_extract(data,'$.owner'),0)=0 RETURNING id"
+  ).bind(JSON.stringify(body.hidden), updatedAt, updatedAt, now, app, staffId, expected).first();
+  if (!saved) {
+    return json({ ok: false, code: 'STALE_REVISION',
+      error: '직원 목록을 새로고침한 뒤 다시 시도해 주세요' }, 409, origin);
+  }
+  return json({ ok: true, staffId, hidden: body.hidden, updatedAt }, 200, origin);
+}
+
 
 /* ══════════════════════════════════════════════════════
    학부모 피드백 — 항목 제출 + 실제 발송
@@ -3720,6 +3749,7 @@ export default {
       if (url.pathname === '/admin-login') return await handleAdminLogin(env, app, body, okOrigin);
       if (url.pathname === '/revoke') return await handleRevoke(env, app, body, okOrigin);
       if (url.pathname === '/staff-deactivate') return await handleStaffDeactivate(env, app, body, okOrigin);
+      if (url.pathname === '/staff-visibility') return await handleStaffVisibility(env, app, body, okOrigin);
       if (url.pathname === '/lesson-create') {
         const auth = await resolveAuth(env, app, body.auth);
         if (!auth) return json({ ok: false, error: '인증 실패' }, 401, okOrigin);
