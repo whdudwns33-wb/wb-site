@@ -81,6 +81,7 @@ import { handleBookEditRequest, handleBookEditReview } from './book-edit-request
 import { handleGuardianContact } from './guardian-contact.js';
 import {
   handleParentFeedbackSend,
+  checkParentFeedbackDelivery,
   attemptParentFeedbackSend,
   resolveStudentName,
   feedbackMessageDeliveryState,
@@ -3011,7 +3012,7 @@ async function feedbackRequestKey(identity) {
 
 const FEEDBACK_WITH_LATEST_SEND_SELECT =
   'SELECT f.*,s.status AS send_status,s.provider_status_code AS send_provider_status_code,' +
-  's.message_hash AS send_message_hash ' +
+  's.message_hash AS send_message_hash,s.send_id AS delivery_send_id ' +
   'FROM feedback_requests f LEFT JOIN parent_feedback_sends s ON s.app=f.app AND s.send_id=(' +
     'SELECT latest.send_id FROM parent_feedback_sends latest ' +
     'WHERE latest.app=f.app AND latest.feedback_request_key=f.request_key AND latest.message_hash=(' +
@@ -3126,12 +3127,34 @@ async function findFeedbackRequestByKey(env, app, requestKey) {
   ).bind(app, requestKey).first();
 }
 
+async function refreshFeedbackDelivery(env, app, body, auth, origin) {
+  const key = String(body.requestKey || '');
+  if (!SAFE_ID.test(key) || !key.startsWith('fbr_')) {
+    return json({ ok: false, error: '피드백 요청을 다시 선택해 주세요' }, 400, origin);
+  }
+  const allowed = row => row && (auth.scope === 'all' || (auth.scope === 'own' && row.owner === auth.id));
+  const current = await findFeedbackRequestByKey(env, app, key);
+  if (!allowed(current)) return json({ ok: false, error: '피드백 요청을 찾을 수 없습니다' }, 404, origin);
+  const view = await feedbackView(current);
+  if (current.status === 'cancelled' || view.messageDeliveryState !== 'unknown' || !current.delivery_send_id) {
+    return json({ ok: true, result: 'unchanged', request: view }, 200, origin);
+  }
+  const result = await checkParentFeedbackDelivery(env, app, key, current.delivery_send_id);
+  const latest = await findFeedbackRequestByKey(env, app, key);
+  if (!allowed(latest)) return json({ ok: false, error: '피드백 요청을 찾을 수 없습니다' }, 404, origin);
+  return json({ ok: true, result, request: await feedbackView(latest) }, 200, origin);
+}
+
 async function handleFeedbackRequest(env, app, body, origin) {
   if (app !== 'task') return json({ ok: false, error: '학부모 피드백은 task 앱에서만 사용할 수 있습니다' }, 400, origin);
   const auth = await resolveAuth(env, app, body.auth);
   if (!auth) return json({ ok: false, error: '인증 실패' }, 401, origin);
 
   const action = String(body.action || 'submit');
+  if (action === 'check_delivery') {
+    if (auth.scope !== 'own') return json({ ok: false, error: '직원 본인의 발송 결과만 확인할 수 있습니다' }, 403, origin);
+    return await refreshFeedbackDelivery(env, app, body, auth, origin);
+  }
   if (action !== 'submit' && action !== 'cancel' && action !== 'list') {
     return json({ ok: false, error: 'action은 submit, cancel 또는 list여야 합니다' }, 400, origin);
   }
@@ -3342,6 +3365,7 @@ async function handleFeedbackReview(env, app, body, origin) {
   const reviewedBy = auth.role === 'manager' ? auth.id : 'director';
 
   const action = String(body.action || 'list');
+  if (action === 'check_delivery') return await refreshFeedbackDelivery(env, app, body, auth, origin);
   if (action === 'list') {
     const clauses = ['f.app=?'];
     const binds = ['task'];

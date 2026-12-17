@@ -53,7 +53,7 @@ function feedbackSortHelpers(state = { tasks: [] }, overrides = {}) {
     '\nreturn { FEEDBACK_WEEKDAYS, feedbackWeekdayKey, feedbackDateKey, feedbackShiftDate, ' +
     'feedbackFilterByDate, feedbackDateOccurrences, feedbackDateTeacherGroups, ' +
     'feedbackLessonStartMinutes, feedbackDeliveryCategory, feedbackDeliveryCounts, ' +
-    'feedbackSortRows, feedbackTeacherGroups };')(
+    'feedbackSortRows, feedbackTeacherGroups, feedbackCollapseRequestRows };')(
       state, parseYmd, ymd, addDays, isLesson, occursOn, teacherTaskCardOccursOn, isBookOrderWorkTask
     );
 }
@@ -443,15 +443,43 @@ test('날짜 변경 컨트롤은 이전날·날짜 직접 선택·다음날·오
   assert.match(change, /render\(\)/);
 });
 
-test('발송 대기 카드의 재접수 버튼은 항상 보이고 실패 사유가 버튼 아래에 나온다', () => {
+test('같은 수업의 날짜가 다른 피드백을 각각 보존한다', () => {
+  const { feedbackCollapseRequestRows } = feedbackSortHelpers();
+  const rows = [
+    { taskId: 'regular', requestKey: 'earlier', feedbackDate: '2026-12-02', status: 'content_approved_send_blocked', messageDeliveryState: 'unknown' },
+    { taskId: 'regular', requestKey: 'later', feedbackDate: '2026-12-09', status: 'sent', messageDeliveryState: 'delivered' }
+  ];
+  assert.deepEqual(feedbackCollapseRequestRows(rows).map(row => row.requestKey), ['earlier', 'later']);
+});
+
+test('대체 수업 피드백을 같은 원 수업 회차에만 합친다', () => {
+  const { feedbackCollapseRequestRows } = feedbackSortHelpers({ tasks: [
+    { id: 'regular', staffId: 'staff', studentId: 'student' },
+    { id: 'makeup', staffId: 'staff', studentId: 'student', lessonInstanceType: 'makeup',
+      makeupSourceTaskId: 'regular', makeupSourceDate: '2026-12-02' }
+  ] });
+  const rows = [
+    { taskId: 'regular', requestKey: 'original', feedbackDate: '2026-12-02', status: 'content_approved_send_blocked' },
+    { taskId: 'regular', requestKey: 'later', feedbackDate: '2026-12-09', status: 'sent', messageDeliveryState: 'delivered' },
+    { taskId: 'makeup', requestKey: 'replacement', feedbackDate: '2026-12-10', status: 'sent', messageDeliveryState: 'delivered' }
+  ];
+  assert.deepEqual(feedbackCollapseRequestRows(rows).map(row => row.requestKey), ['replacement', 'later']);
+});
+
+test('발송 대기 카드는 결과를 모를 때 확인만 표시하고 확정 실패 때 재발송을 제공한다', () => {
   const start = source.indexOf('function feedbackQueueCard(');
-  const end = source.indexOf('function feedbackTeacherGroupHtml(', start);
-  const card = source.slice(start, end);
-  assert.match(card, /item\.status === 'content_approved_send_blocked'[\s\S]{0,520}data-act="fbsend"/);
-  assert.doesNotMatch(card, /sendState\.retry|disabled/);
-  assert.ok(card.indexOf('다시 솔라피 발송 접수') < card.indexOf('feedbackReasonHtml(item, false)'),
-    '실패 사유 영역은 재접수 버튼 아래에 있어야 한다');
-  assert.match(source, /id="fbSendResult-/);
+  const end = source.indexOf('function feedbackDeliveryCountsHtml(', start);
+  const helpers = source.slice(source.indexOf('const FEEDBACK_STATUS_LABEL'), source.indexOf('function feedbackDeliveryCounts('));
+  const render = Function('state','esc','feedbackSendState','feedbackWeekdayLabel','feedbackLessonTimeLabel',
+    'feedbackUpdatedAtLabel','feedbackStoredMessageHtml','feedbackReasonHtml','feedbackStatusCheckButton',
+    helpers + source.slice(start,end) + '\nreturn feedbackQueueCard;')({tasks:[]}, String,
+    () => ({ label: ['상태', 'warn'] }), () => '', () => '', () => '', () => '', () => '',
+    () => '<button data-act="fbcheckdelivery">발송 결과 확인</button>');
+  const item = { requestKey:'fbr_fixture', taskId:'fixture', status:'content_approved_send_blocked', feedbackDate:'2026-12-02' };
+  const unknown = render({ ...item, messageDeliveryState:'unknown' });
+  assert.match(unknown, /data-act="fbcheckdelivery"/);
+  assert.doesNotMatch(unknown, /data-act="fbsend"/);
+  assert.match(render({ ...item, messageDeliveryState:'failed' }), /data-act="fbsend"/);
 });
 
 test('피드백 상태는 원시 코드 대신 서로 다른 안전한 한글 상태로 표시한다', () => {

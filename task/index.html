@@ -104,6 +104,7 @@
   .btn-danger { background: #FEF2F2; color: var(--coral); }
   .btn-warn { background: #FFF7ED; color: var(--amber); border: 1px solid #FDE8CC; }
   .btn-sm { padding: 7px 11px; font-size: 12.5px; border-radius: 8px; }
+  .btn[data-act="fbcheckdelivery"], .btn[data-act="mudatepast"] { min-height: 44px; }
   .btn-block { display: flex; width: 100%; }
   .btn:disabled { opacity: .5; cursor: default; }
 
@@ -1363,8 +1364,8 @@
   .week-time-teacher summary { cursor:pointer; font-size:17px; font-weight:800; padding:5px 0; }
   .week-time-teacher[open] summary { margin-bottom:14px; }
 </style>
-<link rel="stylesheet" href="readability.css?v=2026-10-22.1">
-<script src="roster-search-core.js?v=2026-10-22.1"></script>
+<link rel="stylesheet" href="readability.css?v=2026-12-17.1">
+<script src="roster-search-core.js?v=2026-12-17.1"></script>
 <script src="tab-scroll.js" defer></script>
 <link rel="manifest" href="/task/manifest.webmanifest" crossorigin="use-credentials">
 <link rel="icon" href="/task/icon.svg" type="image/svg+xml">
@@ -1443,22 +1444,22 @@
   </section>
 </div>
 
-<script src="./lesson-form-core.js?v=2026-10-22.1"></script>
-<script src="./lesson-progress-core.js?v=2026-10-22.1"></script>
-<script src="./task-push-client.js?v=2026-10-22.1"></script>
-<script src="./schedule-board-core.js?v=2026-10-22.1"></script>
-<script src="./week-timetable.js?v=2026-10-22.1&patch=weekend-20261028"></script>
-<script src="./asset-core.js?v=2026-10-22.1"></script>
-<script src="./qr-core.js?v=2026-10-22.1"></script>
-<script src="./acaflow-import-core.js?v=2026-10-22.1"></script>
-<script src="./feedback-subject-catalog.js?v=2026-10-22.1"></script>
-<script src="./sync-recovery-core.js?v=2026-10-22.1"></script>
-<script src="./staff-work-session-core.js?v=2026-10-22.1"></script>
-<script src="./private-chat.js?v=2026-10-22.1"></script>
-<script src="./self-identity.js?v=2026-10-22.1"></script>
-<script src="./staff-attendance-history-core.js?v=2026-10-22.1"></script>
-<script src="./makeup-groups.js?v=2026-10-22.1"></script>
-<script src="./makeup-recovery-core.js?v=2026-10-22.1"></script>
+<script src="./lesson-form-core.js?v=2026-12-17.1"></script>
+<script src="./lesson-progress-core.js?v=2026-12-17.1"></script>
+<script src="./task-push-client.js?v=2026-12-17.1"></script>
+<script src="./schedule-board-core.js?v=2026-12-17.1"></script>
+<script src="./week-timetable.js?v=2026-12-17.1&patch=weekend-20261028"></script>
+<script src="./asset-core.js?v=2026-12-17.1"></script>
+<script src="./qr-core.js?v=2026-12-17.1"></script>
+<script src="./acaflow-import-core.js?v=2026-12-17.1"></script>
+<script src="./feedback-subject-catalog.js?v=2026-12-17.1"></script>
+<script src="./sync-recovery-core.js?v=2026-12-17.1"></script>
+<script src="./staff-work-session-core.js?v=2026-12-17.1"></script>
+<script src="./private-chat.js?v=2026-12-17.1"></script>
+<script src="./self-identity.js?v=2026-12-17.1"></script>
+<script src="./staff-attendance-history-core.js?v=2026-12-17.1"></script>
+<script src="./makeup-groups.js?v=2026-12-17.1"></script>
+<script src="./makeup-recovery-core.js?v=2026-12-17.1"></script>
 <script>
 "use strict";
 
@@ -3126,7 +3127,7 @@ let sessionPackRows = [], sessionPackLoaded = false, sessionPackLoading = false,
 let sessionPackRestoreFocus = null;
 let session4LedgerRows = new Map(), session4LedgerLoadedSignature = '', session4LedgerLoading = false, session4LedgerError = '';
 let makeupArchiveThrough = '';
-let makeupGroupMode = 'teacher', makeupStudentQuery = '', makeupViewDate = '', makeupDatePickerOpen = false;
+let makeupGroupMode = 'teacher', makeupStudentQuery = '', makeupViewDate = '', makeupPastOnly = false, makeupDatePickerOpen = false;
 const makeupGroupOpen = new Set();
 let makeupRows = [], makeupLoaded = false, makeupLoading = false, makeupError = '';
 let makeupRestoreFocus = null, makeupLiveMessage = '';
@@ -10773,8 +10774,11 @@ function feedbackCollapseRequestRows(rows) {
     const itemTask = state.tasks.find(row => row && String(row.id || '') === String(item && item.taskId || ''));
     const canonicalTask = feedbackCanonicalTask(itemTask);
     const taskId = String(canonicalTask && canonicalTask.id || item && item.taskId || '');
-    const key = taskId || ('request|' + String(item && item.requestKey || ''));
-    if (!key) return;
+    const originalDate = canonicalTask !== itemTask && itemTask ? feedbackDateKey(itemTask.makeupSourceDate) : '';
+    const date = originalDate || feedbackDateKey(item && item.feedbackDate);
+    const requestKey = String(item && item.requestKey || '');
+    if (!taskId && !requestKey) return;
+    const key = taskId && date ? taskId + '|' + date : 'request|' + requestKey;
     const candidate = Object.assign({}, item, {
       taskId,
       displayTaskId: String(item && item.taskId || taskId),
@@ -10983,9 +10987,9 @@ function ownFeedbackCard(item) {
       ' · 수정본 ' + esc(item.revision) + '</span></span>' +
       '<span class="pill ' + status[1] + '">' + esc(status[0]) + '</span></summary>' +
     '<div class="feedback-record-body">' + feedbackStoredMessageHtml(item) +
-    (item.status === 'revision_requested'
+    (item.status === 'revision_requested' && feedbackDeliveryCategory(item) !== 'unknown'
       ? '<button class="btn btn-sm btn-primary mt14" data-act="fbeditrequest" data-key="' + item.requestKey + '">문구 수정 후 다시 요청</button>'
-      : '') + feedbackReasonHtml(item, true) + '</div></details>';
+      : '') + feedbackStatusCheckButton(item) + feedbackReasonHtml(item, true) + '</div></details>';
 }
 
 function viewOwnFeedbackRequests() {
@@ -11029,13 +11033,14 @@ function feedbackQueueCard(item) {
       ' · 수정본 ' + esc(item.revision) + '</span></span>' +
       '<span class="pill ' + status[1] + '">' + esc(status[0]) + '</span></summary>' +
     '<div class="feedback-record-body">' + feedbackStoredMessageHtml(item) +
-    (item.status === 'approval_waiting' && !['absent_excluded', 'makeup_pending'].includes(deliveryCategory)
+    (item.status === 'approval_waiting' && !['absent_excluded', 'makeup_pending', 'unknown'].includes(deliveryCategory)
       ? '<div class="row wraprow mt14">' +
           '<button class="btn btn-sm btn-primary" data-act="fbreviewapprove" data-key="' + esc(item.requestKey) + '" data-rev="' + esc(item.revision) + '">문구 승인</button>' +
           '<button class="btn btn-sm btn-warn" data-act="fbreviewrevise" data-key="' + esc(item.requestKey) + '" data-rev="' + esc(item.revision) + '">수정 요청</button></div>'
       : '') +
+    feedbackStatusCheckButton(item) +
     (item.status === 'content_approved_send_blocked' &&
-      !['absent_excluded', 'makeup_pending'].includes(deliveryCategory) &&
+      !['absent_excluded', 'makeup_pending', 'unknown'].includes(deliveryCategory) &&
       !['delivered', 'provider_queued', 'carrier_processing'].includes(String(item.messageDeliveryState || ''))
       ? '<div class="row wraprow mt14"><button class="btn btn-sm btn-primary" data-act="fbsend" data-key="' + esc(item.requestKey) + '">📱 다시 솔라피 발송 접수</button></div>'
       : '') +
@@ -11641,6 +11646,50 @@ async function reviewFeedbackRequest(action, key, revision) {
     loadFeedbackQueue(true);
     feedbackDateQueueLoadedDate = '';
     loadFeedbackDateQueue(feedbackDateFilter, true);
+  }
+}
+
+const feedbackDeliveryChecks = new Set();
+function feedbackStatusCheckButton(item) {
+  if (feedbackDeliveryCategory(item) !== 'unknown') return '';
+  const busy = feedbackDeliveryChecks.has(item.requestKey);
+  return '<div class="row wraprow mt14"><button class="btn btn-sm btn-primary" data-act="fbcheckdelivery" data-key="' +
+    esc(item.requestKey) + '"' + (busy ? ' disabled' : '') + '>' + (busy ? '확인 중…' : '발송 결과 확인') +
+    '</button></div>';
+}
+
+async function checkFeedbackDelivery(key, button) {
+  if (!key || feedbackDeliveryChecks.has(key)) return;
+  const auth = sync.auth();
+  if (!auth) return toast('동기화 인증이 필요합니다');
+  const current = JSON.stringify(auth);
+  const path = session.isAdmin ? '/feedback-review' : '/feedback-request';
+  feedbackDeliveryChecks.add(key);
+  button.disabled = true;
+  button.textContent = '확인 중…';
+  try {
+    const response = await sync.post(path, { app: SYNC_APP, auth, action: 'check_delivery', requestKey: key });
+    if (JSON.stringify(sync.auth()) !== current) return;
+    const previous = [ownFeedbackQueue, feedbackQueue, feedbackDateQueue].map(queue =>
+      queue.find(item => item.requestKey === key)).filter(Boolean);
+    const request = response.request;
+    if (request && !previous.some(item => Number(item.updatedAt || 0) > Number(request.updatedAt || 0))) {
+      for (const queue of [ownFeedbackQueue, feedbackQueue, feedbackDateQueue]) {
+        const index = queue.findIndex(item => item.requestKey === key);
+        if (index >= 0) queue[index] = request;
+      }
+    }
+    const category = feedbackDeliveryCategory(request);
+    const label = FEEDBACK_DELIVERY_CATEGORY_LABEL[category];
+    if (['delivered','pending','failed'].includes(category)) toast(label);
+    else if (response.result === 'waiting') toast('확인 요청이 방금 처리됐습니다. 잠시 후 확인해 주세요');
+    else if (response.result === 'unavailable') toast('발송 결과를 조회하지 못했습니다. 잠시 후 확인해 주세요');
+    else toast('접수 결과를 확인하지 못했습니다. 발송 내역을 확인해 주세요');
+  } catch (error) {
+    if (JSON.stringify(sync.auth()) === current) toast('발송 결과 확인 실패 — ' + (error.message || error));
+  } finally {
+    feedbackDeliveryChecks.delete(key);
+    if (JSON.stringify(sync.auth()) === current && route === 'feedback') render();
   }
 }
 
@@ -12967,7 +13016,8 @@ function makeupGroupedHtml(rows, archived) {
     teacherLabel:id => makeupTeacherLabel(id, '담당 확인 필요'),
     studentLabel:row => staffStudentCompactLabelById(row.studentId, row.studentName || '이름 미입력', row.grade),
     needsSchedule:makeupNeedsSchedule});
-  if (!groups.length) return '<div class="card empty">' + (makeupStudentQuery ? '조건에 맞는 학생의 보강 기록이 없습니다.' : (makeupViewDate ? '선택한 날짜에 예정된 보강이 없습니다.' : '처리할 보강 건이 없습니다.')) + '</div>';
+  if (!groups.length) return '<div class="card empty">' + (makeupStudentQuery ? '조건에 맞는 학생의 보강 기록이 없습니다.' :
+    makeupPastOnly ? '예정일이 지난 미완료 보강이 없습니다.' : makeupViewDate ? '선택한 날짜에 예정된 보강이 없습니다.' : '처리할 보강 건이 없습니다.') + '</div>';
   return groups.map(group => {
     const key = makeupGroupMode + ':' + (archived ? 'archive:' : 'active:') + group.id;
     return '<details class="card makeup-group" data-makeup-group="' + esc(key) + '"' + (makeupGroupOpen.has(key) ? ' open' : '') + '><summary><span>' + esc(group.label) +
@@ -12978,6 +13028,7 @@ function makeupGroupedHtml(rows, archived) {
 
 function makeupAdminResultsHtml() {
   const rows = makeupRows.filter(row => row.hiddenByAttendanceCorrection !== true);
+  if (makeupPastOnly) return makeupGroupedHtml(WBMakeupGroups.pastConfirmed(rows, today()), false);
   const matches = row => !makeupStudentQuery || WBMakeupGroups.normalize(row.studentName).includes(WBMakeupGroups.normalize(makeupStudentQuery));
   const active = rows.filter(row => !['completed','cancelled'].includes(row.status));
   const archived = rows.filter(row => ['completed','cancelled'].includes(row.status) && matches(row) && (!makeupViewDate || (row.completedDate || row.confirmedDate) === makeupViewDate));
@@ -12997,7 +13048,6 @@ function viewMakeups() {
   const active = rows.filter(row => !['completed', 'cancelled'].includes(row.status));
   const archived = rows.filter(row => ['completed', 'cancelled'].includes(row.status))
     .sort((a, b) => Number(b.updatedAt || b.completedAt || b.cancelledAt || 0) - Number(a.updatedAt || a.completedAt || a.cancelledAt || 0));
-  const missingAbsences = makeupMissingAbsenceRows();
   let h = '<section class="card makeup-hero"><div class="between"><div><div class="card-title">보강 관리</div>' +
     '<div class="card-sub">결석으로 생성된 보강 건과 관리자·선생님이 직접 생성한 보강을 생성·완료·없음 세 가지 동작으로 처리합니다.</div></div>' +
     '<button class="btn btn-sm btn-ghost" data-act="murefresh">새로고침</button></div>' +
@@ -13013,16 +13063,18 @@ function viewMakeups() {
   h += makeupKpis(rows);
   if (session.isAdmin) {
     h += '<section class="card" aria-label="보강 보기 및 검색"><div class="row wraprow" role="group" aria-label="보강 날짜 필터">' +
-      '<button class="btn ' + (!makeupViewDate ? 'btn-primary' : 'btn-ghost') + '" data-act="mudateall" aria-pressed="' + !makeupViewDate + '">전체</button>' +
+      '<button class="btn ' + (!makeupPastOnly && !makeupViewDate ? 'btn-primary' : 'btn-ghost') + '" data-act="mudateall" aria-pressed="' + (!makeupPastOnly && !makeupViewDate) + '">전체</button>' +
       '<button class="btn ' + (makeupViewDate === today() ? 'btn-primary' : 'btn-ghost') + '" data-act="mudatetoday" aria-pressed="' + (makeupViewDate === today()) + '">오늘</button>' +
+      '<button class="btn ' + (makeupPastOnly ? 'btn-primary' : 'btn-ghost') + '" data-act="mudatepast" aria-pressed="' + makeupPastOnly + '">예정일 지난 건</button>' +
       '<button class="btn btn-ghost" data-act="mudatepicker" aria-expanded="' + makeupDatePickerOpen + '">날짜 선택</button>' +
       (makeupDatePickerOpen ? '<label class="field"><span class="fl">보강 날짜</span><input class="in" type="date" data-makeup-view-date value="' + esc(makeupViewDate || today()) + '"></label>' : '') +
-      '<span class="pill">' + esc(makeupViewDate || '전체 날짜') + '</span></div><div class="makeup-group-controls"><div class="row" role="group" aria-label="보강 분류">' +
+      '<span class="pill">' + esc(makeupPastOnly ? '지난 미완료 보강' : makeupViewDate || '전체 날짜') + '</span></div><div class="makeup-group-controls"><div class="row" role="group" aria-label="보강 분류">' +
       ['teacher','student'].map(mode => '<button class="btn ' + (makeupGroupMode === mode ? 'btn-primary' : 'btn-ghost') + '" data-act="mugroupmode" data-mode="' + mode + '" aria-pressed="' + (makeupGroupMode === mode) + '">' + (mode === 'teacher' ? '선생님별' : '학생별') + '</button>').join('') +
       '</div><label class="field"><span class="fl">학생 이름 검색</span><input class="in" type="search" data-makeup-student-search placeholder="학생 이름 입력" value="' + esc(makeupStudentQuery) + '"></label></div></section>' +
       '<div class="small muted mt8">전체 현황은 위에 표시됩니다. 아래 목록은 선택한 날짜·학생 기준입니다. 일정이 없는 보강 필요는 전체에서 확인하세요.</div><div id="makeupGroupResults" aria-live="polite">' + makeupAdminResultsHtml() + '</div>';
     return h;
   }
+  const missingAbsences = makeupMissingAbsenceRows();
   h += makeupRecoveryHtml(missingAbsences);
   if (!rows.length) return h + '<div class="card"><div class="empty"><b>🗓️</b>등록된 보강 건이 없습니다.<br><span class="muted">위 보강생성(수업무관) 버튼을 사용하거나 수업 카드에서 결석을 기록해 주세요.</span></div></div>';
   h += active.length
@@ -24642,8 +24694,9 @@ document.addEventListener('click', async ev => {
     case 'opssessionnotice': requestGuardianOpsSend(opsSessionTarget(String(el.dataset.pack || ''))); break;
 
     /* 보강 */
-    case 'mudateall': if (session.isAdmin) { makeupViewDate = ''; makeupDatePickerOpen = false; makeupGroupOpen.clear(); render(); } break;
-    case 'mudatetoday': if (session.isAdmin) { makeupViewDate = today(); makeupDatePickerOpen = false; makeupGroupOpen.clear(); render(); } break;
+    case 'mudateall': if (session.isAdmin) { makeupPastOnly = false; makeupViewDate = ''; makeupDatePickerOpen = false; makeupGroupOpen.clear(); render(); } break;
+    case 'mudatetoday': if (session.isAdmin) { makeupPastOnly = false; makeupViewDate = today(); makeupDatePickerOpen = false; makeupGroupOpen.clear(); render(); } break;
+    case 'mudatepast': if (session.isAdmin) { makeupPastOnly = true; makeupViewDate = ''; makeupDatePickerOpen = false; makeupGroupOpen.clear(); render(); } break;
     case 'mudatepicker': if (session.isAdmin) { makeupDatePickerOpen = !makeupDatePickerOpen; render(); } break;
     case 'mugroupmode': if (session.isAdmin) { makeupGroupMode = el.dataset.mode === 'student' ? 'student' : 'teacher'; makeupGroupOpen.clear(); render(); } break;
     case 'murefresh': makeupLoaded = false; loadMakeups(true); break;
@@ -25707,6 +25760,7 @@ document.addEventListener('click', async ev => {
     }
     case 'fbreviewapprove': reviewFeedbackRequest('approve_content', el.dataset.key, el.dataset.rev); break;
     case 'fbreviewrevise': reviewFeedbackRequest('request_revision', el.dataset.key, el.dataset.rev); break;
+    case 'fbcheckdelivery': checkFeedbackDelivery(el.dataset.key, el); break;
     case 'fbsend': sendParentFeedback(el.dataset.key, el); break;
     case 'lcpropose': lessonChangeModal(id); break;
     case 'lcoperation': setLessonChangeOperation(String(el.dataset.operation || '')); break;
@@ -26297,6 +26351,7 @@ function captureTransportDraftFromEvent(target) {
 let inputTimer = null;
 document.addEventListener('input', ev => {
   if (session.isAdmin && ev.target.matches('[data-makeup-view-date]')) {
+    makeupPastOnly = false;
     makeupViewDate = /^\d{4}-\d{2}-\d{2}$/.test(ev.target.value) ? ev.target.value : '';
     makeupGroupOpen.clear();
     render();
@@ -27092,7 +27147,7 @@ setInterval(() => {
 /* ── 새 버전 감지 ──
  * 단일 HTML이라 브라우저가 예전 파일을 계속 물고 있는 일이 잦다.
  * version.json을 주기적으로 확인해 새 버전이 올라오면 알려주고 한 번에 새로고침한다. */
-const APP_VER = '2026-10-22.1';
+const APP_VER = '2026-12-17.1';
 const VERSION_RELOAD_KEY = 'wb_task_version_reload';
 function reloadVersion(version) {
   const next = new URL(location.href);
