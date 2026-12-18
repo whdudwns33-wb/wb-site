@@ -16,7 +16,7 @@ test('client and server agree on clinic and scoped session exclusions independen
 });
 test('missing absence recovery omits session and clinic but keeps monthly normal lessons',()=>{
  const tasks=[{id:'s',studentId:'s',subject:'수학'},{id:'c',studentId:'c',subject:'클리닉'},{id:'m',studentId:'m',subject:'영어'}];
- const c=vm.createContext({makeupLoaded:true,makeupRows:[],state:{tasks,checks:Object.fromEntries(tasks.map(t=>[t.id+'|2026-11-01',{date:'2026-11-01',att:'A'}]))},
+ const c=vm.createContext({makeupHasSnapshot:true,makeupLoading:false,makeupError:'',makeupRows:[],state:{tasks,checks:Object.fromEntries(tasks.map(t=>[t.id+'|2026-11-01',{date:'2026-11-01',att:'A'}]))},
   today:()=> '2026-11-11',isRegularLessonTask:()=>true,isTestTeacherTask:()=>false,
   rosterStudentByStableId:id=>({billingMode:id==='s'?'session4':'monthly'})});
  vm.runInContext(fn('taskExcludedFromMakeupNeeds')+'\n'+fn('makeupMissingAbsenceRows'),c);

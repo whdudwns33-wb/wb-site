@@ -69,7 +69,7 @@ test('older absences without a case stay visible as an explicit one-tap recovery
   const recovery = block('function makeupMissingAbsenceRows()', 'function makeupKpis');
   const view = block('function viewMakeups()', 'async function refreshMakeupsAfterConflict');
   const click = block("case 'murecover':", "case 'muprocessopen':");
-  assert.match(recovery, /if \(!makeupLoaded\) return \[\]/);
+  assert.match(recovery, /if \(!makeupHasSnapshot \|\| makeupLoading \|\| makeupError\) return \[\]/);
   assert.match(recovery, /existing\.has\(taskId \+ '\\|' \+ date\)/);
   assert.match(recovery, /isRegularLessonTask\(task\)/);
   assert.match(recovery, /slice\(0, 100\)/);

@@ -1364,8 +1364,8 @@
   .week-time-teacher summary { cursor:pointer; font-size:17px; font-weight:800; padding:5px 0; }
   .week-time-teacher[open] summary { margin-bottom:14px; }
 </style>
-<link rel="stylesheet" href="readability.css?v=2026-12-17.2">
-<script src="roster-search-core.js?v=2026-12-17.2"></script>
+<link rel="stylesheet" href="readability.css?v=2026-12-18.1">
+<script src="roster-search-core.js?v=2026-12-18.1"></script>
 <script src="tab-scroll.js" defer></script>
 <link rel="manifest" href="/task/manifest.webmanifest" crossorigin="use-credentials">
 <link rel="icon" href="/task/icon.svg" type="image/svg+xml">
@@ -1444,22 +1444,22 @@
   </section>
 </div>
 
-<script src="./lesson-form-core.js?v=2026-12-17.2"></script>
-<script src="./lesson-progress-core.js?v=2026-12-17.2"></script>
-<script src="./task-push-client.js?v=2026-12-17.2"></script>
-<script src="./schedule-board-core.js?v=2026-12-17.2"></script>
-<script src="./week-timetable.js?v=2026-12-17.2&patch=weekend-20261028"></script>
-<script src="./asset-core.js?v=2026-12-17.2"></script>
-<script src="./qr-core.js?v=2026-12-17.2"></script>
-<script src="./acaflow-import-core.js?v=2026-12-17.2"></script>
-<script src="./feedback-subject-catalog.js?v=2026-12-17.2"></script>
-<script src="./sync-recovery-core.js?v=2026-12-17.2"></script>
-<script src="./staff-work-session-core.js?v=2026-12-17.2"></script>
-<script src="./private-chat.js?v=2026-12-17.2"></script>
-<script src="./self-identity.js?v=2026-12-17.2"></script>
-<script src="./staff-attendance-history-core.js?v=2026-12-17.2"></script>
-<script src="./makeup-groups.js?v=2026-12-17.2"></script>
-<script src="./makeup-recovery-core.js?v=2026-12-17.2"></script>
+<script src="./lesson-form-core.js?v=2026-12-18.1"></script>
+<script src="./lesson-progress-core.js?v=2026-12-18.1"></script>
+<script src="./task-push-client.js?v=2026-12-18.1"></script>
+<script src="./schedule-board-core.js?v=2026-12-18.1"></script>
+<script src="./week-timetable.js?v=2026-12-18.1&patch=weekend-20261028"></script>
+<script src="./asset-core.js?v=2026-12-18.1"></script>
+<script src="./qr-core.js?v=2026-12-18.1"></script>
+<script src="./acaflow-import-core.js?v=2026-12-18.1"></script>
+<script src="./feedback-subject-catalog.js?v=2026-12-18.1"></script>
+<script src="./sync-recovery-core.js?v=2026-12-18.1"></script>
+<script src="./staff-work-session-core.js?v=2026-12-18.1"></script>
+<script src="./private-chat.js?v=2026-12-18.1"></script>
+<script src="./self-identity.js?v=2026-12-18.1"></script>
+<script src="./staff-attendance-history-core.js?v=2026-12-18.1"></script>
+<script src="./makeup-groups.js?v=2026-12-18.1"></script>
+<script src="./makeup-recovery-core.js?v=2026-12-18.1"></script>
 <script>
 "use strict";
 
@@ -2420,8 +2420,10 @@ const sync = {
       error.status = 409; error.code = 'STAFF_WORK_LOGIN_REQUIRED';
       throw error;
     }
-    // 인증을 겸하는 동기화만 제한한다. 발송·AI 처리의 제한 시간은 각 기능이 관리한다.
-    const controller = ['/sync', '/staff-work-session', '/staff-profile', '/manager-inspection-session', '/task-push', '/center-chat'].includes(path) ? new AbortController() : null;
+    // 목록·발송 결과 조회가 대기 중이어도 다시 시도할 수 있도록 끝낸다. 발송 동작에는 적용하지 않는다.
+    const feedbackLookup = ['/feedback-review', '/feedback-request'].includes(path) && ['list', 'check_delivery'].includes(body?.action);
+    const lookup = feedbackLookup || (path === '/makeup' && body?.action === 'list');
+    const controller = lookup || ['/sync', '/staff-work-session', '/staff-profile', '/manager-inspection-session', '/task-push', '/center-chat'].includes(path) ? new AbortController() : null;
     const timeout = controller ? setTimeout(() => controller.abort(), 20000) : null;
     try {
       const res = await fetch(SYNC_URL + path, {
@@ -3131,7 +3133,8 @@ let session4LedgerRows = new Map(), session4LedgerLoadedSignature = '', session4
 let makeupArchiveThrough = '';
 let makeupGroupMode = 'teacher', makeupStudentQuery = '', makeupViewDate = '', makeupPastOnly = false, makeupDatePickerOpen = false;
 const makeupGroupOpen = new Set();
-let makeupRows = [], makeupLoaded = false, makeupLoading = false, makeupError = '';
+let makeupRows = [], makeupLoaded = false, makeupHasSnapshot = false, makeupLoading = false, makeupError = '';
+let makeupLookupSession = 0;
 let makeupRestoreFocus = null, makeupLiveMessage = '';
 let manualMakeupRequestId = '';
 let managerInboxLoading = false;
@@ -3673,8 +3676,11 @@ function resetPersonCache(token) {
   lessonPreviewExpectedUpdatedAt = 0; lessonSubmitting = false; lessonDirectEntryOpen = false;
   lessonExistingChangeOpen = false; lessonExistingSearchQuery = '';
   feedbackQueue = []; feedbackQueueLoaded = false; feedbackQueueLoading = false; feedbackQueueError = '';
+  feedbackDeliveryCheckQueue = []; feedbackDeliveryChecksMore = false;
+  feedbackQueueSession += 1;
+  feedbackDeliveryUpdates.clear();
   feedbackDateFilter = today(); feedbackDateQueue = []; feedbackDateQueueLoadedDate = '';
-  feedbackDateQueueLoadingDate = ''; feedbackDateQueueError = '';
+  feedbackDateQueueLoadingDate = ''; feedbackDateQueueErrorDate = ''; feedbackDateQueueError = '';
   feedbackDateQueueRequestSeq = Number(feedbackDateQueueRequestSeq || 0) + 1;
   ownFeedbackQueue = []; ownFeedbackQueueLoaded = false; ownFeedbackQueueLoading = false; ownFeedbackQueueError = '';
   lessonChangeQueue = []; lessonChangeQueueLoaded = false; lessonChangeQueueLoading = false; lessonChangeQueueError = '';
@@ -3717,7 +3723,8 @@ function resetPersonCache(token) {
   weekendVisitScopeRequestGeneration.clear(); weekendVisitMainRequestKey = ''; weekendVisitMainRequestGeneration = 0;
   weekendVisitScopeRevision = 0;
   weekendVisitEditTarget = null; weekendFlexibleEditor = null; weekendFlexibleSaving = false;
-  makeupRows = []; makeupLoaded = false; makeupLoading = false; makeupError = '';
+  makeupRows = []; makeupLoaded = false; makeupHasSnapshot = false; makeupLoading = false; makeupError = '';
+  makeupLookupSession += 1;
   makeupRestoreFocus = null; makeupLiveMessage = '';
   makeupCreateStates.clear();
   makeupAttendanceReconcileStates.clear();
@@ -10445,6 +10452,9 @@ async function saveLessonBatchRegistration(button) {
 }
 
 let feedbackQueue = [];
+let feedbackDeliveryCheckQueue = [];
+let feedbackDeliveryChecksMore = false;
+let feedbackQueueSession = 0;
 let feedbackQueueLoaded = false;
 let feedbackQueueLoading = false;
 let feedbackQueueError = '';
@@ -10456,8 +10466,10 @@ let feedbackDateFilter = today();
 let feedbackDateQueue = [];
 let feedbackDateQueueLoadedDate = '';
 let feedbackDateQueueLoadingDate = '';
+let feedbackDateQueueErrorDate = '';
 let feedbackDateQueueError = '';
 let feedbackDateQueueRequestSeq = 0;
+const feedbackDeliveryUpdates = new Map();
 
 const FEEDBACK_WEEKDAYS = [
   { key: '1', day: 1, label: '월요일' },
@@ -10907,29 +10919,38 @@ async function loadFeedbackQueue(force) {
   if (!session.isAdmin || feedbackQueueLoading || (feedbackQueueLoaded && !force)) return;
   const auth = sync.auth();
   if (!auth) { feedbackQueueError = '동기화 인증이 필요합니다'; feedbackQueueLoaded = true; render(); return; }
+  const scope = feedbackQueueSession;
   feedbackQueueLoading = true; feedbackQueueError = '';
   if (route === 'feedback') render();
   try {
-    const result = await sync.post('/feedback-review', { app: SYNC_APP, auth: auth, action: 'list', limit: 200 });
-    feedbackQueue = result.requests || [];
+    const result = await sync.post('/feedback-review', { app: SYNC_APP, auth, action: 'list', limit: 200, includeDeliveryChecks: true });
+    if (scope !== feedbackQueueSession) return;
+    if (!Array.isArray(result.requests) || !Array.isArray(result.deliveryChecks)) throw new Error('피드백 목록 응답을 확인해 주세요');
+    feedbackQueue = result.requests.map(latestFeedbackDeliveryRow);
+    feedbackDeliveryCheckQueue = result.deliveryChecks.map(latestFeedbackDeliveryRow)
+      .filter(item => feedbackDeliveryCategory(item) === 'unknown');
+    feedbackDeliveryChecksMore = result.deliveryChecksMore === true;
     feedbackQueueLoaded = true;
   } catch (error) {
+    if (scope !== feedbackQueueSession) return;
     feedbackQueueError = String(error && error.message || error);
     feedbackQueueLoaded = true;
   } finally {
-    feedbackQueueLoading = false;
-    if (route === 'feedback') render();
+    if (scope === feedbackQueueSession) {
+      feedbackQueueLoading = false;
+      if (route === 'feedback' || route === 'schedule') renderAfterSync();
+    }
   }
 }
 
 async function loadFeedbackDateQueue(date, force) {
   const key = feedbackDateKey(date);
   if (!session.isAdmin || !key || feedbackDateQueueLoadingDate === key ||
-      (!force && feedbackDateQueueLoadedDate === key)) return;
+      (!force && (feedbackDateQueueLoadedDate === key || feedbackDateQueueErrorDate === key))) return;
   const auth = sync.auth();
   if (!auth) {
     if (feedbackDateFilter === key) {
-      feedbackDateQueue = []; feedbackDateQueueLoadedDate = key;
+      feedbackDateQueueErrorDate = key;
       feedbackDateQueueError = '동기화 인증이 필요합니다';
       if (route === 'feedback') render();
     }
@@ -10937,20 +10958,20 @@ async function loadFeedbackDateQueue(date, force) {
   }
   const requestSeq = ++feedbackDateQueueRequestSeq;
   feedbackDateQueueLoadingDate = key;
-  if (feedbackDateFilter === key) feedbackDateQueueError = '';
+  feedbackDateQueueErrorDate = ''; feedbackDateQueueError = '';
   if (route === 'feedback' && feedbackDateFilter === key) render();
   try {
     const result = await sync.post('/feedback-review', {
       app: SYNC_APP, auth: auth, action: 'list', feedbackDate: key, limit: 200
     });
     if (requestSeq !== feedbackDateQueueRequestSeq || feedbackDateFilter !== key) return;
-    feedbackDateQueue = feedbackFilterByDate(result.requests || [], key);
+    if (!Array.isArray(result.requests)) throw new Error('피드백 목록 응답을 확인해 주세요');
+    feedbackDateQueue = feedbackFilterByDate(result.requests.map(latestFeedbackDeliveryRow), key);
     feedbackDateQueueLoadedDate = key;
     feedbackDateQueueError = '';
   } catch (error) {
     if (requestSeq !== feedbackDateQueueRequestSeq || feedbackDateFilter !== key) return;
-    feedbackDateQueue = [];
-    feedbackDateQueueLoadedDate = key;
+    feedbackDateQueueErrorDate = key;
     feedbackDateQueueError = String(error && error.message || error);
   } finally {
     if (requestSeq === feedbackDateQueueRequestSeq) {
@@ -10964,18 +10985,24 @@ async function loadOwnFeedbackQueue(force) {
   if (!session.isStaffLink || ownFeedbackQueueLoading || (ownFeedbackQueueLoaded && !force)) return;
   const auth = sync.auth();
   if (!auth) { ownFeedbackQueueError = '동기화 인증이 필요합니다'; ownFeedbackQueueLoaded = true; render(); return; }
+  const scope = feedbackQueueSession;
   ownFeedbackQueueLoading = true; ownFeedbackQueueError = '';
   if (route === 'feedback') render();
   try {
     const result = await sync.post('/feedback-request', { app: SYNC_APP, auth: auth, action: 'list', limit: 100 });
-    ownFeedbackQueue = result.requests || [];
+    if (scope !== feedbackQueueSession) return;
+    if (!Array.isArray(result.requests)) throw new Error('피드백 목록 응답을 확인해 주세요');
+    ownFeedbackQueue = result.requests.map(latestFeedbackDeliveryRow);
     ownFeedbackQueueLoaded = true;
   } catch (error) {
+    if (scope !== feedbackQueueSession) return;
     ownFeedbackQueueError = String(error && error.message || error);
     ownFeedbackQueueLoaded = true;
   } finally {
-    ownFeedbackQueueLoading = false;
-    if (route === 'feedback') render();
+    if (scope === feedbackQueueSession) {
+      ownFeedbackQueueLoading = false;
+      if (route === 'feedback') render();
+    }
   }
 }
 
@@ -10999,11 +11026,15 @@ function viewOwnFeedbackRequests() {
   let h = '<div class="card"><div class="card-title">💬 내 피드백 발송 상태</div>' +
     '<div class="card-sub">제출하면 원장 승인 없이 카카오 알림톡 발송 요청을 접수합니다. 보호자 연락처 미등록 등으로 막히면 여기서 사유가 보입니다.</div>' +
     '<button class="btn btn-sm btn-ghost mt14" data-act="fbownrefresh">새로고침</button></div>';
-  if (ownFeedbackQueueLoading) return h + '<div class="card"><div class="empty"><b>⏳</b>검토 상태를 불러오는 중입니다.</div></div>';
-  if (ownFeedbackQueueError) return h + '<div class="card alert"><div class="small">불러오기 실패 — ' + esc(ownFeedbackQueueError) + '</div></div>';
+  if (ownFeedbackQueueLoading || !ownFeedbackQueueLoaded) h += '<div class="card" role="status">피드백을 불러오는 중입니다.</div>';
+  if (ownFeedbackQueueError) h += '<div class="card alert" role="alert">피드백 조회 실패 · ' + esc(ownFeedbackQueueError) + '</div>';
   const visibleOwnQueue = feedbackCollapseRequestRows(
     ownFeedbackQueue.filter(item => item.status !== 'cancelled')
   );
+  if (ownFeedbackQueueLoading || ownFeedbackQueueError || !ownFeedbackQueueLoaded) {
+    if (!visibleOwnQueue.length) return h;
+    h += '<div class="small muted mt8">마지막으로 확인된 피드백입니다.</div>';
+  }
   if (!visibleOwnQueue.length) return h + '<div class="card"><div class="empty"><b>💬</b>아직 요청한 피드백 문구가 없습니다.</div></div>';
   return h + feedbackSortRows(visibleOwnQueue, false).map(ownFeedbackCard).join('');
 }
@@ -11104,7 +11135,10 @@ function viewFeedbackReview() {
   if (!session.isAdmin) return viewToday();
   if (!feedbackDateKey(feedbackDateFilter)) feedbackDateFilter = today();
   if (isWeekendVisitDate(feedbackDateFilter)) ensureWeekendVisitScheduleDates([feedbackDateFilter], '');
-  if (feedbackDateQueueLoadedDate !== feedbackDateFilter && feedbackDateQueueLoadingDate !== feedbackDateFilter) {
+  const dateLoaded = feedbackDateQueueLoadedDate === feedbackDateFilter;
+  const dateError = feedbackDateQueueErrorDate === feedbackDateFilter;
+  const dateLoading = feedbackDateQueueLoadingDate === feedbackDateFilter;
+  if (!dateLoaded && !dateError && !dateLoading) {
     setTimeout(() => loadFeedbackDateQueue(feedbackDateFilter, false), 0);
   }
   let h = '<div class="card lesson-review"><div class="card-title">💬 학부모 피드백 발송 현황</div>' +
@@ -11114,11 +11148,13 @@ function viewFeedbackReview() {
   h += '<div class="card"><div class="card-title">날짜별 피드백 현황</div>' +
     '<div class="card-sub">날짜를 선택하면 그날의 전체 수업 학생과 선생님별 발송 상태를 확인할 수 있습니다.</div>' +
     feedbackDatePickerHtml() + '</div>';
-  if (feedbackDateQueueLoadingDate === feedbackDateFilter || feedbackDateQueueLoadedDate !== feedbackDateFilter) {
-    h += '<div class="card"><div class="empty"><b>⏳</b>선택 날짜의 피드백 현황을 불러오는 중입니다.</div></div>';
-  } else if (feedbackDateQueueError) {
-    h += '<div class="card alert"><div class="small">불러오기 실패 — ' + esc(feedbackDateQueueError) + '</div></div>';
-  } else {
+  if (dateError) {
+    h += '<div class="card alert" role="alert">피드백 조회 실패 · ' + esc(feedbackDateQueueError) + '</div>';
+  } else if (dateLoading || !dateLoaded) {
+    h += '<div class="card" role="status">선택 날짜의 피드백 현황을 불러오는 중입니다.</div>';
+  }
+  if (dateLoaded) {
+    if (dateLoading || dateError) h += '<div class="small muted mt8">마지막으로 확인된 피드백입니다.</div>';
     const visibleQueue = feedbackDateQueue.slice();
     const groups = feedbackDateTeacherGroups(feedbackDateFilter, visibleQueue);
     const totalStudents = groups.reduce((sum, group) => sum + Number(group.totalCount || 0), 0);
@@ -11598,7 +11634,8 @@ async function submitFeedbackForReview(button) {
       noticeText: fbCtx.noticeText,
       plusText: plusText, minusText: minusText
     });
-    feedbackQueueLoaded = false; ownFeedbackQueueLoaded = false; feedbackDateQueueLoadedDate = '';
+    feedbackQueueLoaded = false; ownFeedbackQueueLoaded = false;
+    if (session.isAdmin) loadFeedbackDateQueue(feedbackDateFilter, true);
     const status = result.request && result.request.status;
     if (status === 'sent') {
       setFeedbackFinalSendStatus('success', '솔라피 발송 요청이 접수됐습니다. 실제 전달 결과는 발송 결과 연동 후 확인할 수 있습니다.', modalBox);
@@ -11646,12 +11683,24 @@ async function reviewFeedbackRequest(action, key, revision) {
   } catch (error) {
     toast('피드백 검토 실패 — ' + (error.message || error));
     loadFeedbackQueue(true);
-    feedbackDateQueueLoadedDate = '';
     loadFeedbackDateQueue(feedbackDateFilter, true);
   }
 }
 
 const feedbackDeliveryChecks = new Set();
+function feedbackDeliveryRowIsNewer(row, previous) {
+  const revision = Number(row.revision || 0) - Number(previous.revision || 0);
+  if (revision) return revision > 0;
+  if (row.status === 'cancelled' && previous.status !== 'cancelled') return true;
+  return Number(row.updatedAt || 0) > Number(previous.updatedAt || 0) ||
+    Number(row.deliveryUpdatedAt || 0) > Number(previous.deliveryUpdatedAt || 0);
+}
+
+function latestFeedbackDeliveryRow(row) {
+  const updated = feedbackDeliveryUpdates.get(row.requestKey);
+  return !updated || feedbackDeliveryRowIsNewer(row, updated) ? row : updated;
+}
+
 function feedbackStatusCheckButton(item) {
   if (feedbackDeliveryCategory(item) !== 'unknown') return '';
   const busy = feedbackDeliveryChecks.has(item.requestKey);
@@ -11672,14 +11721,17 @@ async function checkFeedbackDelivery(key, button) {
   try {
     const response = await sync.post(path, { app: SYNC_APP, auth, action: 'check_delivery', requestKey: key });
     if (JSON.stringify(sync.auth()) !== current) return;
-    const previous = [ownFeedbackQueue, feedbackQueue, feedbackDateQueue].map(queue =>
+    const queues = [ownFeedbackQueue, feedbackQueue, feedbackDateQueue, feedbackDeliveryCheckQueue];
+    const previous = queues.map(queue =>
       queue.find(item => item.requestKey === key)).filter(Boolean);
     const request = response.request;
-    if (request && !previous.some(item => Number(item.updatedAt || 0) > Number(request.updatedAt || 0))) {
-      for (const queue of [ownFeedbackQueue, feedbackQueue, feedbackDateQueue]) {
+    if (request && !previous.some(item => feedbackDeliveryRowIsNewer(item, request))) {
+      feedbackDeliveryUpdates.set(key, request);
+      for (const queue of queues) {
         const index = queue.findIndex(item => item.requestKey === key);
         if (index >= 0) queue[index] = request;
       }
+      feedbackDeliveryCheckQueue = feedbackDeliveryCheckQueue.filter(item => feedbackDeliveryCategory(item) === 'unknown');
     }
     const category = feedbackDeliveryCategory(request);
     const label = FEEDBACK_DELIVERY_CATEGORY_LABEL[category];
@@ -11691,7 +11743,7 @@ async function checkFeedbackDelivery(key, button) {
     if (JSON.stringify(sync.auth()) === current) toast('발송 결과 확인 실패 — ' + (error.message || error));
   } finally {
     feedbackDeliveryChecks.delete(key);
-    if (JSON.stringify(sync.auth()) === current && route === 'feedback') render();
+    if (JSON.stringify(sync.auth()) === current && (route === 'feedback' || route === 'schedule')) render();
   }
 }
 
@@ -11710,7 +11762,6 @@ async function sendParentFeedback(key, button) {
       ? '솔라피 접수 완료 · 실제 전달 결과는 상태 확인 후 표시됩니다.'
       : '발송 결과 확인 중입니다. 중복 접수하지 말고 상태를 확인해 주세요.' });
     feedbackQueueLoaded = false;
-    feedbackDateQueueLoadedDate = '';
     if (res.status === 'sent') {
       toast('보호자 알림톡 발송 요청이 접수됐습니다');
       loadFeedbackQueue(true);
@@ -11730,7 +11781,6 @@ async function sendParentFeedback(key, button) {
     feedbackRetryResults.set(key, { busy: false, message: '재발송 실패 — ' + (error.message || error) });
     if (resultBox) resultBox.textContent = '❌ ' + (error.message || error);
     else toast('발송 실패 — ' + (error.message || error));
-    feedbackDateQueueLoadedDate = '';
     loadFeedbackDateQueue(feedbackDateFilter, true);
   }
 }
@@ -12664,7 +12714,6 @@ function replaceMakeup(row) {
   if (!row || !row.caseId) return;
   const index = makeupRows.findIndex(item => item.caseId === row.caseId);
   if (index < 0) makeupRows.push(row); else makeupRows[index] = row;
-  makeupLoaded = true; makeupError = '';
 }
 
 function applyMakeupLessonTask(task) {
@@ -12822,21 +12871,27 @@ async function loadMakeups(force) {
     if (route === 'makeup') render();
     return;
   }
+  const scope = makeupLookupSession;
   makeupLoading = true; makeupError = '';
   if (route === 'makeup') render();
   try {
     const result = await sync.post('/makeup', { app: SYNC_APP, auth: auth, action: 'list', limit: 500 });
+    if (scope !== makeupLookupSession) return;
+    if (!Array.isArray(result.cases)) throw new Error('보강 목록 응답을 확인해 주세요');
     makeupArchiveThrough = String(result.archiveThrough || '');
-    makeupRows = Array.isArray(result.cases) ? result.cases : [];
+    makeupRows = result.cases;
     const revocations = Array.isArray(result.revocations) ? result.revocations : [];
     reconcilePersonalMakeupLessonTasks(makeupRows, revocations);
-    makeupLoaded = true;
+    makeupLoaded = true; makeupHasSnapshot = true;
     makeupLiveMessage = '보강 현황 ' + makeupRows.filter(row => row.hiddenByAttendanceCorrection !== true).length + '건을 새로 불러왔습니다.';
   } catch (error) {
+    if (scope !== makeupLookupSession) return;
     makeupError = String(error && error.message || error); makeupLoaded = true;
   } finally {
-    makeupLoading = false;
-    if (['makeup', 'today', 'week', 'schedule'].includes(route)) renderAfterSync();
+    if (scope === makeupLookupSession) {
+      makeupLoading = false;
+      if (['makeup', 'today', 'week', 'schedule'].includes(route)) renderAfterSync();
+    }
   }
 }
 
@@ -12967,7 +13022,7 @@ function makeupCard(row) {
 /* 자동 생성이 도입되기 전에 저장된 과거 결석 중 보강 원장이 없는 건만 복구한다.
  * 서버 목록이 최신으로 로드된 뒤에만 계산하여 잠깐의 로딩 상태를 중복 건으로 오인하지 않는다. */
 function makeupMissingAbsenceRows() {
-  if (!makeupLoaded) return [];
+  if (!makeupHasSnapshot || makeupLoading || makeupError) return [];
   const taskById = new Map((state.tasks || []).map(task => [String(task.id || ''), task]));
   const existing = new Set((makeupRows || []).map(row => String(row.sourceTaskId || '') + '|' + String(row.sourceDate || '')));
   const rows = [];
@@ -13059,9 +13114,11 @@ function viewMakeups() {
         '</div>' : '') +
     '<div class="makeup-reason-guide">보강일정 잡기 → 수업 진행 → 보강완료. 이미 진행한 수업은 바로 보강완료를 누르세요. 결석한 보강은 같은 건에서 다시 날짜를 잡습니다.</div>' +
     '<div class="small muted mt8" role="status" aria-live="polite">' + esc(makeupLiveMessage) + '</div></section>';
-  if (makeupLoading && !makeupLoaded) return h + '<div class="card" role="status" aria-live="polite"><div class="empty"><b>⏳</b>보강 현황을 불러오는 중입니다.</div></div>';
   if (makeupError) h += '<div class="card alert" role="alert"><div class="card-title">보강 현황을 불러오지 못했습니다</div><div class="small">' + esc(makeupError) + '</div>' +
     '<button class="btn btn-sm btn-ghost mt14" data-act="murefresh" autofocus>다시 시도</button></div>';
+  if (makeupLoading || (!makeupHasSnapshot && !makeupError)) h += '<div class="card" role="status" aria-live="polite">보강 현황을 불러오는 중입니다.</div>';
+  if (!makeupHasSnapshot) return h;
+  if (makeupLoading || makeupError) h += '<div class="small muted mt8">마지막으로 확인된 보강 목록입니다.</div>';
   h += makeupKpis(rows);
   if (session.isAdmin) {
     h += '<section class="card" aria-label="보강 보기 및 검색"><div class="row wraprow" role="group" aria-label="보강 날짜 필터">' +
@@ -13410,6 +13467,7 @@ async function createMakeupFromAbsence(taskId, date, button, options) {
 }
 
 async function recoverMissingMakeup(button) {
+  if (!makeupHasSnapshot || makeupLoading || makeupError) return toast('보강 목록을 다시 불러온 뒤 누락 여부를 확인해 주세요');
   const taskId = String(button && button.dataset && button.dataset.id || '');
   const date = String(button && button.dataset && button.dataset.date || '');
   const task = state.tasks.find(row => String(row.id || '') === taskId);
@@ -14933,11 +14991,19 @@ function managerRequestInboxRows() {
     const meta = lessonChangeInboxMeta(row.changes);
     push(meta.kind, (task && taskDisplayTitle(task)) || '수업 정보', meta.detail, row.owner, 'lesson', row.updatedAt, 0);
   });
-  feedbackQueue.filter(row => row.status === 'approval_waiting').forEach(row => {
+  const pendingFeedbackChecks = new Set(feedbackDeliveryCheckQueue.map(row => row.requestKey));
+  feedbackQueue.filter(row => row.status === 'approval_waiting' && !pendingFeedbackChecks.has(row.requestKey)).forEach(row => {
     const task = state.tasks.find(task => task.id === row.taskId);
     push('피드백 검토', (task && taskDisplayTitle(task)) ||
       staffStudentCompactLabelById(row.studentId, row.studentName || '수업 피드백', row.grade),
       '피드백 문구 승인', row.owner, 'feedback', row.updatedAt, 0);
+  });
+  feedbackDeliveryCheckQueue.forEach(row => {
+    const task = state.tasks.find(task => task.id === row.taskId);
+    rows.push({ kind: '발송 결과 확인 필요', title: (task && taskDisplayTitle(task)) ||
+      staffStudentCompactLabelById(row.studentId, row.studentName || '수업 피드백', row.grade),
+      detail: '수업 ' + row.feedbackDate, requester: managerRequestTeacher(row.owner), route: 'feedback',
+      updatedAt: Number(row.updatedAt) || 0, priority: -2, feedbackDelivery: row });
   });
   bookAddQueue.filter(row => row.status === 'approval_waiting').forEach(row =>
     push('교재 추가', row.title || '새 교재', '새 교재 등록 승인', row.owner, 'books', row.updatedAt, 0));
@@ -15048,6 +15114,7 @@ function managerRequestInboxHtml() {
   if (errors.length) {
     h += '<div class="hint mt14" role="alert">일부 목록을 불러오지 못했습니다. 새로고침하면 다시 확인합니다.</div>';
   }
+  if (feedbackDeliveryChecksMore) h += '<div class="hint mt14">발송 결과 확인 필요 목록은 최근 후보 200건을 기준으로 표시됩니다.</div>';
   if (rows.length) {
     h += '<div class="mt14" aria-live="polite">' + rows.map(row =>
       '<div class="task' + (row.guardianRequestId ? ' manager-guardian-request' : '') + '"><div class="task-body"><div class="between"><div class="task-t">' + esc(row.title) + '</div><span class="tag high">' + esc(row.kind) + '</span></div>' +
@@ -15055,6 +15122,7 @@ function managerRequestInboxHtml() {
       (row.guardianRequestId ? guardianRequestControlsHtml(row) :
         row.teacherLiveRequestId ? '<button class="btn btn-sm btn-primary" data-act="teacherLiveRequestAck" data-request="' + esc(row.teacherLiveRequestId) + '">확인</button>' :
         row.tuitionAlertId ? '<button class="btn btn-sm btn-primary" data-act="tuitionAlertConfirm" data-alert="' + esc(row.tuitionAlertId) + '">확인</button>' :
+        row.feedbackDelivery ? feedbackStatusCheckButton(row.feedbackDelivery) :
         '<button class="btn btn-sm btn-primary" data-go="' + esc(row.route) + '">검토하기</button>') + '</div>'
     ).join('') + '</div>';
   } else if (managerRequestInboxReady() && !errors.length) {
@@ -24740,7 +24808,7 @@ document.addEventListener('click', async ev => {
     case 'mudatepast': if (session.isAdmin) { makeupPastOnly = true; makeupViewDate = ''; makeupDatePickerOpen = false; makeupGroupOpen.clear(); render(); } break;
     case 'mudatepicker': if (session.isAdmin) { makeupDatePickerOpen = !makeupDatePickerOpen; render(); } break;
     case 'mugroupmode': if (session.isAdmin) { makeupGroupMode = el.dataset.mode === 'student' ? 'student' : 'teacher'; makeupGroupOpen.clear(); render(); } break;
-    case 'murefresh': makeupLoaded = false; loadMakeups(true); break;
+    case 'murefresh': loadMakeups(true); break;
     case 'mumanualopen': openManualMakeupModal(); break;
     case 'mumanualsubmit': submitManualMakeup(el); break;
     case 'muinstructionedit': openMakeupInstructionModal(el.dataset.case); break;
@@ -25780,14 +25848,12 @@ document.addEventListener('click', async ev => {
       render();
       break;
     case 'fbrefresh':
-      feedbackQueueLoaded = false;
-      feedbackDateQueueLoadedDate = '';
       loadFeedbackQueue(true);
       loadFeedbackDateQueue(feedbackDateFilter, true);
       break;
     case 'managerinboxrefresh': loadManagerRequestInbox(true); break;
     case 'guardianrequestresolve': resolveGuardianRequest(el.dataset.request, el.dataset.resolution, Number(el.dataset.rev), el); break;
-    case 'fbownrefresh': ownFeedbackQueueLoaded = false; loadOwnFeedbackQueue(true); break;
+    case 'fbownrefresh': loadOwnFeedbackQueue(true); break;
     case 'fbeditrequest': {
       const item = ownFeedbackQueue.find(row => row.requestKey === el.dataset.key);
       const t = item && state.tasks.find(row => row.id === item.taskId);
@@ -27189,7 +27255,7 @@ setInterval(() => {
 /* ── 새 버전 감지 ──
  * 단일 HTML이라 브라우저가 예전 파일을 계속 물고 있는 일이 잦다.
  * version.json을 주기적으로 확인해 새 버전이 올라오면 알려주고 한 번에 새로고침한다. */
-const APP_VER = '2026-12-17.2';
+const APP_VER = '2026-12-18.1';
 const VERSION_RELOAD_KEY = 'wb_task_version_reload';
 function reloadVersion(version) {
   const next = new URL(location.href);
