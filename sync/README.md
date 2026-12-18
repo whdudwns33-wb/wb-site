@@ -110,6 +110,7 @@ tool_timeout_sec = 30
   GitHub 저장소 시크릿 → `admin-secrets.yml`의 `task_operations_read`로 공급한다.
   `/operations-read`는 수업 일정·선택 주간 출결·담당자 표시 이름만 반환한다.
   `/roster`와 학생 출결 조회도 이 대상자에게 전체 학생을 허용하되 쓰기는 기존 관리자 검사 그대로다.
+  `TASK_STAFF_IDS_EXCLUDE`에 있는 직원에게는 이 읽기 권한을 부여하지 않는다.
   다른 직원의 일반 업무·출퇴근 이력·출결 메모는 이 API로 반환하지 않는다.
 - `/personal-devices`는 근무 로그인한 본인의 연결 목록/다른 연결 해제만 허용한다.
   목록의 ID는 bearer가 아니며 원문 토큰·저장 해시를 반환하지 않는다.
@@ -124,6 +125,7 @@ tool_timeout_sec = 30
 
 동료 수업 읽기 그룹은 `TASK_PEER_LESSON_STAFF_IDS` 저장소 시크릿에서
 `admin-secrets.yml`의 `task_peer_lesson_read`로 공급한다. 관리자 승격이 아니다.
+`TASK_STAFF_IDS_EXCLUDE`에 있는 직원에게는 동료 수업 읽기 권한을 부여하지 않는다.
 `/peer-lesson-read`는 근무 인증한 그룹 소속 직원에게 같은 그룹의 주간 일정과
 출결·진도·과제·수업 메모만 반환한다. 연락처·관리 지시·보호자 안내는 제외한다.
 편집용 `/sync` 데이터와 합치지 않으며 기존 타 담당자 쓰기 차단을 유지한다.
@@ -451,6 +453,9 @@ npx wrangler deploy
 npx wrangler deploy --config wrangler.student.toml
 ```
 
+업무지시서 Worker 배포 전에 제외 대상 값은 저장소 밖 비공개 파일에서 표준입력으로 `wrangler secret put TASK_STAFF_IDS_EXCLUDE`에 전달한다. 이미 등록한 비밀은 후속 코드 배포에도 유지된다.
+업무지시서 Worker 배포 뒤 제외 대상의 개인 링크가 일반 직원으로 동작하고 운영 현황·동료 수업 읽기가 차단되는지 확인한다.
+
 학생 앱을 포함한 기존 운영 DB 배포는 반드시 `036 → 037 → 038 → 039 → 040` 마이그레이션을 모두 적용한 뒤
 각 마이그레이션의 신규 객체와 `student_visible` 열을 확인하고, `wrangler.toml`의 보호자·직원 Worker,
 `wrangler.student.toml`의 학생 Worker, 마지막으로 task Pages 순서로 진행한다. 학생 Worker를 생략하면
@@ -695,9 +700,9 @@ curl https://wb-sync.<계정>.workers.dev/health
 응답의 `authRole`은 서버가 판정한 `admin | manager | staff` 값이다. task 앱은 이 값을
 권한 표시의 정본으로 사용하며, 수정 가능한 직원 명부의 `manager` 표시는 권한을 부여하지 않는다.
 운영 관리 담당은 기존 secret `TASK_MANAGER_STAFF_IDS`와 배포 설정의
-`TASK_MANAGER_STAFF_IDS_CONFIG`를 합친 뒤 `TASK_MANAGER_STAFF_IDS_EXCLUDE_CONFIG`에 있는
-직원 ID를 뺀다. 제외 목록은 쉼표로 구분하고 계정 로그인·기존 세션·관리자 알림에도 적용한다.
-운영에서 제외 목록을 사용하면 이후 Worker 배포마다 같은 값을 비공개 배포 설정에 포함한다.
+`TASK_MANAGER_STAFF_IDS_CONFIG`를 합친 뒤 Worker 비밀 `TASK_STAFF_IDS_EXCLUDE`에 있는
+직원 ID를 뺀다. 제외 목록의 기본 형식은 쉼표로 구분한 ID이며 앞뒤 공백과 JSON 문자열 배열도 허용한다.
+제외는 관리자 계정 로그인·기존 관리자 세션·관리자 알림과 별도 운영 현황·동료 수업 읽기에 적용된다.
 
 ```jsonc
 { "ok": true, "now": 1785651111111, "more": false, "authRole": "staff", "changes": [ /* since 이후 바뀐 행 */ ] }

@@ -112,7 +112,7 @@ test('queued manager push skips an excluded person still present in the secret l
     teacherRequest(e);
     e.TASK_MANAGER_STAFF_IDS = 'manager-a';
     e.TASK_MANAGER_STAFF_IDS_CONFIG = 'manager-b';
-    e.TASK_MANAGER_STAFF_IDS_EXCLUDE_CONFIG = 'manager-a';
+    e.TASK_STAFF_IDS_EXCLUDE = 'manager-a';
     const sent = [];
     const result = await dispatchTaskPush(e, Date.now(), async url => {
       sent.push(url);

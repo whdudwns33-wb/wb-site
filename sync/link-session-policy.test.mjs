@@ -153,6 +153,38 @@ test('operations reader can read center lessons but cannot gain admin or mutate 
   assert.equal(JSON.parse(db.database.prepare('SELECT data FROM tasks WHERE id=?').get(lesson.id).data).title,lesson.title);
 });
 
+test('task staff exclusion blocks both read privileges and preserves personal work', async t => {
+  const db = new TestD1();
+  t.after(() => db.database.close());
+  const now = Date.now();
+  const excluded = {mode:'person', id:'fixture-excluded', token:'fixture-excluded-link'};
+  const allowed = {mode:'person', id:'fixture-allowed', token:'fixture-allowed-link'};
+  for (const auth of [excluded, allowed]) {
+    db.seedStaff(auth.id);
+    db.prepare('INSERT INTO tokens VALUES(?,?,?,?,0)').bind('task',auth.token,auth.id,now).run();
+    const task = {id:'lesson-' + auth.id, staffId:auth.id, title:'[수업] 합성'};
+    db.prepare('INSERT INTO tasks VALUES(?,?,?,?,?,?)').bind('task',task.id,auth.id,JSON.stringify(task),now,now).run();
+  }
+  const allowlist = [excluded.id, allowed.id].join(',');
+  const env = {
+    TASK_OPERATIONS_READER_IDS:allowlist,
+    TASK_PEER_LESSON_STAFF_IDS:allowlist,
+    TASK_STAFF_IDS_EXCLUDE:JSON.stringify([excluded.id])
+  };
+  const dates = {from:'2026-10-19', to:'2026-10-25'};
+  for (const [auth, canRead] of [[excluded, false], [allowed, true]]) {
+    const status = canRead ? 200 : 403;
+    assert.equal((await post(db,'/operations-read',{auth,action:'snapshot',...dates},env)).status,status);
+    assert.equal((await post(db,'/peer-lesson-read',{auth,action:'list'},env)).status,status);
+    const synced = await post(db,'/sync',{auth,since:0,changes:[]},env);
+    assert.equal(synced.status,200);
+    assert.equal(synced.body.authRole,'staff');
+    assert.equal(synced.body.operationsRead,canRead);
+    assert.equal(synced.body.peerLessonRead,canRead);
+    assert.deepEqual(synced.body.changes.filter(row => row.table === 'tasks').map(row => row.owner),[auth.id]);
+  }
+});
+
 test('persistent task connections preserve valid devices but not already expired or revoked tokens', async () => {
   const db = new TestD1(); db.seedStaff();
   const cutoff = 1700000000000;

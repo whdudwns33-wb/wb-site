@@ -161,7 +161,7 @@ test('manager exclusion preserves three personal links and other managers, inclu
 
   // 공개 설정에서는 빠졌어도 비밀 목록에 남아 있는 상황을 재현한다.
   env.TASK_MANAGER_STAFF_IDS_CONFIG = others.slice(1).join(',');
-  env.TASK_MANAGER_STAFF_IDS_EXCLUDE_CONFIG = ' , ' + target + ' , ';
+  env.TASK_STAFF_IDS_EXCLUDE = ' , ' + target + ' , ';
   for (const auth of devices) {
     await verifyScope(await pull(auth), false);
     assert.equal((await staffAdmin(auth)).status, 403);

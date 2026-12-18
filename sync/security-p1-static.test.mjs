@@ -15,17 +15,22 @@ const studentWrangler = fs.readFileSync(new URL('./wrangler.student.toml', impor
 
 test('only the task environment allowlist elevates personal auth', () => {
   assert.match(worker, /const staff = await activeStaffData\(env, app, id\)/);
-  assert.deepEqual([...taskManagerIds({
-    TASK_MANAGER_STAFF_IDS:'fixture-a,fixture-excluded',
-    TASK_MANAGER_STAFF_IDS_CONFIG:'fixture-b,fixture-excluded',
-    TASK_MANAGER_STAFF_IDS_EXCLUDE_CONFIG:'fixture-excluded'
-  })], ['fixture-a','fixture-b']);
   assert.match(worker, /app === 'task' && taskManagerIds\(env\)\.has\(id\)/);
   assert.match(worker, /return \{ scope: 'all', id: id, role: 'manager' \}/);
   assert.match(worker, /const ownAuth = \{ scope: 'own', id: id \};/);
   assert.match(worker, /return ownAuth;/);
   assert.doesNotMatch(worker, /staff\.manager\s*===\s*true/);
   assert.doesNotMatch(worker, /app === 'consult'[^\n]*scope: 'all'/);
+});
+
+test('task staff exclusion takes precedence over both manager lists in CSV and JSON', () => {
+  const env = {
+    TASK_MANAGER_STAFF_IDS: 'fixture-a,fixture-excluded,fixture-c',
+    TASK_MANAGER_STAFF_IDS_CONFIG: 'fixture-b,fixture-excluded,fixture-c'
+  };
+  for (const value of [' fixture-excluded , fixture-c , ', ' [ "fixture-excluded",\n "fixture-c" ] ']) {
+    assert.deepEqual([...taskManagerIds({...env, TASK_STAFF_IDS_EXCLUDE: value})], ['fixture-a','fixture-b']);
+  }
 });
 
 test('sync returns the server auth role and stamps manager task audit fields', () => {
