@@ -105,7 +105,11 @@ test('the manager can list unresolved delivery checks independently of the ordin
   assert.deepEqual(body.requests.map(row=>row.requestKey),['fbr_approval']);
   assert.deepEqual(body.deliveryChecks.map(row=>row.requestKey),['fbr_ledger','fbr_old']);
   assert.equal(body.deliveryChecks[0].deliveryUpdatedAt,10);
+  assert.deepEqual(body.deliveryChecks.map(row=>row.canCheckDelivery),[true,false]);
   assert.equal(body.deliveryChecksMore,false);
+  const listing = source.slice(source.indexOf('async function listFeedbackDeliveryChecks('),
+    source.indexOf('\n}', source.indexOf('async function listFeedbackDeliveryChecks(')));
+  assert.doesNotMatch(listing,/review_note LIKE/, 'D1 limits multi-byte prefix patterns; compare literal prefixes');
 });
 
 test('schema and migrations are additive and restrict states', () => {

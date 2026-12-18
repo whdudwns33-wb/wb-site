@@ -11703,6 +11703,9 @@ function latestFeedbackDeliveryRow(row) {
 
 function feedbackStatusCheckButton(item) {
   if (feedbackDeliveryCategory(item) !== 'unknown') return '';
+  if (item.canCheckDelivery === false) {
+    return '<div class="small muted mt14">자동 조회에 필요한 발송 기록이 없습니다. 발송 내역을 직접 확인해 주세요.</div>';
+  }
   const busy = feedbackDeliveryChecks.has(item.requestKey);
   return '<div class="row wraprow mt14"><button class="btn btn-sm btn-primary" data-act="fbcheckdelivery" data-key="' +
     esc(item.requestKey) + '"' + (busy ? ' disabled' : '') + '>' + (busy ? '확인 중…' : '발송 결과 확인') +

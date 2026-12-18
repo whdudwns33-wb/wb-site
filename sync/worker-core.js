@@ -3104,6 +3104,7 @@ async function feedbackView(row) {
     status: row.status,
     messageDeliveryState,
     deliveryUpdatedAt: messageDeliveryState ? Number(row.delivery_updated_at || 0) : 0,
+    canCheckDelivery: messageDeliveryState === 'unknown' && !!row.delivery_send_id,
     createdAt: Number(row.created_at),
     updatedAt: Number(row.updated_at),
     reviewedAt: row.reviewed_at == null ? null : Number(row.reviewed_at),
@@ -3115,7 +3116,7 @@ async function listFeedbackDeliveryChecks(env, clauses, binds) {
   const result = await env.DB.prepare(FEEDBACK_WITH_LATEST_SEND_SELECT + 'WHERE ' + clauses.join(' AND ') +
     " AND f.status<>'cancelled' AND (s.status IN ('reserved','dispatching','unknown') " +
     "OR (s.status='accepted' AND COALESCE(s.provider_status_code,'') NOT IN ('2000','3000','4000')) " +
-    "OR f.review_note LIKE '접수 여부 확인 필요%' OR f.review_note LIKE '발송 결과를 자동으로 확인하지 못했습니다%') " +
+    "OR instr(f.review_note,'접수 여부 확인 필요')=1 OR instr(f.review_note,'발송 결과를 자동으로 확인하지 못했습니다')=1) " +
     'ORDER BY f.feedback_date DESC, f.updated_at DESC, f.request_key LIMIT 201').bind(...binds).all();
   const rows = result.results || [];
   const views = await Promise.all(rows.slice(0, 200).map(feedbackView));
