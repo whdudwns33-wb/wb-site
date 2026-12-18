@@ -3043,7 +3043,7 @@ async function feedbackRequestKey(identity) {
 
 const FEEDBACK_WITH_LATEST_SEND_SELECT =
   'SELECT f.*,s.status AS send_status,s.provider_status_code AS send_provider_status_code,' +
-  's.message_hash AS send_message_hash,s.send_id AS delivery_send_id ' +
+  's.message_hash AS send_message_hash,s.send_id AS delivery_send_id,s.updated_at AS delivery_updated_at ' +
   'FROM feedback_requests f LEFT JOIN parent_feedback_sends s ON s.app=f.app AND s.send_id=(' +
     'SELECT latest.send_id FROM parent_feedback_sends latest ' +
     'WHERE latest.app=f.app AND latest.feedback_request_key=f.request_key AND latest.message_hash=(' +
@@ -3103,10 +3103,27 @@ async function feedbackView(row) {
     revision: Number(row.revision),
     status: row.status,
     messageDeliveryState,
+    deliveryUpdatedAt: messageDeliveryState ? Number(row.delivery_updated_at || 0) : 0,
+    canCheckDelivery: messageDeliveryState === 'unknown' && !!row.delivery_send_id,
     createdAt: Number(row.created_at),
     updatedAt: Number(row.updated_at),
     reviewedAt: row.reviewed_at == null ? null : Number(row.reviewed_at),
     reviewNote: row.review_note == null ? '' : String(row.review_note)
+  };
+}
+
+async function listFeedbackDeliveryChecks(env, clauses, binds) {
+  const result = await env.DB.prepare(FEEDBACK_WITH_LATEST_SEND_SELECT + 'WHERE ' + clauses.join(' AND ') +
+    " AND f.status<>'cancelled' AND (s.status IN ('reserved','dispatching','unknown') " +
+    "OR (s.status='accepted' AND COALESCE(s.provider_status_code,'') NOT IN ('2000','3000','4000')) " +
+    "OR instr(f.review_note,'접수 여부 확인 필요')=1 OR instr(f.review_note,'발송 결과를 자동으로 확인하지 못했습니다')=1) " +
+    'ORDER BY f.feedback_date DESC, f.updated_at DESC, f.request_key LIMIT 201').bind(...binds).all();
+  const rows = result.results || [];
+  const views = await Promise.all(rows.slice(0, 200).map(feedbackView));
+  return {
+    deliveryChecks: views.filter(row => row.messageDeliveryState === 'unknown' || (!row.messageDeliveryState &&
+      /^(접수 여부 확인 필요|발송 결과를 자동으로 확인하지 못했습니다)/.test(row.reviewNote))),
+    deliveryChecksMore: rows.length > 200
   };
 }
 
@@ -3421,8 +3438,9 @@ async function handleFeedbackReview(env, app, body, origin) {
       " ORDER BY CASE f.status WHEN 'approval_waiting' THEN 0 WHEN 'revision_requested' THEN 1 " +
       "WHEN 'content_approved_send_blocked' THEN 2 WHEN 'sent' THEN 3 WHEN 'cancelled' THEN 4 ELSE 5 END, f.updated_at DESC LIMIT " + limit
     ).bind(...binds);
-    const result = await statement.all();
-    return json({ ok: true, requests: await Promise.all((result.results || []).map(feedbackView)) }, 200, origin);
+    const [result, delivery] = await Promise.all([statement.all(),
+      body.includeDeliveryChecks === true ? listFeedbackDeliveryChecks(env, clauses, binds) : {}]);
+    return json({ ok: true, requests: await Promise.all((result.results || []).map(feedbackView)), ...delivery }, 200, origin);
   }
 
   if (action !== 'approve_content' && action !== 'request_revision') {

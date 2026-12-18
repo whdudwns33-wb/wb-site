@@ -22,6 +22,7 @@ function inboxRowsFor(overrides = {}) {
       { status: 'approval_waiting', taskId: 'lesson-a', studentName: '학생A', owner: 'teacher-a', updatedAt: 4 },
       { status: 'content_approved_send_blocked', taskId: 'lesson-a', studentName: '학생A', owner: 'teacher-a', updatedAt: 3 }
     ],
+    feedbackDeliveryCheckQueue: [],
     makeupRows: [{ status: 'review_pending', studentName: '학생B', sourceTeacherId: 'teacher-b', updatedAt: 3 }],
     bookAddQueue: [{ status: 'approval_waiting', title: '새 교재', owner: 'teacher-a', updatedAt: 2 }],
     bookEditQueue: [{ status: 'approval_waiting', title: '기존 교재', owner: 'teacher-b', updatedAt: 1 }],
@@ -57,6 +58,15 @@ test('관리담당 현황판은 실제 승인 대기만 선생님 이름으로 �
   assert.ok(rows.every(row => !/teacher-[ab]/.test(row.requester)));
   assert.deepEqual(new Set(rows.map(row => row.route)), new Set(['lesson', 'feedback', 'books']));
   assert.equal(rows.find(row => row.kind === '수업 변경').route, 'lesson');
+});
+
+test('관리 요청함은 날짜에 걸쳐 결과 확인이 필요한 건만 모아 정확한 회차를 표시한다', () => {
+  const rows = inboxRowsFor({feedbackDeliveryCheckQueue: [
+    {requestKey:'fbr_old', status:'content_approved_send_blocked', owner:'teacher-a', studentName:'학생A', feedbackDate:'2026-11-26'},
+    {requestKey:'fbr_new', status:'sent', owner:'teacher-b', studentName:'학생B', feedbackDate:'2026-12-02'}
+  ]}).filter(row => row.kind === '발송 결과 확인 필요');
+  assert.deepEqual(rows.map(row => row.detail).sort(), ['수업 2026-11-26','수업 2026-12-02']);
+  assert.deepEqual(rows.map(row => row.feedbackDelivery.requestKey).sort(), ['fbr_new','fbr_old']);
 });
 
 test('관리담당이 아니면 통합 요청함 데이터를 만들지 않는다', () => {
