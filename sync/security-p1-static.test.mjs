@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
+import { taskManagerIds } from './task-manager-ids.js';
 
 const worker = fs.readFileSync(new URL('./worker-core.js', import.meta.url), 'utf8');
 const schema = fs.readFileSync(new URL('./schema.sql', import.meta.url), 'utf8');
@@ -14,9 +15,11 @@ const studentWrangler = fs.readFileSync(new URL('./wrangler.student.toml', impor
 
 test('only the task environment allowlist elevates personal auth', () => {
   assert.match(worker, /const staff = await activeStaffData\(env, app, id\)/);
-  assert.match(worker, /TASK_MANAGER_STAFF_IDS/);
-  assert.match(worker, /TASK_MANAGER_STAFF_IDS_CONFIG/);
-  assert.match(worker, /\.flatMap\(value => String\(value \|\| ''\)\.split\(','\)\)/);
+  assert.deepEqual([...taskManagerIds({
+    TASK_MANAGER_STAFF_IDS:'fixture-a,fixture-excluded',
+    TASK_MANAGER_STAFF_IDS_CONFIG:'fixture-b,fixture-excluded',
+    TASK_MANAGER_STAFF_IDS_EXCLUDE_CONFIG:'fixture-excluded'
+  })], ['fixture-a','fixture-b']);
   assert.match(worker, /app === 'task' && taskManagerIds\(env\)\.has\(id\)/);
   assert.match(worker, /return \{ scope: 'all', id: id, role: 'manager' \}/);
   assert.match(worker, /const ownAuth = \{ scope: 'own', id: id \};/);

@@ -1,5 +1,6 @@
 import { handleStaffAttendance, staffAttendanceDate, staffAttendanceKey,
   staffAttendanceHasOpenSession } from './staff-attendance.js';
+import { taskManagerIds } from './task-manager-ids.js';
 
 const SAFE_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const PIN_RE = /^\d{4}$/;
@@ -13,11 +14,6 @@ const LOGIN_ID_RE = /^[^\s\u0000-\u001f]{2,40}$/u;
 const textEncoder = new TextEncoder();
 
 export function staffLoginId(value) { return String(value || '').trim().normalize('NFC').toLowerCase(); }
-function taskManagerIdSet(env) {
-  return new Set([env.TASK_MANAGER_STAFF_IDS, env.TASK_MANAGER_STAFF_IDS_CONFIG]
-    .flatMap(value => String(value || '').split(',').map(id => id.trim())).filter(Boolean));
-}
-
 export function staffWorkLoginEnabled(env) {
   return String(env.WB_STAFF_WORK_LOGIN_ENABLED || '').toLowerCase() === 'true';
 }
@@ -74,7 +70,7 @@ async function readActivePaperStaff(env, staffId) {
   return data?.name && !data.deleted && data.active !== false ? data : null;
 }
 async function verifyStaffLoginPin(env, profile, pin, allow) {
-  if (!profile || !allow || !configured(profile) || !Number(profile.login_enabled) || taskManagerIdSet(env).has(String(profile.staff_id))) {
+  if (!profile || !allow || !configured(profile) || !Number(profile.login_enabled) || taskManagerIds(env).has(String(profile.staff_id))) {
     await deriveStaffPinHash(pin, '0'.repeat(32), env.WB_STAFF_PIN_PEPPER);
     return 401;
   }
@@ -92,7 +88,7 @@ async function verifyStaffLoginPin(env, profile, pin, allow) {
 }
 
 export async function paperTeacherPinIsCurrent(env, staffId, revision) {
-  if (!staffWorkLoginEnabled(env) || !isAllowedPaperTeacher(env, staffId) || taskManagerIdSet(env).has(staffId)) return false;
+  if (!staffWorkLoginEnabled(env) || !isAllowedPaperTeacher(env, staffId) || taskManagerIds(env).has(staffId)) return false;
   const row = await env.DB.prepare('SELECT p.credential_revision,p.login_enabled,l.must_change FROM staff_login_ids l ' +
     'JOIN staff_private_profiles p ON p.app=l.app AND p.staff_id=l.staff_id WHERE l.app=? AND l.staff_id=?').bind('task', staffId).first();
   return Boolean(row && Number(row.credential_revision) === revision && Number(row.login_enabled) && !Number(row.must_change) && await readActivePaperStaff(env, staffId));
@@ -444,7 +440,7 @@ export async function handleStaffProfile(env, app, body, origin, auth, json) {
         configured: configured(r), revision: Number(r.credential_revision || 0),
         loginId: String(r.login_id || ''), suggestedLoginId: staffLoginId('wb' + String(parsed(r).name || '').replace(/\s+/g, '')),
         mustChange: Number(r.must_change) === 1, initialExpiresAt: Number(r.initial_expires_at || 0),
-        locked: Number(r.login_locked) === 1, manager: taskManagerIdSet(env).has(String(r.id))
+        locked: Number(r.login_locked) === 1, manager: taskManagerIds(env).has(String(r.id))
       }));
       return json({ ok: true, profiles }, 200, origin);
     }
@@ -479,7 +475,7 @@ export async function handleStaffProfile(env, app, body, origin, auth, json) {
       return json({ ok: true, staffId, revision }, 200, origin);
     }
     if (body.action === 'set_login') {
-      if (taskManagerIdSet(env).has(staffId)) return fail(json, origin, 'STAFF_PROFILE_MANAGER_LOGIN', '관리 담당자는 관리자 아이디로 로그인합니다. 직원 아이디를 만들지 않습니다', 400);
+      if (taskManagerIds(env).has(staffId)) return fail(json, origin, 'STAFF_PROFILE_MANAGER_LOGIN', '관리 담당자는 관리자 아이디로 로그인합니다. 직원 아이디를 만들지 않습니다', 400);
       loginId = staffLoginId(body.loginId || 'wb' + String(parsed(staff).name || '').replace(/\s+/g, ''));
       if (!LOGIN_ID_RE.test(loginId)) return fail(json, origin, 'STAFF_PROFILE_LOGIN_INVALID', '아이디는 띄어쓰기 없이 2~40자로 정해 주세요', 400);
       const taken = await env.DB.prepare('SELECT staff_id FROM staff_login_ids WHERE app=? AND login_id=? AND staff_id<>? LIMIT 1').bind('task', loginId, staffId).first();

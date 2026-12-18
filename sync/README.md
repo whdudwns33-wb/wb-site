@@ -695,7 +695,9 @@ curl https://wb-sync.<계정>.workers.dev/health
 응답의 `authRole`은 서버가 판정한 `admin | manager | staff` 값이다. task 앱은 이 값을
 권한 표시의 정본으로 사용하며, 수정 가능한 직원 명부의 `manager` 표시는 권한을 부여하지 않는다.
 운영 관리 담당은 기존 secret `TASK_MANAGER_STAFF_IDS`와 배포 설정의
-`TASK_MANAGER_STAFF_IDS_CONFIG`를 합친 정확한 staff ID allowlist로 판정한다.
+`TASK_MANAGER_STAFF_IDS_CONFIG`를 합친 뒤 `TASK_MANAGER_STAFF_IDS_EXCLUDE_CONFIG`에 있는
+직원 ID를 뺀다. 제외 목록은 쉼표로 구분하고 계정 로그인·기존 세션·관리자 알림에도 적용한다.
+운영에서 제외 목록을 사용하면 이후 Worker 배포마다 같은 값을 비공개 배포 설정에 포함한다.
 
 ```jsonc
 { "ok": true, "now": 1785651111111, "more": false, "authRole": "staff", "changes": [ /* since 이후 바뀐 행 */ ] }

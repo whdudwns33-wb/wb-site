@@ -1,5 +1,6 @@
 // 원장 계정과 외부 자동화 키는 직원 기기 토큰과 별도로 관리한다.
 import { isAllowedPaperTeacher } from './staff-work-login.js';
+import { taskManagerIds } from './task-manager-ids.js';
 export const TASK_ADMIN_PATHS = new Set(('/sync /token /bootstrap /handoff /revoke /staff-deactivate /roster /student-change /student-attendance /student-next-lesson /lesson-create /lesson-create-batch /lesson-stop /lesson-handoff /lesson-assignment-request /lesson-assignment-review /lesson-change-request /lesson-change-review /makeup /session-pack /weekend-visit /transport /onboarding-patch /book-catalog /book-order /book-issue /book-add-request /book-add-review /book-edit-request /book-edit-review /book-order-send /contact-log /staff-profile /staff-attendance /center-chat /admin-directive /admin-handoff /teacher-live-request /operations-read /question-bank /feedback-request /feedback-review /feedback-polish /parent-feedback-send /director-report-send /guardian-contact /guardian-ops-send /parent-portal /student-portal /tuition-alert /task-push').split(' '));
 const encoder = new TextEncoder();
 const hex = bytes => Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, '0')).join('');
@@ -20,8 +21,7 @@ export async function taskDirectorSession(env, token, allowInitial = false) {
   return taskDirectorSessionByHash(env,await digest(token),allowInitial);
 }
 async function activeManager(env, id) {
-  const ids = new Set([env.TASK_MANAGER_STAFF_IDS,env.TASK_MANAGER_STAFF_IDS_CONFIG].flatMap(value=>String(value || '').split(',').map(x=>x.trim())));
-  if (!ids.has(id)) return null;
+  if (!taskManagerIds(env).has(id)) return null;
   const row=await env.DB.prepare("SELECT data FROM staff WHERE app='task' AND id=?").bind(id).first();
   if (!row) return null;
   try {const staff=JSON.parse(row.data);return staff.name && !staff.deleted && (!staff.id || staff.id===id) && (!staff.owner || staff.owner===id) ? staff : null;} catch {return null;}
