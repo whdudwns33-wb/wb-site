@@ -66,6 +66,9 @@ bucket_name = "wb-consult-private"
 [ai]
 binding = "AI"
 
+[secrets]
+required = ["TASK_STAFF_IDS_EXCLUDE"]
+
 # 비밀값은 이 파일에 쓰지 않는다. 아래 명령으로 따로 넣는다.
 #   npx wrangler secret put TASK_ADMIN_SECRET
 #   npx wrangler secret put TASK_MCP_READ_SECRET --config sync/wrangler.toml

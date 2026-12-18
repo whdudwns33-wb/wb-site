@@ -169,7 +169,7 @@ test('task staff exclusion blocks both read privileges and preserves personal wo
   const env = {
     TASK_OPERATIONS_READER_IDS:allowlist,
     TASK_PEER_LESSON_STAFF_IDS:allowlist,
-    TASK_STAFF_IDS_EXCLUDE:JSON.stringify([excluded.id])
+    TASK_STAFF_IDS_EXCLUDE:excluded.id
   };
   const dates = {from:'2026-10-19', to:'2026-10-25'};
   for (const [auth, canRead] of [[excluded, false], [allowed, true]]) {

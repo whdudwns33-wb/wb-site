@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { taskManagerIds } from './task-manager-ids.js';
+import { excludedTaskStaffIds, taskManagerIds } from './task-manager-ids.js';
 
 const worker = fs.readFileSync(new URL('./worker-core.js', import.meta.url), 'utf8');
 const schema = fs.readFileSync(new URL('./schema.sql', import.meta.url), 'utf8');
@@ -23,14 +23,26 @@ test('only the task environment allowlist elevates personal auth', () => {
   assert.doesNotMatch(worker, /app === 'consult'[^\n]*scope: 'all'/);
 });
 
-test('task staff exclusion takes precedence over both manager lists in CSV and JSON', () => {
+test('comma-separated staff exclusions take precedence over both manager lists', () => {
+  const [keptA, keptB, excludedA, excludedB] = Array.from({length: 4}, () => crypto.randomUUID());
   const env = {
-    TASK_MANAGER_STAFF_IDS: 'fixture-a,fixture-excluded,fixture-c',
-    TASK_MANAGER_STAFF_IDS_CONFIG: 'fixture-b,fixture-excluded,fixture-c'
+    TASK_MANAGER_STAFF_IDS: [keptA, excludedA, excludedB].join(','),
+    TASK_MANAGER_STAFF_IDS_CONFIG: [keptB, excludedA, excludedB].join(','),
+    TASK_STAFF_IDS_EXCLUDE: ` ${excludedA} , ${excludedB} , `
   };
-  for (const value of [' fixture-excluded , fixture-c , ', ' [ "fixture-excluded",\n "fixture-c" ] ']) {
-    assert.deepEqual([...taskManagerIds({...env, TASK_STAFF_IDS_EXCLUDE: value})], ['fixture-a','fixture-b']);
-  }
+  const managers = taskManagerIds(env);
+  assert.equal(managers.size, 2);
+  assert.equal(managers.has(keptA) && managers.has(keptB), true);
+});
+
+test('staff exclusions accept only SAFE_ID entries', () => {
+  const id = crypto.randomUUID();
+  const maxLengthId = 'a'.repeat(128);
+  const env = {TASK_STAFF_IDS_EXCLUDE:
+    [`"${id}"`, `[${id}]`, `${id} extra`, '가', 'a'.repeat(129), '', ` ${maxLengthId} `].join(',')};
+  const excluded = excludedTaskStaffIds(env);
+  assert.equal(excluded.size, 1);
+  assert.equal(excluded.has(maxLengthId), true);
 });
 
 test('sync returns the server auth role and stamps manager task audit fields', () => {

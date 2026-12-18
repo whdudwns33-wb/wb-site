@@ -449,12 +449,15 @@ consult 학생 링크 알림톡 템플릿은 버튼 URL을
 Worker와 consult Pages를 배포한 뒤, 새 승인 템플릿 ID를 등록하고 발송을 다시 켠다.
 
 # 4) 보호자·직원 Worker 배포 후, 별도 origin의 학생 Worker 배포
-npx wrangler deploy
+npx --yes wrangler@4.129.0 deploy
 npx wrangler deploy --config wrangler.student.toml
 ```
 
-업무지시서 Worker 배포 전에 제외 대상 값은 저장소 밖 비공개 파일에서 표준입력으로 `wrangler secret put TASK_STAFF_IDS_EXCLUDE`에 전달한다. 이미 등록한 비밀은 후속 코드 배포에도 유지된다.
-업무지시서 Worker 배포 뒤 제외 대상의 개인 링크가 일반 직원으로 동작하고 운영 현황·동료 수업 읽기가 차단되는지 확인한다.
+업무지시서 Worker는 `TASK_STAFF_IDS_EXCLUDE`를 필수 비밀로 확인한다. 배포에는 이 검사를 지원하는 Wrangler 4.129.0을 사용한다.
+퇴사 직원 제외값을 처음 등록하거나 변경할 때는 비공개 입력 파일에 줄바꿈 없는 stable ID 하나를 넣고,
+형식과 운영 D1 직원 행·비공개 계정 파일의 대상이 정확히 일치하는지 확인한 뒤 표준입력으로 `wrangler secret put TASK_STAFF_IDS_EXCLUDE`에 전달한다.
+등록된 비밀은 후속 코드 배포에도 유지된다. 코드가 활성화되면 D1 변경 전에 대상 개인 링크에서
+`/sync`의 `authRole: 'staff'`와 관리 API의 HTTP 403을 확인한다. 실패하면 진행을 중단하고 승인된 이전 Worker 버전으로 복귀한다.
 
 학생 앱을 포함한 기존 운영 DB 배포는 반드시 `036 → 037 → 038 → 039 → 040` 마이그레이션을 모두 적용한 뒤
 각 마이그레이션의 신규 객체와 `student_visible` 열을 확인하고, `wrangler.toml`의 보호자·직원 Worker,
@@ -701,7 +704,7 @@ curl https://wb-sync.<계정>.workers.dev/health
 권한 표시의 정본으로 사용하며, 수정 가능한 직원 명부의 `manager` 표시는 권한을 부여하지 않는다.
 운영 관리 담당은 기존 secret `TASK_MANAGER_STAFF_IDS`와 배포 설정의
 `TASK_MANAGER_STAFF_IDS_CONFIG`를 합친 뒤 Worker 비밀 `TASK_STAFF_IDS_EXCLUDE`에 있는
-직원 ID를 뺀다. 제외 목록의 기본 형식은 쉼표로 구분한 ID이며 앞뒤 공백과 JSON 문자열 배열도 허용한다.
+직원 ID를 뺀다. 제외 목록은 쉼표로 구분한다. 각 stable ID는 앞뒤 공백을 제거한 뒤 영문자·숫자·밑줄·하이픈 1~128자만 허용한다.
 제외는 관리자 계정 로그인·기존 관리자 세션·관리자 알림과 별도 운영 현황·동료 수업 읽기에 적용된다.
 
 ```jsonc

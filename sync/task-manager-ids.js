@@ -1,8 +1,9 @@
 const SAFE_ID = /^[A-Za-z0-9_-]{1,128}$/;
 
 export function excludedTaskStaffIds(env) {
-  const list = String(env.TASK_STAFF_IDS_EXCLUDE || '').trim().replace(/^\[|\]$/g, '');
-  return new Set(list.split(',').map(id => id.trim().replace(/^"(.*)"$/, '$1').trim()).filter(Boolean));
+  return new Set(String(env.TASK_STAFF_IDS_EXCLUDE || '').split(',')
+    .map(id => id.trim())
+    .filter(id => SAFE_ID.test(id)));
 }
 
 export function taskManagerIds(env) {
