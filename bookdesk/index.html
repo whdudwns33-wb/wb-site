@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://wb-sync.whdudwns33.workers.dev; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <meta name="theme-color" content="#168273">
+  <title>책길 · WB 교재 주문</title>
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+  <script src="../task/staff-work-session-core.js" defer></script>
+  <script src="./books.js" defer></script>
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./" data-route="orders" aria-label="책길 첫 화면"><img src="./icon.svg" width="36" height="36" alt=""><span>책길</span></a>
+    <div class="account" id="account" hidden>
+      <span id="account-name"></span>
+      <button type="button" class="btn btn-ghost" id="logout">로그아웃</button>
+    </div>
+  </header>
+  <div id="shell">
+    <nav id="navigation" aria-label="책길 메뉴" hidden>
+      <button class="btn" data-route="orders" title="교재 주문" aria-label="교재 주문"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2 3h2l3 13h13l2-9H5"/></svg><span>교재 주문</span></button>
+      <button class="btn" data-route="catalog" title="외부교재 목록" aria-label="외부교재 목록"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v14m0-14C9 4 5 4 2 5v15c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 2Z"/></svg><span>외부교재 목록</span></button>
+      <button class="btn" data-route="issues" title="학생별 출고" aria-label="학생별 출고"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8 12 3 3 8v8l9 5 9-5V8Zm-18 0 9 5 9-5m-9 5v8M7.5 5.5l9 5"/></svg><span>학생별 출고</span></button>
+    </nav>
+    <main id="main">
+      <div id="view" aria-busy="true"><p class="empty">로그인 상태를 확인하고 있습니다.</p></div>
+    </main>
+  </div>
+  <dialog id="modalHost" aria-labelledby="modal-title"></dialog>
+  <div id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
