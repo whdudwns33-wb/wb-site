@@ -1,3 +1,4 @@
+import { routineWeek } from './routine-week.js';
 import curriculumWorker from './curriculum-fix.js';
 import { guardWrappedStaffWorkRequest } from './worker-core.js';
 import { handleScheduledBookOrders, handleScheduledBookOrderStatusRefresh } from './book-order-send.js';
@@ -30,6 +31,7 @@ export function cleanupCurriculum(text) {
 export default {
   async fetch(request, env, ctx) {
     const {pathname} = new URL(request.url);
+    if (pathname === '/api/routine/week') return routineWeek(request, env);
     if (pathname === '/task/mcp' || pathname === '/mcp') return taskStandardMcp(request, env);
     const checker = await handleTaskChecker(request, env);
     if (checker) return checker;
