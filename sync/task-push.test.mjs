@@ -105,6 +105,25 @@ test('revoked sessions, changed manager role and ended requests never receive',a
   assert.equal((await dispatchTaskPush(e,Date.now(),()=>assert.fail('not authorized'))).accepted,0);
   e.DB.sql.close();
 });
+test('queued manager push skips an excluded person still present in the secret list', async () => {
+  const e = await env();
+  try {
+    for (const id of ['manager-a', 'manager-b']) await subscribe(e, id);
+    teacherRequest(e);
+    e.TASK_MANAGER_STAFF_IDS = 'manager-a';
+    e.TASK_MANAGER_STAFF_IDS_CONFIG = 'manager-b';
+    e.TASK_STAFF_IDS_EXCLUDE = 'manager-a';
+    const sent = [];
+    const result = await dispatchTaskPush(e, Date.now(), async url => {
+      sent.push(url);
+      return new Response(null, {status:201});
+    });
+    assert.equal(result.accepted, 1);
+    assert.deepEqual(sent, [endpoint('manager-b')]);
+  } finally {
+    e.DB.sql.close();
+  }
+});
 test('provider failures retry at most three times; 410 disables only that endpoint',async()=>{
   const e=await env();await subscribe(e,'manager-a');await subscribe(e,'manager-b');teacherRequest(e);
   let n=0, now=Date.now();

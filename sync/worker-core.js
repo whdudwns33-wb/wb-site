@@ -100,6 +100,7 @@ import { handleCenterChat } from './center-chat.js';
 import { handleTaskExport } from './task-export.js';
 import { handleTaskTowerSummary, handleTaskTowerUsage } from './task-tower-summary.js';
 import { taskDirectorSession } from './task-director.js';
+import { taskManagerIds } from './task-manager-ids.js';
 import { handleStudentLogin, handleStudentAccount } from './consult-student-login.js';
 import { handlePrivateChat } from './private-chat.js';
 import { handleSelfIdentity } from './self-identity.js';
@@ -247,13 +248,6 @@ function randomOpaqueValue() {
   const bytes = new Uint8Array(24);
   crypto.getRandomValues(bytes);
   return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
-}
-
-function taskManagerIds(env) {
-  return new Set([env.TASK_MANAGER_STAFF_IDS, env.TASK_MANAGER_STAFF_IDS_CONFIG]
-    .flatMap(value => String(value || '').split(','))
-    .map(id => id.trim())
-    .filter(id => SAFE_ID.test(id)));
 }
 
 async function consultRewardActorHash(kind, credentialHash) {

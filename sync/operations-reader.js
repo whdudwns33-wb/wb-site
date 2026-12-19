@@ -1,6 +1,9 @@
+import { excludedTaskStaffIds } from './task-manager-ids.js';
+
 // 읽기 권한은 관리 scope와 분리한다. 요청 본문이나 수정 가능한 직원 이름으로 승격하지 않는다.
 export function isOperationsReader(env, app, auth) {
   return app === 'task' && auth?.scope === 'own' && !!auth.id &&
+    !excludedTaskStaffIds(env).has(auth.id) &&
     String(env.TASK_OPERATIONS_READER_IDS || '').split(',').map(s => s.trim()).filter(Boolean).includes(auth.id);
 }
 

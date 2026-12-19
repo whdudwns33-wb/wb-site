@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
-import { handleTaskDirector, hashPassword, taskDirectorSession, TASK_ADMIN_PATHS } from './task-director.js';
+import { digest, handleTaskDirector, hashPassword, taskDirectorSession, TASK_ADMIN_PATHS } from './task-director.js';
+import { deriveStaffPinHash } from './staff-work-login.js';
 import worker from './worker.js';
 import { paperTeacherIsCurrent, verifyPaperTeacher } from './paper-teacher-auth.mjs';
 class D1 {
@@ -75,6 +76,116 @@ test('task assets allow local scripts while parent asset policy stays unchanged'
   assert.match(task.headers.get('Content-Security-Policy'),/script-src 'self' 'unsafe-inline'/);
   const parent=await worker.fetch(new Request('https://worker.example/'),env);
   assert.equal(parent.headers.get('Content-Security-Policy'),"default-src 'self'; script-src 'unsafe-inline'");
+});
+test('manager exclusion preserves three personal links and other managers, including clock-in', async t => {
+  const env = await fixture();
+  const db = env.DB.db;
+  t.after(() => db.close());
+  env.ALLOW_ORIGIN = 'https://worker.example';
+  db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
+  const now = Date.now();
+  const target = 'synthetic-offboard';
+  const others = ['synthetic-manager-a', 'synthetic-manager-b', 'synthetic-manager-c'];
+  const workManager = others[2];
+  env.TASK_MANAGER_STAFF_IDS = [target, others[0]].join(',');
+  env.TASK_MANAGER_STAFF_IDS_CONFIG = [target, ...others.slice(1)].join(',');
+  env.TASK_WORK_LOGIN_MANAGER_IDS_CONFIG = workManager;
+  env.WB_STAFF_WORK_LOGIN_ENABLED = 'true';
+  env.WB_STAFF_PIN_PEPPER = 'synthetic-fixture-pepper-only-0123456789';
+  const password = 'fixture-password';
+  const passwordHash = await hashPassword(password, 'fixture-salt');
+  for (const id of [target, ...others]) {
+    db.prepare("INSERT INTO staff VALUES('task',?,?,?,?,?)")
+      .run(id, id, JSON.stringify({id, name:'합성 직원', manager:true}), now, now);
+    db.prepare('INSERT INTO task_manager_accounts(staff_id,login_id,salt,password_hash,must_change) VALUES(?,?,?,?,0)')
+      .run(id, id, 'fixture-salt', passwordHash);
+  }
+  const person = async (id, device) => {
+    const token = 'synthetic-device-' + device;
+    db.prepare("INSERT INTO tokens VALUES('task',?,?,?,0)").run('sha256:' + await digest(token), id, now);
+    return {mode:'person', id, token};
+  };
+  const devices = [];
+  for (const device of ['one', 'two', 'three']) devices.push(await person(target, device));
+  const otherDevices = [];
+  for (const [index, id] of others.entries()) otherDevices.push(await person(id, 'manager-' + index));
+  const pin = '4187';
+  const salt = 'ab'.repeat(16);
+  const pinHash = await deriveStaffPinHash(pin, salt, env.WB_STAFF_PIN_PEPPER);
+  db.prepare("INSERT INTO staff_private_profiles(app,staff_id,login_enabled,updated_at) VALUES('task',?,0,?)").run(target, now);
+  db.prepare("INSERT INTO staff_private_profiles(app,staff_id,login_enabled,pin_salt,pin_hash,updated_at) VALUES('task',?,1,?,?,?)")
+    .run(workManager, salt, pinHash, now);
+  const addTask = (id, owner, repeat) => db.prepare("INSERT INTO tasks VALUES('task',?,?,?,?,?)")
+    .run(id, owner, JSON.stringify({id, owner, staffId:owner, title:'합성 업무', repeat}), now, now);
+  for (let i = 0; i < 56; i++) addTask('once-' + i, target, 'once');
+  for (let i = 0; i < 13; i++) addTask('repeat-' + i, target, 'days');
+  addTask('other-task', others[0], 'once');
+  const directorToken = 'a'.repeat(64);
+  const apiToken = 'b'.repeat(64);
+  for (const [kind, token] of [['session', directorToken], ['api', apiToken]]) {
+    db.prepare('INSERT INTO task_director_sessions VALUES(?,?,?,1,?,0,?)')
+      .run(await digest(token), kind, '합성', now + 60000, target);
+  }
+  const inspectionToken = 'c'.repeat(64);
+  db.prepare("INSERT INTO manager_inspection_sessions VALUES('task',?,?,?,?,?,?,0)")
+    .run(await digest(inspectionToken), target, target, 'synthetic', now, now + 60000);
+  const inspection = {mode:'manager_inspection', managerId:target, token:inspectionToken};
+  const call = (path, payload, token = '') => worker.fetch(new Request('https://worker.example' + path, {
+    method:'POST', headers:{'Content-Type':'application/json', Origin:'https://worker.example', ...(token ? {Authorization:'Bearer ' + token} : {})},
+    body:JSON.stringify({app:'task', ...payload})
+  }), env, {});
+  const pull = auth => call('/sync', {auth, since:0, changes:[]});
+  const staffAdmin = auth => call('/staff-profile', {auth, action:'list'});
+  const directorApi = () => call('/task-api', {path:'/staff-profile', body:{action:'list'}}, apiToken);
+  const recipients = async () => {
+    const response = await call('/teacher-live-request', {auth:devices[0], action:'recipients'});
+    assert.equal(response.status, 200);
+    return (await response.json()).recipientAdminIds;
+  };
+  const verifyScope = async (response, admin) => {
+    assert.equal(response.status, 200);
+    const data = await response.json();
+    assert.equal(data.authRole, admin ? 'manager' : 'staff');
+    const tasks = data.changes.filter(row => row.table === 'tasks');
+    assert.equal(tasks.filter(row => row.owner === target && row.data.repeat === 'once').length, 56);
+    assert.equal(tasks.filter(row => row.owner === target && row.data.repeat === 'days').length, 13);
+    assert.equal(tasks.length, admin ? 70 : 69);
+  };
+
+  for (const auth of devices) await verifyScope(await pull(auth), true);
+  assert.equal((await staffAdmin(devices[0])).status, 200);
+  assert.equal((await directorApi()).status, 200);
+  assert.equal((await call('/task-account', {action:'keys'}, directorToken)).status, 200);
+  assert.equal((await pull(inspection)).status, 200);
+  assert.equal((await recipients()).includes(target), true);
+
+  // 공개 설정에서는 빠졌어도 비밀 목록에 남아 있는 상황을 재현한다.
+  env.TASK_MANAGER_STAFF_IDS_CONFIG = others.slice(1).join(',');
+  env.TASK_STAFF_IDS_EXCLUDE = ' , ' + target + ' , ';
+  for (const auth of devices) {
+    await verifyScope(await pull(auth), false);
+    assert.equal((await staffAdmin(auth)).status, 403);
+  }
+  assert.equal((await directorApi()).status, 401);
+  assert.equal((await call('/task-account', {action:'keys'}, directorToken)).status, 401);
+  assert.equal((await call('/task-account', {action:'login', loginId:target, password})).status, 401);
+  assert.equal((await pull(inspection)).status, 401);
+  assert.deepEqual(await recipients(), ['director', ...others]);
+  for (const auth of otherDevices.slice(0, 2)) {
+    await verifyScope(await pull(auth), true);
+    assert.equal((await staffAdmin(auth)).status, 200);
+  }
+  const workAuth = otherDevices[2];
+  assert.equal((await pull(workAuth)).status, 409);
+  const work = await call('/staff-work-session', {auth:workAuth, action:'login', pin});
+  assert.equal(work.status, 200);
+  const {workSession} = await work.json();
+  const clockedIn = {...workAuth, workSession};
+  await verifyScope(await pull(clockedIn), true);
+  assert.equal((await staffAdmin(clockedIn)).status, 200);
+  assert.equal((await call('/staff-work-session', {auth:clockedIn, action:'logout'})).status, 200);
+  assert.equal((await pull(workAuth)).status, 409);
+  assert.equal(db.prepare("SELECT count(*) AS count FROM tokens WHERE app='task' AND staff_id=? AND revoked=0").get(target).count, 3);
 });
 test('paper login reuses a designated Task manager password without issuing a Task session', async()=>{
   const env=await fixture();env.DB.db.exec(readFileSync(new URL('./schema.sql',import.meta.url),'utf8'));
