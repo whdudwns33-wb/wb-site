@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
+import { excludedTaskStaffIds, taskManagerIds } from './task-manager-ids.js';
 
 const worker = fs.readFileSync(new URL('./worker-core.js', import.meta.url), 'utf8');
 const schema = fs.readFileSync(new URL('./schema.sql', import.meta.url), 'utf8');
@@ -14,15 +15,34 @@ const studentWrangler = fs.readFileSync(new URL('./wrangler.student.toml', impor
 
 test('only the task environment allowlist elevates personal auth', () => {
   assert.match(worker, /const staff = await activeStaffData\(env, app, id\)/);
-  assert.match(worker, /TASK_MANAGER_STAFF_IDS/);
-  assert.match(worker, /TASK_MANAGER_STAFF_IDS_CONFIG/);
-  assert.match(worker, /\.flatMap\(value => String\(value \|\| ''\)\.split\(','\)\)/);
   assert.match(worker, /app === 'task' && taskManagerIds\(env\)\.has\(id\)/);
   assert.match(worker, /return \{ scope: 'all', id: id, role: 'manager' \}/);
   assert.match(worker, /const ownAuth = \{ scope: 'own', id: id \};/);
   assert.match(worker, /return ownAuth;/);
   assert.doesNotMatch(worker, /staff\.manager\s*===\s*true/);
   assert.doesNotMatch(worker, /app === 'consult'[^\n]*scope: 'all'/);
+});
+
+test('comma-separated staff exclusions take precedence over both manager lists', () => {
+  const [keptA, keptB, excludedA, excludedB] = Array.from({length: 4}, () => crypto.randomUUID());
+  const env = {
+    TASK_MANAGER_STAFF_IDS: [keptA, excludedA, excludedB].join(','),
+    TASK_MANAGER_STAFF_IDS_CONFIG: [keptB, excludedA, excludedB].join(','),
+    TASK_STAFF_IDS_EXCLUDE: ` ${excludedA} , ${excludedB} , `
+  };
+  const managers = taskManagerIds(env);
+  assert.equal(managers.size, 2);
+  assert.equal(managers.has(keptA) && managers.has(keptB), true);
+});
+
+test('staff exclusions accept only SAFE_ID entries', () => {
+  const id = crypto.randomUUID();
+  const maxLengthId = 'a'.repeat(128);
+  const env = {TASK_STAFF_IDS_EXCLUDE:
+    [`"${id}"`, `[${id}]`, `${id} extra`, '가', 'a'.repeat(129), '', ` ${maxLengthId} `].join(',')};
+  const excluded = excludedTaskStaffIds(env);
+  assert.equal(excluded.size, 1);
+  assert.equal(excluded.has(maxLengthId), true);
 });
 
 test('sync returns the server auth role and stamps manager task audit fields', () => {

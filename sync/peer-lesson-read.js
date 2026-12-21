@@ -1,12 +1,14 @@
 import { lessonOccurrencesOnDate, validDate, clockMinute } from './student-next-schedule.js';
 import { weekendAttendancePolicyOn } from './weekend-flex.js';
+import { excludedTaskStaffIds } from './task-manager-ids.js';
 
 const parse = value => { try { return JSON.parse(value); } catch { return null; } };
 const group = env => String(env.TASK_PEER_LESSON_STAFF_IDS || '').split(',').map(s => s.trim()).filter(Boolean);
 const visitClock = stamp => Number(stamp) > 0 ? new Date(Number(stamp) + 9*3600000).toISOString().slice(11,16) : '';
 const minuteClock = n => String(Math.floor(n/60)).padStart(2,'0') + ':' + String(n%60).padStart(2,'0');
 export function isPeerLessonReader(env, app, auth) {
-  return app === 'task' && auth?.scope === 'own' && !!auth.id && group(env).includes(auth.id);
+  return app === 'task' && auth?.scope === 'own' && !!auth.id &&
+    !excludedTaskStaffIds(env).has(auth.id) && group(env).includes(auth.id);
 }
 
 // 편집용 sync 상태와 분리한다. 학생 연락처·관리 업무·직원 인증 필드는 반환하지 않는다.

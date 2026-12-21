@@ -1,6 +1,7 @@
 // 요청 본문을 푸시 서비스로 보내지 않는다. 기기에는 일반 알림만 표시한다.
 import { deviceCutoff } from './device-policy.js';
 import { taskDirectorSessionByHash } from './task-director.js';
+import { taskManagerIds } from './task-manager-ids.js';
 const DAY = 86400000;
 export async function digest(value) {
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))), b => b.toString(16).padStart(2, '0')).join('');
@@ -18,10 +19,6 @@ export function safeEndpoint(value) {
        (u.hostname === 'web.push.apple.com' && u.pathname.startsWith('/')) ||
        (/^[a-z0-9-]+\.notify\.windows\.com$/.test(u.hostname) && u.pathname.startsWith('/')));
   } catch { return false; }
-}
-function managers(env) {
-  return new Set([env.TASK_MANAGER_STAFF_IDS, env.TASK_MANAGER_STAFF_IDS_CONFIG]
-    .flatMap(v => String(v || '').split(',')).map(v => v.trim()).filter(Boolean));
 }
 async function ready(env) {
   return !!await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='task_push_jobs'").first();
@@ -99,7 +96,7 @@ async function authorized(env, sub, now) {
 async function stillRelevant(env, job, sub, now) {
   if (job.created_at < now - DAY) return false;
   if (job.kind === 'teacher') {
-    if (sub.auth_kind !== 'admin' && !managers(env).has(sub.staff_id)) return false;
+    if (sub.auth_kind !== 'admin' && !taskManagerIds(env).has(sub.staff_id)) return false;
     return !!await env.DB.prepare("SELECT 1 FROM teacher_live_requests r WHERE r.app='task' AND r.request_id=? " +
       "AND NOT EXISTS(SELECT 1 FROM teacher_live_request_receipt_events e WHERE e.app=r.app AND e.request_id=r.request_id " +
       "AND e.admin_id=? AND e.event_type='acknowledged')").bind(job.source_id,sub.staff_id).first();

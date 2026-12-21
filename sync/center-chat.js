@@ -1,5 +1,6 @@
 import { activeRosterStudent } from './book-order-student-scope.js';
 import { isTaskWriteCasConflict, taskWriteCasGuardStatement } from './task-write-cas.js';
+import { taskManagerIds } from './task-manager-ids.js';
 
 const SAFE_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const MESSAGE_ID = /^ccm_[A-Za-z0-9_-]{4,76}$/;
@@ -34,12 +35,6 @@ function cleanBody(value) {
   return cleaned && cleaned.length <= MAX_BODY ? cleaned : null;
 }
 
-function managerIds(env) {
-  return new Set([env.TASK_MANAGER_STAFF_IDS, env.TASK_MANAGER_STAFF_IDS_CONFIG]
-    .flatMap(value => String(value || '').split(','))
-    .map(value => value.trim()).filter(value => SAFE_ID.test(value)));
-}
-
 async function tablesReady(env) {
   const result = await env.DB.prepare(
     "SELECT name FROM sqlite_master WHERE type='table' AND name IN " +
@@ -59,7 +54,7 @@ async function actorFor(env, app, auth) {
   }
   const actorId = String(auth.inspection ? auth.managerId : auth.id || '');
   if (!SAFE_ID.test(actorId)) return null;
-  if ((auth.inspection || auth.scope === 'all') && !managerIds(env).has(actorId)) return null;
+  if ((auth.inspection || auth.scope === 'all') && !taskManagerIds(env).has(actorId)) return null;
   const row = await env.DB.prepare('SELECT data FROM staff WHERE app=? AND id=? LIMIT 1')
     .bind(app, actorId).first();
   const staff = row && parsed(row.data);
@@ -177,7 +172,7 @@ async function list(env, app, origin, actor, json) {
     .bind(app, date).all();
   const missing = (missingRows.results || []).filter(row => activeIds.has(row.student_id)).map(missingView);
   return json({
-    missing, canHandleMissing: actor.id === 'director' || managerIds(env).has(actor.id),
+    missing, canHandleMissing: actor.id === 'director' || taskManagerIds(env).has(actor.id),
     ok: true, date, actor: actorView(actor), students: roster.students, presence, items,
     lastItemId: descending.length ? String(descending[0].item_id) : '',
     unreadCount: unread, hiddenUnreadCount: Math.max(0, unread - visibleUnread)
@@ -372,7 +367,7 @@ async function missingArrival(env, app, body, origin, actor, json) {
   const actorGuard = actorCondition(actor, app, 'missing_actor');
   const rosterGuard = activeStudentCondition(app, roster.data, studentId, date, 'missing');
   if (body.action === 'missing_handle') {
-    if (actor.id !== 'director' && !managerIds(env).has(actor.id)) {
+    if (actor.id !== 'director' && !taskManagerIds(env).has(actor.id)) {
       return json({ ok: false, error: '관리자만 확인 중으로 변경할 수 있습니다' }, 403, origin);
     }
     await env.DB.prepare("UPDATE center_chat_missing SET state='handling',handler_id=?,handler_name=?,handled_at=? " +

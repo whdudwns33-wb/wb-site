@@ -13,6 +13,7 @@ import { SYSTEM_ID, SETTINGS_ID, DOC_ID, PII_ALLOWED_PATHS, json, fail, hasPii, 
 import { manageMcpKey } from './mcp-keys.mjs';
 import { MCP_OWNER, MCP_PREFIX } from './salesdesk-mcp.mjs';
 import { handlePartnerApi, partnerOp } from './partner-api.mjs';
+import { handleEumgilResult } from './eumgil-api.mjs';
 import { handleMungilBooking } from './mungil-api.mjs';
 import { handlePortalApi, portalLinked, portalOwnsContact, portalOwnsDeal, claimHubspot, releaseHubspot, canWriteHubspot, PORTAL_HOLD } from './portal-api.mjs';
 
@@ -1202,12 +1203,38 @@ async function configureHubspotSync(env, body) {
 
 /* ── 내보내기 ─────────────────────────────────────────────────────────── */
 
+async function eumgilStats(env, ym) {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(ym)) return fail('MONTH', '조회 월을 확인하세요', 400);
+  const [year, month] = ym.split('-').map(Number);
+  const start = Date.UTC(year, month - 1, 1, -9);
+  const end = Date.UTC(year, month, 1, -9);
+  const { results } = await env.DB.prepare(`SELECT product_group, reason, COUNT(*) AS n, SUM(amount) AS amount
+    FROM crm_eumgil_results WHERE received_at>=? AND received_at<?
+    GROUP BY product_group,reason ORDER BY product_group`).bind(start, end).all();
+  const groups = new Map();
+  const total = { won: 0, lost: 0, amount: 0, reasons: {} };
+  for (const { product_group: group, reason, n, amount } of results) {
+    if (!groups.has(group)) groups.set(group, { group, won: 0, lost: 0, amount: 0, reasons: {} });
+    for (const row of [total, groups.get(group)]) {
+      if (reason) {
+        row.lost += n;
+        row.reasons[reason] = (row.reasons[reason] || 0) + n;
+      } else {
+        row.won += n;
+        row.amount += amount;
+      }
+    }
+  }
+  return json({ ym, total, groups: [...groups.values()] });
+}
+
 async function exportAll(env) {
   const rows = await env.DB.prepare('SELECT collection,id,data,updated_at,updated_by,deleted FROM crm_documents ORDER BY collection, id').all();
   const staff = await env.DB.prepare('SELECT id,name,role,active,created_at,updated_at FROM crm_staff ORDER BY id').all();
   const queue = await env.DB.prepare('SELECT * FROM crm_sync_queue ORDER BY created_at').all();
   const links = await env.DB.prepare('SELECT contact_id,lead_id,linked_at FROM crm_hs_links').all();
   const portalLinks = await env.DB.prepare('SELECT lead_id,family_id,snapshot,checked_at,updated_at,updated_by FROM crm_portal_links ORDER BY lead_id').all();
+  const eumgilResults = await env.DB.prepare('SELECT * FROM crm_eumgil_results ORDER BY ref').all();
   const mungilBookings = await env.DB.prepare('SELECT * FROM crm_mungil_bookings ORDER BY ref').all();
   const partnerCodes = await env.DB.prepare('SELECT partner_id, COUNT(*) AS n FROM crm_partner_tokens WHERE revoked=0 GROUP BY partner_id').all();
   const now = Date.now();
@@ -1216,6 +1243,7 @@ async function exportAll(env) {
     staff: (staff.results || []).map(r => Object.assign(staffView(r), { createdAt: Number(r.created_at), updatedAt: Number(r.updated_at) })),
     queue: (queue.results || []).map(row => queueView(row, true)), links: (links.results || []).map(r => ({ contactId: String(r.contact_id), leadId: String(r.lead_id), linkedAt: Number(r.linked_at) })),
     portalLinks: (portalLinks.results || []).map(r => ({ leadId: r.lead_id, familyId: r.family_id, snapshot: r.snapshot ? parseJson(r.snapshot) : null, checkedAt: r.checked_at, updatedAt: r.updated_at, updatedBy: r.updated_by })),
+    eumgilResults: eumgilResults.results || [],
     mungilBookings: mungilBookings.results || [],
     partnerDevices: (partnerCodes.results || []).map(r => ({ partnerId: String(r.partner_id), devices: Number(r.n) }))
   }, 200, { 'Content-Disposition': 'attachment; filename="wb-crm-export-' + new Date(now).toISOString().slice(0, 10) + '.json"' });
@@ -1235,6 +1263,7 @@ export async function handleApi(request, env, ctx) {
     if (path === '/api/setup') return method === 'POST' ? setup(env, await readJson(request)) : methodNotAllowed();
     if (path === '/api/login') return method === 'POST' ? login(env, await readJson(request)) : methodNotAllowed();
     if (path === '/api/link-exchange') return method === 'POST' ? linkExchange(env, await readJson(request)) : methodNotAllowed();
+    if (path === '/api/integrations/eumgil/result') return method === 'POST' ? handleEumgilResult(request, env) : methodNotAllowed();
     if (path === '/api/integrations/mungil/booking') return method === 'POST' ? handleMungilBooking(request, env) : methodNotAllowed();
 
     // 파트너 포털 API — 파트너 토큰만 받고 직원 토큰과 섞이지 않는다(partner-api.mjs). 다른 /api/* 는 파트너 토큰으로 열리지 않는다.
@@ -1242,6 +1271,8 @@ export async function handleApi(request, env, ctx) {
 
     const auth = await resolveAuth(request, env);
     if (!auth) return fail('AUTH', '로그인이 필요합니다', 401);
+
+    if (path === '/api/eumgil/stats') return method === 'GET' ? await eumgilStats(env, url.searchParams.get('ym')) : methodNotAllowed();
 
     if (path === '/api/mcp-keys') {
       if (method !== 'POST') return methodNotAllowed();

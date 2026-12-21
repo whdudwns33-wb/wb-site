@@ -43,6 +43,7 @@
  *   POST /book-edit-review  { app, auth(admin) }   → 원장, 교재 수정 신청 승인·반려
  *   POST /transport { app, auth, action, ... }      → 차량 노선 설정·승하차 상태
  *   POST /staff-deactivate { app, auth(all), staffId, expectedUpdatedAt } → 직원 비활성화 CAS + 링크 해지
+ *   POST /staff-visibility { app, auth(all), staffId, hidden, expectedUpdatedAt } → 직원 목록 표시만 변경
  *   POST /onboarding-patch { app, auth, ... }       → 신규 학생 30일 기록 CAS 수정
  *   POST /makeup { app, auth, action, ... }          → 모든 학생의 결석·보강 일정 원장
  *   POST /session-pack { app, auth, action, ... }    → 지정 수업의 회차권·사용 원장
@@ -81,6 +82,7 @@ import { handleBookEditRequest, handleBookEditReview } from './book-edit-request
 import { handleGuardianContact } from './guardian-contact.js';
 import {
   handleParentFeedbackSend,
+  checkParentFeedbackDelivery,
   attemptParentFeedbackSend,
   resolveStudentName,
   feedbackMessageDeliveryState,
@@ -98,6 +100,7 @@ import { handleCenterChat } from './center-chat.js';
 import { handleTaskExport } from './task-export.js';
 import { handleTaskTowerSummary, handleTaskTowerUsage } from './task-tower-summary.js';
 import { taskDirectorSession } from './task-director.js';
+import { taskManagerIds } from './task-manager-ids.js';
 import { handleStudentLogin, handleStudentAccount } from './consult-student-login.js';
 import { handlePrivateChat } from './private-chat.js';
 import { handleSelfIdentity } from './self-identity.js';
@@ -247,13 +250,6 @@ function randomOpaqueValue() {
   return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-function taskManagerIds(env) {
-  return new Set([env.TASK_MANAGER_STAFF_IDS, env.TASK_MANAGER_STAFF_IDS_CONFIG]
-    .flatMap(value => String(value || '').split(','))
-    .map(id => id.trim())
-    .filter(id => SAFE_ID.test(id)));
-}
-
 async function consultRewardActorHash(kind, credentialHash) {
   return tokenStorageValue(await sha256Hex(
     'consult-reward-actor:v1:' + String(kind || '') + ':' + String(credentialHash || '')
@@ -350,12 +346,18 @@ function upsertStmt(env, table, app, c, now, ownScope, managerTask, managerId, m
     ? (' AND ' + table + '.owner=excluded.owner' +
       (table === 'tasks' ? " AND json_extract(tasks.data,'$.origin')='staff'" : ''))
     : '';
+  const taskStaff = app === 'task' && table === 'staff';
   const insertData = managerTask
     ? "json_set(?, '$.origin', 'manager', '$.lastEditBy', 'manager', " +
       "'$.lastEditByManagerId', ?, '$.lastEditByManagerName', ?)"
-    : '?';
+    : taskStaff ? "json_remove(?, '$.hiddenFromStaffList')" : '?';
+  // 목록 표시 설정은 전용 경로에서만 바꾼다. 오래 열린 관리 화면의 다른 직원 수정에도 보존한다.
   const updateData = managerTask
     ? "json_set(excluded.data, '$.origin', COALESCE(json_extract(tasks.data,'$.origin'),'manager'), '$.lastEditBy', 'manager')"
+    : taskStaff ? "CASE WHEN json_type(excluded.data)='object' AND json_valid(staff.data) THEN " +
+      "CASE WHEN json_type(staff.data,'$.hiddenFromStaffList') IN ('true','false') " +
+      "THEN json_set(excluded.data,'$.hiddenFromStaffList',staff.data -> '$.hiddenFromStaffList') ELSE excluded.data END " +
+      "ELSE excluded.data END"
     : 'excluded.data';
   // CAS endpoint를 한 번 통과한 onboarding 행은 예전 클라이언트의 generic LWW가 덮지 못한다.
   // casVersion이 없는 기존 행은 Worker→Pages 배포 창 동안만 기존 저장과 호환한다.
@@ -2860,6 +2862,30 @@ async function handleStaffDeactivate(env, app, body, origin) {
   }, 200, origin);
 }
 
+async function handleStaffVisibility(env, app, body, origin) {
+  if (app !== 'task') return json({ ok: false, error: '업무지시서 직원 목록에서만 사용할 수 있습니다' }, 400, origin);
+  const auth = await resolveAuth(env, app, body.auth);
+  if (!auth || auth.scope !== 'all') return json({ ok: false, error: '전체 관리 권한이 필요합니다' }, 401, origin);
+  const staffId = String(body.staffId || '');
+  const expected = body.expectedUpdatedAt;
+  if (!SAFE_ID.test(staffId) || !Number.isSafeInteger(expected) || expected < 0 || typeof body.hidden !== 'boolean') {
+    return json({ ok: false, error: '직원과 목록 표시 상태를 확인해 주세요' }, 400, origin);
+  }
+
+  const now = Date.now();
+  const updatedAt = Math.max(now, expected + 1);
+  const saved = await env.DB.prepare(
+    "UPDATE staff SET data=json_set(data,'$.hiddenFromStaffList',json(?),'$.updatedAt',?),updated_at=?,srv_at=? " +
+    "WHERE app=? AND id=? AND updated_at=? AND json_valid(data) AND json_type(data)='object' " +
+    "AND COALESCE(json_extract(data,'$.deleted'),0)=0 AND COALESCE(json_extract(data,'$.owner'),0)=0 RETURNING id"
+  ).bind(JSON.stringify(body.hidden), updatedAt, updatedAt, now, app, staffId, expected).first();
+  if (!saved) {
+    return json({ ok: false, code: 'STALE_REVISION',
+      error: '직원 목록을 새로고침한 뒤 다시 시도해 주세요' }, 409, origin);
+  }
+  return json({ ok: true, staffId, hidden: body.hidden, updatedAt }, 200, origin);
+}
+
 
 /* ══════════════════════════════════════════════════════
    학부모 피드백 — 항목 제출 + 실제 발송
@@ -3011,7 +3037,7 @@ async function feedbackRequestKey(identity) {
 
 const FEEDBACK_WITH_LATEST_SEND_SELECT =
   'SELECT f.*,s.status AS send_status,s.provider_status_code AS send_provider_status_code,' +
-  's.message_hash AS send_message_hash ' +
+  's.message_hash AS send_message_hash,s.send_id AS delivery_send_id,s.updated_at AS delivery_updated_at ' +
   'FROM feedback_requests f LEFT JOIN parent_feedback_sends s ON s.app=f.app AND s.send_id=(' +
     'SELECT latest.send_id FROM parent_feedback_sends latest ' +
     'WHERE latest.app=f.app AND latest.feedback_request_key=f.request_key AND latest.message_hash=(' +
@@ -3071,10 +3097,27 @@ async function feedbackView(row) {
     revision: Number(row.revision),
     status: row.status,
     messageDeliveryState,
+    deliveryUpdatedAt: messageDeliveryState ? Number(row.delivery_updated_at || 0) : 0,
+    canCheckDelivery: messageDeliveryState === 'unknown' && !!row.delivery_send_id,
     createdAt: Number(row.created_at),
     updatedAt: Number(row.updated_at),
     reviewedAt: row.reviewed_at == null ? null : Number(row.reviewed_at),
     reviewNote: row.review_note == null ? '' : String(row.review_note)
+  };
+}
+
+async function listFeedbackDeliveryChecks(env, clauses, binds) {
+  const result = await env.DB.prepare(FEEDBACK_WITH_LATEST_SEND_SELECT + 'WHERE ' + clauses.join(' AND ') +
+    " AND f.status<>'cancelled' AND (s.status IN ('reserved','dispatching','unknown') " +
+    "OR (s.status='accepted' AND COALESCE(s.provider_status_code,'') NOT IN ('2000','3000','4000')) " +
+    "OR instr(f.review_note,'접수 여부 확인 필요')=1 OR instr(f.review_note,'발송 결과를 자동으로 확인하지 못했습니다')=1) " +
+    'ORDER BY f.feedback_date DESC, f.updated_at DESC, f.request_key LIMIT 201').bind(...binds).all();
+  const rows = result.results || [];
+  const views = await Promise.all(rows.slice(0, 200).map(feedbackView));
+  return {
+    deliveryChecks: views.filter(row => row.messageDeliveryState === 'unknown' || (!row.messageDeliveryState &&
+      /^(접수 여부 확인 필요|발송 결과를 자동으로 확인하지 못했습니다)/.test(row.reviewNote))),
+    deliveryChecksMore: rows.length > 200
   };
 }
 
@@ -3126,12 +3169,34 @@ async function findFeedbackRequestByKey(env, app, requestKey) {
   ).bind(app, requestKey).first();
 }
 
+async function refreshFeedbackDelivery(env, app, body, auth, origin) {
+  const key = String(body.requestKey || '');
+  if (!SAFE_ID.test(key) || !key.startsWith('fbr_')) {
+    return json({ ok: false, error: '피드백 요청을 다시 선택해 주세요' }, 400, origin);
+  }
+  const allowed = row => row && (auth.scope === 'all' || (auth.scope === 'own' && row.owner === auth.id));
+  const current = await findFeedbackRequestByKey(env, app, key);
+  if (!allowed(current)) return json({ ok: false, error: '피드백 요청을 찾을 수 없습니다' }, 404, origin);
+  const view = await feedbackView(current);
+  if (current.status === 'cancelled' || view.messageDeliveryState !== 'unknown' || !current.delivery_send_id) {
+    return json({ ok: true, result: 'unchanged', request: view }, 200, origin);
+  }
+  const result = await checkParentFeedbackDelivery(env, app, key, current.delivery_send_id);
+  const latest = await findFeedbackRequestByKey(env, app, key);
+  if (!allowed(latest)) return json({ ok: false, error: '피드백 요청을 찾을 수 없습니다' }, 404, origin);
+  return json({ ok: true, result, request: await feedbackView(latest) }, 200, origin);
+}
+
 async function handleFeedbackRequest(env, app, body, origin) {
   if (app !== 'task') return json({ ok: false, error: '학부모 피드백은 task 앱에서만 사용할 수 있습니다' }, 400, origin);
   const auth = await resolveAuth(env, app, body.auth);
   if (!auth) return json({ ok: false, error: '인증 실패' }, 401, origin);
 
   const action = String(body.action || 'submit');
+  if (action === 'check_delivery') {
+    if (auth.scope !== 'own') return json({ ok: false, error: '직원 본인의 발송 결과만 확인할 수 있습니다' }, 403, origin);
+    return await refreshFeedbackDelivery(env, app, body, auth, origin);
+  }
   if (action !== 'submit' && action !== 'cancel' && action !== 'list') {
     return json({ ok: false, error: 'action은 submit, cancel 또는 list여야 합니다' }, 400, origin);
   }
@@ -3342,6 +3407,7 @@ async function handleFeedbackReview(env, app, body, origin) {
   const reviewedBy = auth.role === 'manager' ? auth.id : 'director';
 
   const action = String(body.action || 'list');
+  if (action === 'check_delivery') return await refreshFeedbackDelivery(env, app, body, auth, origin);
   if (action === 'list') {
     const clauses = ['f.app=?'];
     const binds = ['task'];
@@ -3366,8 +3432,9 @@ async function handleFeedbackReview(env, app, body, origin) {
       " ORDER BY CASE f.status WHEN 'approval_waiting' THEN 0 WHEN 'revision_requested' THEN 1 " +
       "WHEN 'content_approved_send_blocked' THEN 2 WHEN 'sent' THEN 3 WHEN 'cancelled' THEN 4 ELSE 5 END, f.updated_at DESC LIMIT " + limit
     ).bind(...binds);
-    const result = await statement.all();
-    return json({ ok: true, requests: await Promise.all((result.results || []).map(feedbackView)) }, 200, origin);
+    const [result, delivery] = await Promise.all([statement.all(),
+      body.includeDeliveryChecks === true ? listFeedbackDeliveryChecks(env, clauses, binds) : {}]);
+    return json({ ok: true, requests: await Promise.all((result.results || []).map(feedbackView)), ...delivery }, 200, origin);
   }
 
   if (action !== 'approve_content' && action !== 'request_revision') {
@@ -3696,6 +3763,7 @@ export default {
       if (url.pathname === '/admin-login') return await handleAdminLogin(env, app, body, okOrigin);
       if (url.pathname === '/revoke') return await handleRevoke(env, app, body, okOrigin);
       if (url.pathname === '/staff-deactivate') return await handleStaffDeactivate(env, app, body, okOrigin);
+      if (url.pathname === '/staff-visibility') return await handleStaffVisibility(env, app, body, okOrigin);
       if (url.pathname === '/lesson-create') {
         const auth = await resolveAuth(env, app, body.auth);
         if (!auth) return json({ ok: false, error: '인증 실패' }, 401, okOrigin);

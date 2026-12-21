@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 
 import worker from './worker-core.js';
@@ -69,6 +70,47 @@ async function call(db, path, body, envOverrides = {}) {
   }), { DB: db, TASK_ADMIN_SECRET: 'director-secret', CONSULT_ADMIN_SECRET: 'consult-secret', ...envOverrides });
   return { status: response.status, body: await response.json() };
 }
+
+test('the manager can list unresolved delivery checks independently of the ordinary list limit', async () => {
+  const db = new TestD1();
+  seedStaff(db, 'teacher', '합성 교사');
+  seedToken(db, 'token-teacher', 'teacher');
+  const insert = db.prepare(
+    'INSERT INTO feedback_requests(app,request_key,task_id,owner,feedback_date,feedback_type,template_version,' +
+    'body,body_hash,status,review_note,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)'
+  );
+  for (const [id,date,status,note,at] of [
+    ['fbr_old', '2026-11-26', 'content_approved_send_blocked','발송 결과를 자동으로 확인하지 못했습니다.',1],
+    ['fbr_failed', '2026-12-02', 'content_approved_send_blocked','카카오 발송이 거절되었습니다.',2],
+    ['fbr_cancelled', '2026-12-02', 'cancelled','접수 여부 확인 필요',3],
+    ['fbr_approval', '2026-12-17', 'approval_waiting','',4],
+    ['fbr_ledger', '2026-12-02', 'sent','',5],
+    ['fbr_carrier', '2026-12-02', 'sent','접수 여부 확인 필요',6],
+    ['fbr_edited', '2026-12-03', 'content_approved_send_blocked','',7]
+  ]) insert.bind('task', id, 'task-' + id, 'teacher', date, 'class_feedback', 'v1','합성 문구','test',status,note,at,at).run();
+  const hash = createHash('sha256').update(JSON.stringify({
+    templateVersion:'v1',teacherName:'',studentName:'',contentText:'',plusText:'',minusText:''
+  })).digest('hex');
+  const ledger = db.prepare('INSERT INTO parent_feedback_sends(app,send_id,idempotency_key,feedback_request_key,student_id,' +
+    'student_name,message_hash,status,provider_status_code,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)');
+  for (const [id,status,code,currentContent] of [
+    ['fbr_ledger','unknown',null,true],['fbr_carrier','accepted','2000',true],['fbr_edited','unknown',null,false]
+  ]) {
+    ledger.bind('task','send-'+id,'once-'+id,id,'student','합성 학생',currentContent ? hash : '0'.repeat(64),status,code,8,10).run();
+  }
+  const auth = person('teacher','token-teacher');
+  assert.equal((await call(db,'/feedback-review',{auth,action:'list',includeDeliveryChecks:true})).status,403);
+  const { status, body } = await call(db,'/feedback-review',{auth:admin,action:'list',limit:1,includeDeliveryChecks:true});
+  assert.equal(status,200);
+  assert.deepEqual(body.requests.map(row=>row.requestKey),['fbr_approval']);
+  assert.deepEqual(body.deliveryChecks.map(row=>row.requestKey),['fbr_ledger','fbr_old']);
+  assert.equal(body.deliveryChecks[0].deliveryUpdatedAt,10);
+  assert.deepEqual(body.deliveryChecks.map(row=>row.canCheckDelivery),[true,false]);
+  assert.equal(body.deliveryChecksMore,false);
+  const listing = source.slice(source.indexOf('async function listFeedbackDeliveryChecks('),
+    source.indexOf('\n}', source.indexOf('async function listFeedbackDeliveryChecks(')));
+  assert.doesNotMatch(listing,/review_note LIKE/, 'D1 limits multi-byte prefix patterns; compare literal prefixes');
+});
 
 test('schema and migrations are additive and restrict states', () => {
   for (const sql of [schema, migration]) {

@@ -1,4 +1,5 @@
 import { hasFlexibleWeekendVisit, weekendAttendancePolicyOn } from './weekend-flex.js';
+import { taskManagerIds } from './task-manager-ids.js';
 
 const SAFE_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const REQUEST_ID = /^tlr_[A-Za-z0-9_-]{4,76}$/;
@@ -65,14 +66,9 @@ function occursOn(task, date) {
   return false;
 }
 
-function managerIdSet(env) {
-  return new Set([env.TASK_MANAGER_STAFF_IDS, env.TASK_MANAGER_STAFF_IDS_CONFIG]
-    .flatMap(value => String(value || '').split(','))
-    .map(value => value.trim()).filter(value => SAFE_ID.test(value) && value !== 'director'));
-}
-
 async function activeManagerIds(env, app) {
-  const configured = managerIdSet(env);
+  const configured = taskManagerIds(env);
+  configured.delete('director');
   if (!configured.size) return [];
   const result = await env.DB.prepare('SELECT id,data FROM staff WHERE app=? ORDER BY id').bind(app).all();
   const ids = [];

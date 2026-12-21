@@ -475,3 +475,22 @@ test('로그아웃·인증 만료는 검색어와 목록 조건을 비워 다음
     assert.ok(!h.html.includes('가상 검색 중'));
   }
 });
+
+test('성과 화면의 이음길 합계·묶음·미성사 사유와 빈 달', async () => {
+  const h = harness();
+  const target = { innerHTML: '' };
+  const query = h.document.querySelector;
+  h.document.querySelector = selector => selector === '#eumgil-stats' ? target : query(selector);
+  h.run(`route = 'stats'; ui.ym = '2026-12';
+    api = async path => {
+      if (path !== '/api/eumgil/stats?ym=2026-12') throw Error();
+      const total = {amount: 100000, won: 1, lost: 2, reasons: {N: 2}};
+      return {total, groups: [{...total, group: '센터 검사'}]};
+    }; render();`);
+  await h.run('loadEumgilStats()');
+  assert.match(h.html, /상담 뒤 추가 매출\(이음길\)/);
+  assert.match(target.innerHTML, /합계 · 100,000원/);
+  assert.match(target.innerHTML, /센터 검사 .*성사 1건 · 미성사 2건.*필요성 못 느낌 2건/);
+  await h.run('api = async () => ({groups: []}); loadEumgilStats()');
+  assert.match(target.innerHTML, /접수된 결과가 없습니다/);
+});

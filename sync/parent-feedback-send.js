@@ -977,6 +977,43 @@ async function markStatusUnknown(env, row, code, now) {
  * dispatching으로 남은 행도 customFields.wbSendId를 좁은 시간대에서 정확히 찾아 복구한다.
  * 조회 결과가 불분명할 때는 절대 재발송하지 않고 fail-closed 상태로 남긴다.
  */
+const FEEDBACK_STATUS_ROWS =
+  'SELECT s.*,f.request_key AS feedback_request_key,f.feedback_date,f.template_version,' +
+  'f.teacher_name,f.student_name AS feedback_student_name,f.content_text,f.subject_text,' +
+  'f.homework_text,f.comment_text,f.notice_text,f.plus_text,f.minus_text,f.revision AS feedback_revision,' +
+  'f.body_hash AS feedback_body_hash,f.status AS feedback_status,f.review_note AS feedback_review_note,' +
+  'f.updated_at AS feedback_updated_at ' +
+  'FROM parent_feedback_sends s JOIN feedback_requests f ON f.app=s.app AND f.request_key=s.feedback_request_key ';
+
+export async function checkParentFeedbackDelivery(env, app, requestKey, sendId) {
+  const row = await env.DB.prepare(FEEDBACK_STATUS_ROWS +
+    'WHERE s.app=? AND s.feedback_request_key=? AND s.send_id=? LIMIT 1'
+  ).bind(app, requestKey, sendId).first();
+  if (!row || row.feedback_status === 'cancelled' || feedbackMessageDeliveryState(row) !== 'unknown') return 'unchanged';
+  const now = Date.now();
+  if (row.status === 'reserved' || now - Number(row.updated_at) < 30_000) return 'waiting';
+  const config = statusConfiguration(env);
+  if (!config) return 'unavailable';
+
+  // Claim this lookup before contacting the provider. The send itself is never retried here.
+  if (!(await touchProviderStatusCas(env, row, now))) return 'waiting';
+  const claimed = { ...row, updated_at: now };
+  const messageId = safeProviderId(row.provider_message_id);
+  let matches;
+  if (messageId) {
+    const messages = await fetchProviderStatuses(config, [messageId]);
+    if (!messages) return 'unavailable';
+    matches = messages.has(messageId) ? [messages.get(messageId)] : [];
+  } else {
+    const recovery = await recoverProviderMessage(config, row, now, { remaining: 4 });
+    if (!recovery?.complete) return 'unavailable';
+    matches = recovery.matches;
+  }
+  if (matches.length !== 1) return 'unconfirmed';
+  const result = await applyProviderStatus(env, claimed, matches[0], now);
+  return result.checked ? 'checked' : 'unconfirmed';
+}
+
 export async function handleScheduledParentFeedbackStatusRefresh(env, scheduledTime) {
   const now = Number(scheduledTime) || Date.now();
   const config = statusConfiguration(env);
@@ -985,14 +1022,7 @@ export async function handleScheduledParentFeedbackStatusRefresh(env, scheduledT
   }
   let result;
   try {
-    result = await env.DB.prepare(
-      'SELECT s.*,f.request_key AS feedback_request_key,f.feedback_date,f.template_version,' +
-      'f.teacher_name,f.student_name AS feedback_student_name,f.content_text,f.subject_text,' +
-       'f.homework_text,f.comment_text,f.notice_text,f.plus_text,f.minus_text,f.revision AS feedback_revision,' +
-      'f.body_hash AS feedback_body_hash,f.status AS feedback_status,f.review_note AS feedback_review_note,' +
-      'f.updated_at AS feedback_updated_at ' +
-      'FROM parent_feedback_sends s JOIN feedback_requests f ' +
-      'ON f.app=s.app AND f.request_key=s.feedback_request_key ' +
+    result = await env.DB.prepare(FEEDBACK_STATUS_ROWS +
       "WHERE s.app='task' AND (" +
       "(s.status='accepted' AND (s.provider_status_code IN ('2000','3000') OR " +
         "s.provider_status_code IS NULL OR s.provider_status_code NOT IN ('2000','3000','4000'))) OR " +
