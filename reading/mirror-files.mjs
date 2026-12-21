@@ -25,7 +25,7 @@ export const FROM_READING = [
   /* 앱 아이콘 — 매니페스트가 가리킨다. 빠지면 설치 화면이 깨진다 */
   'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png',
   /* 끊어 읽기·분할 도구 */
-  'build-split.mjs', 'chunk.mjs', 'chunk-baseline.json', 'fix-long.mjs', 'long-cuts.json',
+  'build-split.mjs', 'chunk.mjs', 'chunk-rules.test.mjs', 'chunk-baseline.json', 'fix-long.mjs', 'long-cuts.json',
   /* 검사 */
   'content.test.cjs', 'split.test.cjs', 'draft-check.js', 'draft-check.test.cjs', 'draft-validate.mjs',
   /* 실사 도구와 그것이 쓰는 모듈 */
@@ -35,6 +35,7 @@ export const FROM_READING = [
   'shell-detect.mjs', 'shell-detect.test.mjs',
   'maint-detect.mjs', 'maint-detect.test.mjs',
   'sweep.mjs', 'sweep.test.mjs',
+  'level-diff.mjs', 'level-diff.test.mjs',
 ];
 
 /* reading/ 밖에서 와서 미러 뿌리에 다른 이름·자리로 놓이는 것 */

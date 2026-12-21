@@ -14,8 +14,43 @@
  * 드러나지 않는다(2026-11-02 에 네 편에서 10건이 한꺼번에 나왔다). 미리 여기서 잡는다. */
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
+import { forbidden } from './chunk.mjs';
 const require = createRequire(import.meta.url);
 const { checkDraft, LEVELS, collectReadings, hanjaClash } = require('./draft-check.js');
+
+/* 끊으면 «틀린» 자리에서 끊었는지 본다 — chunk.mjs 가 이미 아는 규칙을 다시 쓴다.
+ *
+ * 왜 여기에 있나. 2026-12-21(W52)에 검수자가 네 자리를 잡았다 — 관형어를 그 꾸밈을
+ * 받는 말에서 갈라 놓은 곳이다(「이전보다 높은 / 전문성과」·「이에 필요한 / 인력과」).
+ * `chunk.mjs` 의 forbidden() 이 막는 바로 그 자리인데, 초안 검사에는 그 규칙이 없어
+ * 「결함 0」으로 통과했다. 집필 에이전트가 chunk.mjs 초안을 손으로 손질하다 경계를
+ * 옮기면 아무도 못 보게 된다 — 그래서 손질한 결과를 같은 잣대로 다시 잰다.
+ *
+ * 조각을 한 줄로 이어 붙여 어절 경계를 되살린 뒤, 조각이 끝나는 자리마다 묻는다. */
+function badCuts(a) {
+  const out = [];
+  for (const lv of LEVELS) {
+    const b = a.levels && a.levels[lv];
+    if (!b) continue;
+    (b.paragraphs || []).forEach((p, pi) => {
+      if (!Array.isArray(p) || p.length < 2) return;
+      const text = p.join('');
+      /* 어절 배열: 뒤에 붙은 공백까지 살려 두어야 forbidden() 의 띄어쓰기 검사가 산다 */
+      const ws = text.match(/\S+\s*/g) || [];
+      let at = 0;                       /* 지금까지 센 어절 수 */
+      p.slice(0, -1).forEach((c, ci) => {
+        at += (c.match(/\S+/g) || []).length;
+        const why = forbidden(ws, at - 1);
+        /* 「마지막 어절 뒤」는 문단 끝이라 여기서는 나오지 않고,
+           「원문에 띄어쓰기가 없다」는 조각이 어절 가운데를 가른 것이라 따로 본다 */
+        if (why && why !== '마지막 어절 뒤') {
+          out.push(`${a.id}/${lv}: ${pi + 1}문단 ${ci + 1}번째 조각 뒤에서 끊으면 안 된다 — ${why}\n        …${c.trim()} / ${String(p[ci + 1]).trim()}…`);
+        }
+      });
+    });
+  }
+  return out;
+}
 
 const args = process.argv.slice(2);
 const wantNumbers = args.includes('--numbers');
@@ -73,9 +108,11 @@ for (const f of files) {
   }
   const clash = hanjaClash(a, CORPUS);
   clash.forEach((m) => console.log('  X', m));
+  const cuts = badCuts(a);
+  cuts.forEach((m) => console.log('  X', m));
   warns.forEach((w) => console.log('  WARN:', w));
   errors.forEach((e) => console.log('  X', e));
-  bad += errors.length + clash.length;
+  bad += errors.length + clash.length + cuts.length;
   if (wantNumbers) {
     console.log('  — 숫자가 든 문장 (출처 문장과 뜻까지 맞는지 본다)');
     numbers(a).forEach((l) => console.log(l));
