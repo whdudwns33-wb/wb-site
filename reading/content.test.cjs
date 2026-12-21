@@ -203,6 +203,41 @@ db.articles.forEach(a => {
     E(`${a.id}: 출처 "${s.title.trim()}" 가 기관 홈페이지·목록 페이지입니다 — 그 내용이 실린 보도자료·통계 페이지를 링크하세요\n        ${s.url}`);
   });
 });
+
+/* ── 두 지문이 같은 지면을 출처로 쓰면 막는다 ─────────────────
+ * 2026-12-21(W52)에 「직지심체요절」을 새로 쓰려다, 이미 2026-08-31 에 발행한
+ * `jikji-type` 이 **같은 지면**을 출처로 쓰고 있다는 것을 검수자가 잡았다.
+ * 주소 문자열은 달랐다 — 기존은 `mobile/kc/view.do?levelId=kc_r200370`,
+ * 새 후보는 `front/kc/printViewPopup.do?levelId=kc_r200370` 이다. 같은 지면의
+ * 다른 출입구라 **문자열 비교로는 걸리지 않는다**. 그래서 지면을 가리키는
+ * 식별자(levelId·nttId·b_seq…)로 맞춘다.
+ *
+ * 같은 지면을 두 지문이 쓰는 것이 늘 잘못은 아니다(한 보도자료가 두 소재를 담을 수 있다).
+ * 그래서 경고가 아니라 **오류**로 두되, 일부러 그렇게 한 짝은 아래 목록에 적어 면제한다.
+ * 적지 않고 겹치면 「같은 소재를 두 번 쓰는 중」일 가능성이 훨씬 높다. */
+const SAME_SOURCE_OK = new Set([
+  /* '지문A|지문B' 꼴로 적는다 (id 를 사전순으로). 지금은 비어 있다. */
+]);
+const pageKey = (u) => {
+  const m = String(u || '').match(/(levelId|nttId|b_seq|bbs_idx|arcId|newsItemId|contents_id|boardId|newsId|b_idx|news_seq)=([A-Za-z0-9_-]+)/gi);
+  return m ? m.map((x) => x.toLowerCase()).sort().join('&') : String(u || '').replace(/[?&]$/, '');
+};
+const byPage = new Map();
+db.articles.forEach((a) => {
+  (a.sources || []).forEach((s) => {
+    const k = pageKey(s.url);
+    if (!k) return;
+    if (!byPage.has(k)) byPage.set(k, []);
+    const seen = byPage.get(k);
+    if (!seen.includes(a.id)) seen.push(a.id);
+  });
+});
+for (const [k, who] of byPage) {
+  if (who.length < 2) continue;
+  const pair = [...who].sort().join('|');
+  if (SAME_SOURCE_OK.has(pair)) continue;
+  E(`지문 ${who.join(' · ')} 가 같은 지면을 출처로 씁니다 (${k})\n        같은 소재를 두 번 쓰는 것이 아닌지 보고, 일부러라면 content.test.cjs 의 SAME_SOURCE_OK 에 "${pair}" 를 적으세요`);
+}
 if (oldIndexSrc) W(`규칙 이전 지문 ${SRC_GRANDFATHER.size}편에 홈페이지·목록 출처 ${oldIndexSrc}개 남아 있음 (새 지문에는 금지)`);
 
 /* ── 같은 한자는 어디서나 같은 훈음으로 ─────────────────────
