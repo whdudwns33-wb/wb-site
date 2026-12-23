@@ -63,6 +63,7 @@ test('학생 정보의 출결 달력은 월 이동과 출석·지각·결석·�
   assert.equal(api.studentAttendanceMonthShift('2026-12', 1), '2027-01');
   const rendered = api.studentAttendanceCalendarHtml({
     studentId: '12345678',
+    closureDays: ['2026-09-04'],
     attendance: [
       { date: '2026-09-04', status: 'P', taskId: 'lesson-a' },
       { date: '2026-09-04', status: 'A', taskId: 'lesson-b' },
@@ -73,6 +74,7 @@ test('학생 정보의 출결 달력은 월 이동과 출석·지각·결석·�
   }, '2026-09');
 
   assert.match(rendered, /2026년 9월 출결/);
+  assert.match(rendered, /2026-09-04 출석, 결석 · 학원 휴강/);
   assert.match(rendered, /has-mixed is-today/);
   assert.equal((rendered.match(/student-attendance-mark is-present/g) || []).length >= 2, true);
   for (const state of ['is-present', 'is-late', 'is-absent', 'is-early']) assert.match(rendered, new RegExp(state));
@@ -102,6 +104,7 @@ test('출결 응답 전에 같은 학생 팝업이 열려도 명단과 팝업을
   let selected = list;
   const load = require('node:vm').runInNewContext('(' + block('async function loadStudentAttendance(', 'function rosterStudentLessonsHtml(student)').trim() + ')', {
     studentAttendancePanelFor: () => selected, studentAttendanceRequestSerial: 0,
+    loadAcademyClosures: async () => {}, academyClosureDays: new Set(['2026-12-25']),
     sync: { auth: () => true, post: () => new Promise(resolve => pending.push(resolve)) },
     SYNC_APP: 'test', esc: escapeHtml, applyStudentCycleSummary() {}, studentAttendanceCalendarHtml: result => result.label
   });
