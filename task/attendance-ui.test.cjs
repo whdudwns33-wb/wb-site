@@ -100,6 +100,7 @@ test('attendance reset preserves lesson notes and progress, and requires confirm
         ATT_LABEL:{P:['출석'],L:['지각'],A:['결석'],E:['조퇴']},
         makeupCreateKey:(id,date)=>id+'|'+date,makeupAttendanceReconcileStates:new Map(),
         sessionPackAttendanceState:()=>null,confirm:()=>{confirmations++;return accepted;},
+        academyClosureDays:new Set(), cursor:'2026-11-05',
         getCheck:(id,date)=>state.checks[id+'|'+date],isMakeupLessonTask:()=>true,
         reconcileMakeupAfterAttendanceCorrection:(...args)=>reconciled.push(args),
         settleSync:async()=>{},makeupCreateStates:new Map(),toast:()=>{},render:()=>{}

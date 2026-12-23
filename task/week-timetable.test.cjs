@@ -25,7 +25,7 @@ assert.ok(page.includes('WBWeekTimetable.render'));
 assert.ok(page.includes("if (session.isAdmin) { weekPlannerAll"));
 console.log('week timetable: ordering, duplicates, teacher isolation, colors, escaping and integration OK');
 const vm = require('node:vm');
-const context = {WBWeekTimetable:core, session:{isAdmin:false}, sync:{personVerified:false,peerLessonRead:false}, cursor:days[0],
+const context = {academyClosureDays:new Set(), WBWeekTimetable:core, session:{isAdmin:false}, sync:{personVerified:false,peerLessonRead:false}, cursor:days[0],
   currentStaff:()=>({id:'staff-a',name:'가상교사'}), mondayOf:()=>days[0],
   addDays:(_,i)=>days[i], today:()=>days[0], esc:v=>core.render ? String(v) : '',
   staffSwitcher:()=>'<div>직원 선택</div>', todayStaffList:()=>[{id:'staff-a',name:'가상교사'},{id:'staff-b',name:'다른교사'}],
@@ -66,3 +66,7 @@ assert.ok(weekendHtml.includes('is-weekend-only'));
 assert.equal(vm.runInContext('weekPlannerDates(cursor).length',context),2);
 context.session.isAdmin=true;
 assert.equal(vm.runInContext('weekPlannerDates(cursor).length',context),7);
+
+const closedWeek = core.render(entries, days, 'staff-a', days[0], new Set([days[0]]));
+assert.match(closedWeek, /10\/19<br>학원 휴강/);
+assert.doesNotMatch(closedWeek, /10\/25<br>학원 휴강/);

@@ -1448,7 +1448,7 @@
 <script src="./lesson-progress-core.js?v=2026-12-18.1"></script>
 <script src="./task-push-client.js?v=2026-12-18.1"></script>
 <script src="./schedule-board-core.js?v=2026-12-18.1"></script>
-<script src="./week-timetable.js?v=2026-12-18.1&patch=weekend-20261028"></script>
+<script src="./week-timetable.js?v=2026-12-18.1&patch=academy-closure-20261223"></script>
 <script src="./asset-core.js?v=2026-12-18.1"></script>
 <script src="./qr-core.js?v=2026-12-18.1"></script>
 <script src="./acaflow-import-core.js?v=2026-12-18.1"></script>
@@ -4510,6 +4510,56 @@ async function loadOperationsSnapshot() {
     if (['schedule','roster'].includes(route)) render();
   }
 }
+let academyClosureAuth = '';
+let academyClosureDays = new Set();
+let academyClosureLoad = null;
+let academyClosureReady = false;
+let academyClosureError = false;
+
+function loadAcademyClosures(auth) {
+  const scope = auth ? JSON.stringify(auth) : '';
+  if (scope !== academyClosureAuth) {
+    academyClosureAuth = scope;
+    academyClosureDays = new Set();
+    academyClosureLoad = null;
+    academyClosureReady = academyClosureError = false;
+  }
+  if (!auth || academyClosureReady || academyClosureError) return academyClosureLoad;
+  if (!academyClosureLoad) academyClosureLoad = sync.post('/academy-closures', {
+    app: SYNC_APP, auth, action: 'list'
+  }).then(result => {
+    if (scope !== academyClosureAuth) return;
+    academyClosureDays = new Set(result.days);
+    academyClosureReady = true;
+    render();
+  }).catch(() => {
+    if (scope !== academyClosureAuth) return;
+    academyClosureError = true;
+    render();
+  });
+  return academyClosureLoad;
+}
+
+async function saveAcademyClosure(button) {
+  const auth = sync.auth();
+  const day = document.querySelector('[data-academy-closure-date]')?.value;
+  if (!session.isAdmin || !auth || !day || !academyClosureReady) return;
+  const closed = !academyClosureDays.has(day);
+  if (!confirm(day + (closed ? ' 전체 수업을 휴강으로 표시할까요?' : ' 전체 휴강을 해제할까요?'))) return;
+  button.disabled = true;
+  try {
+    await sync.post('/academy-closures', {app: SYNC_APP, auth, action: 'set', day, closed});
+    if (JSON.stringify(sync.auth()) !== JSON.stringify(auth)) return;
+    if (closed) academyClosureDays.add(day); else academyClosureDays.delete(day);
+    render();
+    toast(closed ? '학원 휴강을 저장했습니다' : '학원 휴강을 해제했습니다');
+  } catch (error) {
+    toast(error.message || '학원 휴강을 저장하지 못했습니다');
+  } finally {
+    button.disabled = false;
+  }
+}
+
 function render() {
   // 외부 조회가 출결 객체를 직접 갱신한 경우에도 이번 화면은 최신 기록으로 만든다.
   previousTaskMemos.checkIndex = null;
@@ -4540,6 +4590,7 @@ function render() {
     return;
   }
   if (!session.isStaffLink && !session.isAdmin) { replaceView(v, viewLock()); return; }
+  loadAcademyClosures(sync.auth());
 
   if (pendingAdd) {
     if (session.isStaffLink && !session.isAdmin) { pendingAdd = null; toast('지시서 등록은 관리자 화면에서만 됩니다'); }
@@ -6581,7 +6632,7 @@ function viewToday() {
   }
 
   const counts = { todo: 0, doing: 0, done: 0, blocked: 0 };
-  h += quickAttendanceHtml(me.id, cursor);
+  h += academyClosureDays.has(cursor) ? '<div class="card alert"><b>학원 휴강</b></div>' : quickAttendanceHtml(me.id, cursor);
   list.forEach(t => counts[teacherTaskCardStatus(t, cursor)]++);
 
   h += '<div class="card"><div class="prog">' +
@@ -14044,7 +14095,7 @@ function viewWeek() {
     if (peerWeek.loading) return h + '<div class="card">수업 기록을 불러오는 중입니다.</div>';
     if (peerWeek.error) return h + '<div class="card">' + esc(peerWeek.error) + '</div>';
     const visible = peerWeek.entries.filter(entry => days.includes(entry.date));
-    return h + WBWeekTimetable.render(visible,days,peerWeek.target,today()) + peerWeekProgress(visible);
+    return h + WBWeekTimetable.render(visible,days,peerWeek.target,today(),academyClosureDays) + peerWeekProgress(visible);
   }
   if (peerEnabled && peerWeek.error) h += '<div class="hint">' + esc(peerWeek.error) + '</div>';
   ensureWeekendVisitScheduleDates(days, all ? '' : me.id);
@@ -14056,7 +14107,7 @@ function viewWeek() {
     }));
     const issues = weekly.issues.filter(issue => issue.staffId === staff.id && issue.dates.some(date => days.includes(date)));
     const title = esc(staff.name) + ' 선생님 · ' + entries.length + '건';
-    const body = WBWeekTimetable.render(entries,days,staff.id,today()) + (issues.length ? '<div class="hint">시간 확인 필요: ' + issues.map(issue => esc(issue.studentName + ' · ' + issue.message)).join(' / ') + '</div>' : '');
+    const body = WBWeekTimetable.render(entries,days,staff.id,today(),academyClosureDays) + (issues.length ? '<div class="hint">시간 확인 필요: ' + issues.map(issue => esc(issue.studentName + ' · ' + issue.message)).join(' / ') + '</div>' : '');
     h += all ? '<details class="card week-time-teacher" data-persist-key="week-time-' + esc(staff.id) + '"><summary>' + title + '</summary>' + body + '</details>' : '<section class="card"><div class="card-title mb14">' + title + '</div>' + body + '</section>';
   });
   return h;
@@ -15163,6 +15214,13 @@ function viewSchedule() {
     '<button class="navbtn" data-act="day" data-n="-' + navStep + '" aria-label="이전 ' + navUnit + '">‹</button>' +
     '<div class="d">' + esc(navTitle) + (navRel ? '<em>' + esc(navRel) + '</em>' : '') + '</div>' +
     '<button class="navbtn" data-act="day" data-n="' + navStep + '" aria-label="다음 ' + navUnit + '">›</button></div>' + scheduleToolbarHtml();
+  if (academyClosureDays.has(cursor)) h += '<div class="card alert"><b>학원 휴강</b></div>';
+  if (session.isAdmin) h += '<section class="card"><b>날짜별 전체 휴강</b>' +
+    (academyClosureError ? '<p>휴강일을 불러오지 못했습니다.</p><button class="btn" data-act="academyclosureretry">다시 시도</button>' :
+      '<label class="field">적용 날짜<input aria-label="전체 휴강 날짜" class="in" type="date" data-academy-closure-date value="' +
+      esc(cursor) + '"></label><button class="btn" data-act="academyclosuresave"' + (academyClosureReady ? '' : ' disabled') +
+      '>휴강 설정 · 해제</button><p class="small">등록된 휴강일: ' + esc([...academyClosureDays].sort().join(', ') || '없음') + '</p>') + '</section>';
+
 
   h += lessonHandoffManagerHtml(cursor);
 
@@ -20965,6 +21023,7 @@ function studentAttendanceCalendarHtml(result, month) {
   const rows = (Array.isArray(result && result.attendance) ? result.attendance : []).filter(row =>
     row && /^\d{4}-\d{2}-\d{2}$/.test(String(row.date || '')) && String(row.date).slice(0, 7) === month && STUDENT_ATTENDANCE_STATUS[row.status]
   ).slice().sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.taskId || '').localeCompare(String(b.taskId || '')));
+  const closures = new Set((result.closureDays || []).filter(day => day.startsWith(month + '-')));
   const byDate = new Map();
   rows.forEach(row => {
     const date = String(row.date);
@@ -20978,8 +21037,9 @@ function studentAttendanceCalendarHtml(result, month) {
     const statuses = [...new Set(dayRows.map(row => row.status))];
     const stateClass = statuses.length > 1 ? ' has-mixed' : statuses.length === 1 ? ' has-' + STUDENT_ATTENDANCE_STATUS[statuses[0]].cls : '';
     const aria = dayRows.length ? date + ' ' + dayRows.map(row => STUDENT_ATTENDANCE_STATUS[row.status].label).join(', ') : date + ' 출결 기록 없음';
-    cells.push('<div class="student-attendance-day' + stateClass + (date === today() ? ' is-today' : '') + '" aria-label="' + esc(aria) + '">' +
+    cells.push('<div class="student-attendance-day' + stateClass + (date === today() ? ' is-today' : '') + '" aria-label="' + esc(aria + (closures.has(date) ? ' · 학원 휴강' : '')) + '">' +
       '<span class="student-attendance-day-number">' + day + '</span>' +
+      (closures.has(date) ? '<span class="small">학원 휴강</span>' : '') +
       (dayRows.length ? '<span class="student-attendance-marks" aria-hidden="true">' + dayRows.map(row =>
         '<i class="student-attendance-mark is-' + STUDENT_ATTENDANCE_STATUS[row.status].cls + '"></i>').join('') + '</span>' : '') + '</div>');
   }
@@ -21041,10 +21101,12 @@ async function loadStudentAttendance(studentId, month, panel = studentAttendance
     const result = await sync.post('/student-attendance', {
       app: SYNC_APP, auth: auth, action: 'get', studentId: String(studentId), month: selectedMonth
     });
+    await loadAcademyClosures(auth);
     // 같은 학생의 팝업이 열려도 응답은 요청을 시작한 패널에만 표시한다.
     const current = panel;
     if (!current.isConnected || current.dataset.requestId !== requestId || String(result && result.studentId || '') !== String(studentId)) return false;
     applyStudentCycleSummary(current, result);
+    result.closureDays = [...academyClosureDays];
     current.innerHTML = studentAttendanceCalendarHtml(result, selectedMonth);
     current.dataset.loaded = 'true';
     return true;
@@ -25688,7 +25750,10 @@ document.addEventListener('click', async ev => {
     }
     case 'sessionattcorrect': await openSessionAttendanceCorrection(task(), date); break;
     case 'sessionattcorrectsave': await saveSessionAttendanceCorrection(el); break;
+    case 'academyclosuresave': await saveAcademyClosure(el); break;
+    case 'academyclosureretry': academyClosureError = false; loadAcademyClosures(sync.auth()); break;
     case 'latt': {
+      if (academyClosureDays.has(cursor) || academyClosureDays.has(date)) { toast('학원 휴강일입니다'); break; }
       const t = task(); if (!t) break;
       const quick = el.dataset.quick === '1';
       if (quick) {

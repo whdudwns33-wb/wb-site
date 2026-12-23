@@ -70,6 +70,7 @@
  *   auth = { mode:'person', id, token }         → 본인 범위(task allowlist 관리 담당은 전체)
  */
 
+import { handleTaskAcademyClosures } from './task-academy-closures.js';
 import { handleLessonCreate, handleLessonCreateBatch } from './lesson-create.js';
 import { handleLessonAssignmentRequest, handleLessonAssignmentReview } from './lesson-assignment-request.js';
 import { handleDirectorReportSend } from './director-report-send.js';
@@ -3892,6 +3893,10 @@ export default {
       if (url.pathname === '/session-attendance-correction') {
         const auth = await resolveAuth(env, app, body.auth);
         return await handleSessionAttendanceCorrection(env, app, body, okOrigin, auth, json);
+      }
+      if (url.pathname === '/academy-closures') {
+        const auth = await resolveAuth(env, app, body.auth);
+        return await handleTaskAcademyClosures(env, app, body, okOrigin, auth, json);
       }
       if (url.pathname === '/student-attendance') {
         const auth = await resolveAuth(env, app, body.auth);
