@@ -64,10 +64,10 @@ function joinRows(rows) {
 
 /* 읽기 순서 스트림: 쪽마다 좌단 전체(y↑) → 우단 전체(y↑).
    y로 훑으면 지문·문항 순서가 뒤엉킨다(spans-util splitColumns 주석 참조). */
-function readStream(pages, sizes, mockProblems) {
+function readStream(pages, sizes, mockProblems, grammarProblems) {
   const out = [];
   pages.forEach((page) => {
-    const top = mockProblems && page.no === 1 ? U.MOCK_COVER_END : U.HEAD_BAND;
+    const top = page.no === 1 ? (grammarProblems ? U.MAST_BAND : mockProblems ? U.MOCK_COVER_END : U.HEAD_BAND) : U.HEAD_BAND;
     const cols = U.splitColumns(page, { top });
     ['L', 'R'].forEach((col, ci) => {
       const rows = cols[ci].slice().sort((a, b) => a.y - b.y).map((line) => ({
@@ -86,8 +86,9 @@ function readStream(pages, sizes, mockProblems) {
         }
         kept.push(row);
       });
-      if (mockProblems) {
-        const images = (page.images || []).filter((im) => im.w >= 14 && im.h >= 14 &&
+      if (mockProblems || grammarProblems) {
+        const images = (page.images || []).filter((im) => (!grammarProblems || U.grammarProblemImage(im)) &&
+          im.w >= 14 && im.h >= 14 &&
           im.y >= top && im.y < U.FOOT_BAND && (im.x >= page.width / 2) === Boolean(ci));
         if (images.length) {
           // 그림이 차지한 구간을 기억해 이 그림을 잃은 지문·문항을 검수로 보낸다.
@@ -103,11 +104,12 @@ function readStream(pages, sizes, mockProblems) {
 
 export function buildDanwon(doc, opts) {
   opts = opts || {};
-  U.restoreChoiceImages(doc);
+  const grammar = U.grammarHeading(doc);
+  U.restoreChoiceImages(doc, grammar);
   const pages = (doc && doc.pages) || [];
   const mock = U.mockHeading(doc);
   const meta = { ...U.headerMeta(doc), ...mock };
-  const sizes = opts.bodySizes || (mock ? [7.8, 8.5, 9] : BODY_SIZES);
+  const sizes = opts.bodySizes || (grammar ? U.GRAMMAR_BODY_SIZES : mock ? [7.8, 8.5, 9] : BODY_SIZES);
   /* 문항 id 의 네임스페이스. zb 번호는 **파일 안에서만** 유일하다 — 단원집중 zb1~23 과
      서술형 공략 zb1~25 가 정면충돌하므로 시리즈 접두(U.itemId)와 이 scope 로 가른다. */
   const scope = String(opts.scope || meta.subUnit || 'u').replace(/[^A-Za-z0-9-]+/g, '-');
@@ -121,7 +123,7 @@ export function buildDanwon(doc, opts) {
   /* ── 앞뒤 절 가르기 ──
      '마지막으로 문항 번호가 찍힌 쪽 다음부터 해설'. 쪽 수가 달라져도 산다(실측 문제 7 · 해설 3). */
   let lastProblem = -1;
-  pages.forEach((p, i) => { if (U.itemMarkers(p.lines).length) lastProblem = i; });
+  pages.forEach((p, i) => { if (U.itemMarkers(p.lines, grammar).length) lastProblem = i; });
   const firstSolution = mock ? pages.findIndex((p, i) => i > lastProblem &&
     U.splitColumns(p).some((lines) => U.solutionEntries(lines).length)) : -1;
   const boundary = firstSolution >= 0 ? firstSolution : lastProblem + 1;
@@ -129,10 +131,10 @@ export function buildDanwon(doc, opts) {
   const solutionPages = opts.solutions ? [] : pages.slice(boundary);
 
   /* ── 문항쪽 스트림에 표지 달기 ── */
-  const ps = readStream(problemPages, sizes, mock);
+  const ps = readStream(problemPages, sizes, mock, grammar);
   ps.forEach((row, i) => {
     const one = [{ y: row.y, spans: row.spans }];
-    const m = U.itemMarkers(one);
+    const m = U.itemMarkers(one, grammar);
     if (m.length) row.itemNo = m[0].no;
     const next = ps[i + 1];
     const lines = next && next.page === row.page && next.col === row.col ? [row, next] : [row];
@@ -180,7 +182,7 @@ export function buildDanwon(doc, opts) {
       const label = r.text.match(/^\s*(\([가-하]\))\s*/);
       if (label) { cur = { label: label[1], rows: [], page: r.page }; blocks.push(cur); }
       if (!cur) { cur = { label: '', rows: [], page: r.page }; blocks.push(cur); }
-      const isAuthor = !mock && body.length === 1 &&
+      const isAuthor = !mock && !grammar && body.length === 1 &&
         (body[0].x - (leftOf[r.page + r.col] || 0)) >= AUTHOR_DX && body[0].w < AUTHOR_W;
       cur.rows.push({ text: label ? r.text.slice(label[0].length) : r.text,
         isAuthor: !label && isAuthor, page: r.page,
@@ -222,11 +224,11 @@ export function buildDanwon(doc, opts) {
     let end = i + 1;
     while (end < ps.length && !isEvent(ps[end])) end += 1;
     const rows = ps.slice(i, end);
-    const parsed = U.parseChoiceRows(rows);
+    const parsed = U.parseChoiceRows(rows, grammar);
     /* 공용 보기는 독립 문항이 시작되면 끝난다. 단원 끝까지 같은 보기를 물려주면
        새로 시작한 문법 문항이 관련 없는 지문에 묶인다. */
     if (curSet?.sharedBogi && (parsed.bogi || !/<\s*보기\s*>|윗글|이\s*글|[㉠-㉭]/.test(parsed.stem))) curSet = null;
-    if (mock && curSet && blocks.at(-1)?.set === curSet &&
+    if ((mock || grammar) && curSet && blocks.at(-1)?.set === curSet &&
         !/윗\s*글|위\s*(?:글|자료|대화|토의|토론|광고|그림|기사|연설)|이\s*(?:글|시|자료|대화|토의|토론|광고|그림|기사|연설)|지문|\([가-하]\)|[㉠-㉭]/.test(parsed.stem)) curSet = null;
     blocks.push({ no: row.itemNo, set: curSet, page: row.page, col: row.col, parsed, hasImage: rows.some((r) => r.image) });
   });
@@ -241,14 +243,18 @@ export function buildDanwon(doc, opts) {
     else if (/^(오답\s*point|1등급\s*공략\s*Tip)$/.test(label)) row.text = '[해설] ' + row.text;
   });
   const entryAt = {};
-  solutionPages.forEach((page) => {
+  if (!grammar) solutionPages.forEach((page) => {
     U.splitColumns(page).forEach((lines, ci) => {
       U.solutionEntries(lines).forEach((e) => { entryAt[page.no + (ci ? 'R' : 'L') + ':' + e.y] = e.no; });
     });
   });
   const solutions = { ...(opts.solutions || {}) };
   const solOrder = Object.keys(solutions);
-  ss.forEach((row, i) => {
+  if (grammar) U.grammarSolutions(ss).forEach(({ no, ...sol }) => {
+    solOrder.push(no);
+    solutions[no] = sol;
+  });
+  else ss.forEach((row, i) => {
     const no = entryAt[row.page + row.col + ':' + row.y];
     if (no == null) return;
     let end = i + 1;
@@ -283,8 +289,12 @@ export function buildDanwon(doc, opts) {
   const setOf = {};        // regions.no → {setId, workId(단독일 때만)}
   regions.forEach((g) => {
     const setId = 's-dj-' + scope + '-' + pad2(g.no);
-    const refs = g.works.map((w) => ({ label: w.label, workId: workIds[w.title] || '', kind: w.prose ? 'excerpt' : 'full',
-      ...(w.prose ? { text: { paragraphs: w.paragraphs } } : {}) }));
+    const refs = g.works.map((w) => {
+      if (opts.grammarWorkId) return { label: w.label, workId: opts.grammarWorkId, kind: 'excerpt',
+        text: { paragraphs: w.prose ? w.paragraphs : w.lines } };
+      return { label: w.label, workId: workIds[w.title] || '', kind: w.prose ? 'excerpt' : 'full',
+        ...(w.prose ? { text: { paragraphs: w.paragraphs } } : {}) };
+    });
     const marks = [];
     g.works.forEach((w) => {
       w.lines.forEach((ln) => {
@@ -308,7 +318,7 @@ export function buildDanwon(doc, opts) {
     setOf[g.no].setId = setId;
     if (refs.length && refs.every((r) => r.workId)) {
       const s = { setId, works: refs };
-      if (marks.length) s.marks = marks.map((m) => ({ symbol: m.symbol, workId: m.workId, anchorText: m.anchorText }));
+      if (marks.length && !grammar) s.marks = marks.map((m) => ({ symbol: m.symbol, workId: m.workId, anchorText: m.anchorText }));
       sets.push(s);
       if (refs.length === 1) setOf[g.no].workId = refs[0].workId;
     } else {

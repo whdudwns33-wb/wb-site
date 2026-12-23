@@ -69,7 +69,7 @@ export function joinSpans(spans) {
 
 /* 문제지·풀이 전략이 같은 선지 분할 규칙을 쓴다. */
 const CHOICE_SYMBOLS = ['①', '②', '③', '④', '⑤'];
-export function parseChoiceRows(input) {
+export function parseChoiceRows(input, grammar) {
   /* 두 선지가 한 줄에 실리기도 한다. 다음 번호가 줄 첫머리 또는 공백 뒤에 있을 때만
      나누고, 단·쪽을 넘는 이어지는 줄도 같은 문항 스트림에서 읽는다. */
   const rows = [];
@@ -97,10 +97,19 @@ export function parseChoiceRows(input) {
       chIdx.push(i); want += 1;
     }
   });
-  const stemEnd = bogiAt >= 0 ? bogiAt : (firstChoice >= 0 ? firstChoice : rows.length);
+  const choiceAt = firstChoice >= 0 ? firstChoice : rows.length;
+  let stemEnd = bogiAt >= 0 ? bogiAt : choiceAt;
+  let bogiStart = bogiAt >= 0 ? bogiAt + 1 : choiceAt;
+  if (grammar) {
+    // 문법 문제는 <보기> 제목 없이 발문 다음 줄의 예문·대화·자료를 제시하기도 한다.
+    const questionEnd = rows.slice(0, stemEnd).findIndex((r) => /\?\s*(?:\(단,.*\))?\s*$/.test(r.text));
+    if (questionEnd >= 0 && joinChoiceRows(rows.slice(questionEnd + 1, stemEnd))) {
+      stemEnd = questionEnd + 1;
+      bogiStart = stemEnd;
+    }
+  }
   const stem = joinChoiceRows(rows.slice(0, stemEnd));
-  const bogi = bogiAt >= 0
-    ? joinChoiceRows(rows.slice(bogiAt + 1, firstChoice >= 0 ? firstChoice : rows.length)) : '';
+  const bogi = joinChoiceRows(rows.slice(bogiStart, choiceAt));
   const choices = chIdx.map((at, k) => ({
     no: k + 1,
     text: joinChoiceRows(rows.slice(at, chIdx[k + 1] == null ? rows.length : chIdx[k + 1]))
@@ -205,7 +214,7 @@ export function colorTally(doc) {
 /* 선지 번호가 그림인 PDF도 외부 OCR 없이 읽는다. 서로 다른 작은 그림 다섯 개가
    문항 두 개 이상에서 같은 순서로 반복될 때만 ①~⑤로 확정한다. 한 문항만 있거나
    순서가 충돌하면 그림을 추측하지 않아 해당 상품은 미지원/검수로 남는다. */
-export function restoreChoiceImages(doc) {
+export function restoreChoiceImages(doc, grammar = grammarHeading(doc)) {
   if (doc.imageChoicesRestored) return doc;
   doc.imageChoicesRestored = true;
   const groups = [];
@@ -224,11 +233,12 @@ export function restoreChoiceImages(doc) {
       row.spans.sort((a, b) => a.x - b.x);
     }
     for (const col of splitColumns(p)) {
-      const examples = new Set(exampleStarts(col).map((e) => e.y));
+      const examples = new Set(grammar ? [] : exampleStarts(col).map((e) => e.y));
       for (const row of col.sort((a, b) => a.y - b.y)) {
-      if (itemMarkers([row]).length || examples.has(row.y)) { group = []; groups.push(group); }
-      if (passageStarts([row]).length || solutionEntries([row]).length) group = null;
-      if (group) group.push(...row.spans.filter((s) => s.imageDigest));
+        if (itemMarkers([row], grammar).length || examples.has(row.y)) { group = []; groups.push(group); }
+        const grammarKey = grammar && row.spans.some((s) => /^\[정답\]/.test(s.text.trim()));
+        if (grammarKey || passageStarts([row]).length || solutionEntries([row]).length) group = null;
+        if (group) group.push(...row.spans.filter((s) => s.imageDigest));
       }
     }
   }
@@ -252,6 +262,9 @@ export function restoreChoiceImages(doc) {
 }
 
 export function detectSeries(doc) {
+  const grammar = grammarHeading(doc);
+  if (grammar) return { series: grammar, extractor: grammar === 'grammarNote' ? null : 'danwon',
+    by: 'grammar-heading', confident: true };
   const text = plainText(doc).replace(/[\x00-\x1f]/g, ' ');
   if (mockHeading(doc) && (doc.pages || []).some((p) => itemMarkers(p.lines).length) &&
       /\[정답\]/.test(text) && /\[해설\]/.test(text)) {
@@ -301,7 +314,27 @@ export const SERIES_LABEL = {
   concept: '개념완성', typical: '대표유형',
   concept1: '개념완성 step1.이해전략', concept2: '개념완성 step2.풀이전략',
   mock: 'Final모의고사',
+  grammarNote: '개념노트', grammarBasic: '기본문제', grammarAdvanced: '발전문제',
 };
+
+const GRAMMAR_MARKERS = { grammarBasic: '#7ed87a', grammarAdvanced: '#8e75d0' };
+export const GRAMMAR_BODY_SIZES = [7.8, 8.4, 9, 9.1, 9.2];
+
+export function grammarHeading(doc) {
+  const pages = doc.pages || [];
+  const headers = pages.flatMap((p) => p.lines.filter((l) => l.y < HEAD_BAND)
+    .map((l) => joinSpans(l.spans).trim()));
+  if (headers.some((t) => /^\[개념노트\]/.test(t))) return 'grammarNote';
+  return Object.keys(GRAMMAR_MARKERS).find((series) =>
+    headers.some((t) => t.startsWith('[' + SERIES_LABEL[series] + ']')) &&
+    pages.some((p) => itemMarkers(p.lines, series).length)) || null;
+}
+
+export function grammarProblemImage(image) {
+  // 두 난도의 반복 구분 배너는 문항이 바뀌는 자리에 찍히는 판면 장식이다.
+  return !((image.w === 62.6 && image.h === 20.6) ||
+    (image.w === 83.3 && image.h === 21.1));
+}
 
 /* ── 안 보이지만 정답이 아닌 글자 ──
    이게 실제 거름망이다. 앞뒤 쪽 좌표 대조는 실측 매칭률 2.8%로 **사실상 작동하지 않았다**
@@ -419,13 +452,14 @@ export function mastheadHalves(doc) {
 
 /* ── 문제집 계열 마커 ── */
 
-/* 문항 번호 'N.' — #191919, 단원 문제지 13.7pt·Final모의고사 13.8pt. */
-export function itemMarkers(lines) {
+/* 문항 번호 'N.' — 단원·모의고사에서는 검정, 문법에서는 난도별 색. */
+export function itemMarkers(lines, grammar) {
   const out = [];
   for (const l of lines) {
     for (const s of l.spans) {
       const t = (s.text || '').trim();
-      if (s.color === '#191919' && (s.size === 13.7 || s.size === 13.8) && /^\d{1,3}\.$/.test(t)) {
+      if (s.color === (GRAMMAR_MARKERS[grammar] || '#191919') &&
+          (s.size === 13.7 || s.size === 13.8) && /^\d{1,3}\.$/.test(t)) {
         out.push({ no: parseInt(t, 10), x: s.x, y: l.y });
       }
     }
@@ -476,6 +510,21 @@ export function solutionEntries(lines) {
     }
   }
   return out;
+}
+
+export function grammarSolutions(rows) {
+  // 번호와 [정답]이 한 줄에 있거나 다음 단·쪽에서 이어진다. 쪽이 아닌 읽기 스트림으로 자른다.
+  const starts = [];
+  rows.forEach((r, i) => {
+    const marker = r.spans.find((s) => s.size === 9.1 && s.color === '#000000' && /^\d{1,3}\)$/.test(s.text.trim()));
+    if (marker) starts.push({ i, no: parseInt(marker.text, 10) });
+  });
+  return starts.flatMap(({ i, no }, k) => {
+    const raw = stripChrome(rows.slice(i, starts[k + 1]?.i ?? rows.length).map((r) => r.text).join(''));
+    const m = raw.match(/^\d{1,3}\)\s*\[정답\]\s*([①-⑤](?:\s*[,·]\s*[①-⑤])*)\s*([\s\S]*?)\[해설\]\s*([\s\S]*)$/);
+    if (!m) return [];
+    return [{ no, raw, answer: m[1], body: [m[2].trim(), m[3]].filter(Boolean).join(' ') }];
+  });
 }
 
 /* 지문 세트의 시작 '※ 다음 글을 읽고' 와 그 안의 (가)(나) 라벨 */
