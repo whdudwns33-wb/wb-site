@@ -56,12 +56,15 @@ export async function routineWeek(request, env, now = Date.now()) {
       query("SELECT id,data FROM staff WHERE app=?"),
       query("SELECT owner,data FROM tasks WHERE app=? AND (json_extract(data,'$.title') LIKE '[수업]%' OR json_extract(data,'$.title') LIKE '[컨설팅]%')"),
       query("SELECT case_id,student_id,confirmed_staff_id,confirmed_start_at,confirmed_end_at,status FROM makeup_cases WHERE app=? AND substr(confirmed_start_at,1,10) BETWEEN ? AND ?",from,to),
-      query("SELECT staff_id,lesson_task_id,student_id,visit_id,source_date,visit_date,check_in_at,check_out_at,status FROM weekend_actual_visits WHERE app=? AND status<>'cancelled' AND (visit_date BETWEEN ? AND ? OR source_date BETWEEN ? AND ?)",from,to,from,to)
+      query("SELECT staff_id,lesson_task_id,student_id,visit_id,source_date,visit_date,check_in_at,check_out_at,status FROM weekend_actual_visits WHERE app=? AND status<>'cancelled' AND (visit_date BETWEEN ? AND ? OR source_date BETWEEN ? AND ?)",from,to,from,to),
+      // 휴강표에는 app 열이 없다(/academy-closures 와 같은 원본).
+      env.DB.prepare("SELECT day FROM task_academy_closures WHERE closed=1 AND day BETWEEN ? AND ?").bind(from,to)
     ]);
-    const [staff,tasks,cases,visits] = results.map(r=>{
+    const [staff,tasks,cases,visits,closureRows] = results.map(r=>{
       if (!r.success || !Array.isArray(r.results)) throw Error();
       return r.results;
     });
+    const closed = new Set(closureRows.map(r=>r.day));
     const teachers = ids.map(staffId=>{
       const person = staff.find(s=>s.id===staffId);
       if (!person) return {staffId,complete:false};
@@ -83,7 +86,7 @@ export async function routineWeek(request, env, now = Date.now()) {
       if (entries.some(({slot}) => !validRange(slot.startMinute, slot.endMinute))) {
         return {staffId,complete:false};
       }
-      const ranges = entries.map(({date,slot:{startMinute,endMinute}})=>({date,startMinute,endMinute}));
+      const ranges = entries.filter(({date})=>!closed.has(date)).map(({date,slot:{startMinute,endMinute}})=>({date,startMinute,endMinute}));
       return {staffId,complete:true,ranges};
     });
     return reply({ok:true,from,to,asOf:new Date(now).toISOString(),teachers});

@@ -57,3 +57,29 @@ test('실제 스키마의 합성 선생님·수업 → 시간 구간만',async()
   }
   db.close();
 });
+test('학원 휴강일만 빼고 정상일·보강·일요일은 그대로',async()=>{
+  const db=new DatabaseSync(':memory:');
+  db.exec(readFileSync(new URL('./schema.sql',import.meta.url),'utf8'));
+  const DB={prepare(sql){
+    assert.match(sql,/^SELECT /);
+    return {bind:(...args)=>()=>({success:true,results:db.prepare(sql).all(...args)})};
+  },batch:items=>items.map(run=>run())};
+  db.prepare('INSERT INTO staff VALUES(?,?,?,?,1,1)').run('task','a','a','{}');
+  const add=row=>db.prepare('INSERT INTO tasks VALUES(?,?,?,?,1,1)').run('task',row.id,'a',JSON.stringify({staffId:'a',studentId:'s',...row}));
+  add({id:'r',title:'[수업] 합성',scheduleSlots:[{days:[0,1,2,3,4,5],startTime:'16:30',endTime:'18:00'}]});
+  add({id:'m',title:'[수업] 합성 보강',makeupCaseId:'c1',lessonInstanceType:'makeup'});
+  db.prepare(`INSERT INTO makeup_cases(app,case_id,student_id,source_task_id,source_date,source_teacher_id,consumption_group_id,
+    status,revision,confirmed_start_at,confirmed_end_at,confirmed_staff_id,history,created_at,updated_at)
+    VALUES('task','c1','s','r','2026-12-25','a','g1','confirmed',1,'2026-12-26T10:00:00+09:00','2026-12-26T11:00:00+09:00','a','[]',1,1)`).run();
+  const close=db.prepare('INSERT INTO task_academy_closures VALUES(?,?,1,?)');
+  close.run('2026-12-25',1,'synthetic'); close.run('2026-12-24',0,'synthetic'); close.run('2026-12-18',1,'synthetic');
+  const response=await routineWeek(new Request(url,{headers}),{...env,TASK_ROUTINE_STAFF_IDS:'["a"]',DB},Date.parse('2026-12-24T01:00:00Z'));
+  assert.equal(response.status,200);
+  const data=await response.json();
+  assert.deepEqual(Object.keys(data),['ok','from','to','asOf','teachers']);
+  assert.deepEqual([data.from,data.to],['2026-12-21','2026-12-27']);
+  const regular=n=>({date:'2026-12-'+n,startMinute:990,endMinute:1080});
+  assert.deepEqual(data.teachers,[{staffId:'a',complete:true,ranges:[
+    ...[21,22,23,24].map(regular),{date:'2026-12-26',startMinute:600,endMinute:660},regular(27)]}]);
+  db.close();
+});
