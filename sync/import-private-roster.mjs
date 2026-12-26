@@ -272,7 +272,8 @@ async function post(baseUrl, path, body) {
   catch (error) { fail('API_RESPONSE_INVALID'); }
   if (!response.ok || !data || data.ok !== true) {
     const error = new Error('API_REQUEST_FAILED');
-    error.code = 'API_REQUEST_FAILED';
+    error.code = response.status === 409 && data?.code === 'ROSTER_REVISION_CONFLICT'
+      ? 'ROSTER_REVISION_CONFLICT' : 'API_REQUEST_FAILED';
     error.status = response.status;
     throw error;
   }
@@ -321,14 +322,17 @@ async function main() {
   const [rosterSource, textbooksSource] = await Promise.all(args.map(readJson));
   const staff = await loadActiveStaff(baseUrl, auth);
   let existingDocument = null;
+  let expectedUpdatedAt = 0;
   try {
     const existing = await post(baseUrl, '/roster', { app: APP, auth, action: 'get' });
+    if (!Number.isSafeInteger(existing.updatedAt) || existing.updatedAt < 1) fail('ROSTER_REVISION_INVALID');
+    expectedUpdatedAt = existing.updatedAt;
     existingDocument = { roster: existing.roster, bookStudents: existing.bookStudents };
   } catch (error) {
     if (error.status !== 404) throw error;
   }
   const document = buildPrivateRosterDocument({ rosterSource, textbooksSource, staff, existingDocument });
-  await post(baseUrl, '/roster', { app: APP, auth, action: 'replace', document });
+  await post(baseUrl, '/roster', { app: APP, auth, action: 'replace', expectedUpdatedAt, document });
   const saved = await post(baseUrl, '/roster', { app: APP, auth, action: 'get' });
   const verified = verifyPrivateRosterReadback(document, saved);
   console.log(JSON.stringify({

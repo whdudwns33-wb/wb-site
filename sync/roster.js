@@ -1166,6 +1166,12 @@ export async function handleRoster(env, app, body, origin, auth, json) {
 
   if (action === 'replace') {
     if (auth.scope !== 'all') return json({ ok: false, error: '원생 데이터는 원장만 교체할 수 있습니다' }, 403, origin);
+    // 0은 아직 명부가 없는 최초 가져오기에서만 유효하다.
+    const expectedUpdatedAt = body.expectedUpdatedAt;
+    if (!Number.isSafeInteger(expectedUpdatedAt) || expectedUpdatedAt < 0) {
+      return json({ ok: false, code: 'ROSTER_REVISION_REQUIRED',
+        error: '명부 버전이 필요합니다. 최신 가져오기 도구로 다시 조회해 주세요' }, 400, origin);
+    }
     let document;
     try { document = validateRosterDocument(body.document); }
     catch (error) { return json({ ok: false, error: String(error && error.message || error) }, 400, origin); }
@@ -1197,12 +1203,18 @@ export async function handleRoster(env, app, body, origin, auth, json) {
         conflicts: orderConflicts
       }, 409, origin);
     }
-    const updatedAt = Date.now();
+    const updatedAt = Math.max(Date.now(), expectedUpdatedAt + 1);
+    const data = JSON.stringify(document);
     try {
-      await env.DB.prepare(
-        'INSERT INTO private_rosters (app,data,updated_at) VALUES (?,?,?) ' +
-        'ON CONFLICT(app) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at'
-      ).bind(app, JSON.stringify(document), updatedAt).run();
+      const result = expectedUpdatedAt === 0
+        ? await env.DB.prepare('INSERT INTO private_rosters (app,data,updated_at) VALUES (?,?,?) ON CONFLICT(app) DO NOTHING')
+          .bind(app, data, updatedAt).run()
+        : await env.DB.prepare('UPDATE private_rosters SET data=?,updated_at=? WHERE app=? AND updated_at=?')
+          .bind(data, updatedAt, app, expectedUpdatedAt).run();
+      if (Number(result.meta && result.meta.changes || 0) !== 1) {
+        return json({ ok: false, code: 'ROSTER_REVISION_CONFLICT',
+          error: '원생 명단이 변경되었습니다. 최신 명단을 확인한 후 다시 가져와 주세요' }, 409, origin);
+      }
     } catch (error) {
       if (isBoardingLockError(error)) {
         return json({

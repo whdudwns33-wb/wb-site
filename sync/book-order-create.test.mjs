@@ -1261,7 +1261,7 @@ test('pending sealed orders block roster rename/removal through handoff and rele
 
   const removed = roster();
   removed.roster.students = removed.roster.students.filter(student => student.id !== 'student-a');
-  result = await call(db, { auth: admin, action: 'replace', document: removed }, '/roster');
+  result = await call(db, { auth: admin, action: 'replace', expectedUpdatedAt: db.prepare('SELECT updated_at FROM private_rosters WHERE app=?').bind('task').first().updated_at, document: removed }, '/roster');
   assert.equal(result.status, 409);
   assert.equal(result.body.code, 'ACTIVE_BOOK_ORDER_CONFLICT');
   assert.throws(() => db.database.prepare("UPDATE private_rosters SET data=? WHERE app='task'")
