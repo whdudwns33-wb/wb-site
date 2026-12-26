@@ -172,7 +172,8 @@ async function call(db, body, app = 'task', envOverrides = {}) {
 }
 
 async function replace(db, document = documentFixture()) {
-  return call(db, { auth: admin, action: 'replace', document });
+  const existing = db.prepare('SELECT updated_at FROM private_rosters WHERE app=?').bind('task').first();
+  return call(db, { auth: admin, action: 'replace', expectedUpdatedAt: existing?.updated_at ?? 0, document });
 }
 
 test('schema and migration add one private JSON document table without destructive SQL', () => {
@@ -1109,5 +1110,40 @@ test('configured manager personal logins create all subscription types for anoth
     assert.equal(result.status,200,JSON.stringify(result.body));
     assert.equal(result.body.task.staffId,'teacher-a');
     assert.equal(result.body.task.studentId,'student-a');
+  }
+});
+
+
+test('roster import advances the version within the same millisecond and rejects stale writes', async () => {
+  const db = new TestD1(); seedAuth(db);
+  const realNow = Date.now;
+  const fixed = realNow();
+  Date.now = () => fixed;
+  try {
+    const initial = await replace(db);
+    assert.equal(initial.body.updatedAt, fixed);
+    const detail = await call(db, { auth: admin, action: 'student_get', studentId: 'student-a' });
+    const edit = (expectedUpdatedAt, memo) => call(db, { auth: admin, action: 'student_update',
+      expectedUpdatedAt, student: { ...detail.body.student, memo } });
+    const newest = await edit(fixed, 'first edit');
+    assert.equal(newest.body.updatedAt, fixed + 1);
+    const document = documentFixture();
+    document.roster.students[0].memo = 'imported';
+    const importAt = expectedUpdatedAt => call(db, { auth: admin, action: 'replace', expectedUpdatedAt, document });
+    assert.equal((await importAt(undefined)).body.code, 'ROSTER_REVISION_REQUIRED');
+    assert.equal((await importAt(0)).status, 409);
+    assert.equal((await importAt(fixed)).status, 409);
+    assert.equal((await call(db, { auth: admin, action: 'student_get', studentId: 'student-a' })).body.student.memo, 'first edit');
+    const imported = await importAt(newest.body.updatedAt);
+    assert.equal(imported.status, 200);
+    assert.equal(imported.body.updatedAt, fixed + 2);
+    assert.equal((await edit(fixed, 'stale edit')).body.code, 'ROSTER_REVISION_CONFLICT');
+    assert.equal((await importAt(newest.body.updatedAt)).status, 409);
+    const after = await call(db, { auth: admin, action: 'student_get', studentId: 'student-a' });
+    assert.equal(after.body.student.memo, 'imported');
+    assert.equal(after.body.updatedAt, fixed + 2);
+  } finally {
+    Date.now = realNow;
+    db.database.close();
   }
 });

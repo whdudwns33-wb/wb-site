@@ -215,15 +215,15 @@ test('roster replace blocks removal or identity change while issue is active', a
   const db = new TestD1(); seed(db);
   await call(db, { auth: admin, action: 'transition', assignmentId: 'assign-a', next: 'prepared', revision: 0 });
   const removed = clone(roster()); removed.bookStudents.shift();
-  const r1 = await call(db, { auth: admin, action: 'replace', document: removed }, '/roster');
+  const r1 = await call(db, { auth: admin, action: 'replace', expectedUpdatedAt: db.prepare('SELECT updated_at FROM private_rosters WHERE app=?').bind('task').first().updated_at, document: removed }, '/roster');
   assert.equal(r1.status, 409);
   assert.equal(r1.body.code, 'ACTIVE_BOOK_ISSUE_CONFLICT');
   const changed = clone(roster()); changed.bookStudents[0].bookId = 'BK99';
-  const r2 = await call(db, { auth: admin, action: 'replace', document: changed }, '/roster');
+  const r2 = await call(db, { auth: admin, action: 'replace', expectedUpdatedAt: db.prepare('SELECT updated_at FROM private_rosters WHERE app=?').bind('task').first().updated_at, document: changed }, '/roster');
   assert.equal(r2.status, 409);
   await call(db, { auth: admin, action: 'transition', assignmentId: 'assign-a', next: 'issued', revision: 1 });
   await call(db, { auth: admin, action: 'transition', assignmentId: 'assign-a', next: 'handed', revision: 2 });
-  const afterCompletion = await call(db, { auth: admin, action: 'replace', document: removed }, '/roster');
+  const afterCompletion = await call(db, { auth: admin, action: 'replace', expectedUpdatedAt: db.prepare('SELECT updated_at FROM private_rosters WHERE app=?').bind('task').first().updated_at, document: removed }, '/roster');
   assert.equal(afterCompletion.status, 200, '인계 완료 뒤에는 배정 정리가 가능하다');
 });
 
