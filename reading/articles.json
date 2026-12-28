@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-21.1",
+  "version": "2026-12-28.1",
   "articles": [
     {
       "id": "nuri-space",
@@ -91426,6 +91426,4063 @@
               "answer": 0,
               "explain": "둘째 문단은 입력이 왜 위험한지 판단 근거까지 제시한다고 밝힙니다.",
               "evidencePara": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "gaya-rampart",
+      "category": "history",
+      "careers": [
+        "eng",
+        "nat",
+        "bio"
+      ],
+      "publishedAt": "2026-12-28",
+      "status": "published",
+      "issue": false,
+      "sources": [
+        {
+          "title": "아라가야 왕성 「함안 가야리 유적」의 성벽 축조 기술과 생활공간 변화 양상 확인",
+          "url": "https://www.nrich.go.kr/kor/boardView.do?menuIdx=283&bbscd=33&bbs_idx=100000029"
+        }
+      ],
+      "levels": {
+        "L1": {
+          "title": "흙을 다져 쌓은 가야 성벽",
+          "minutes": 3,
+          "paragraphs": [
+            [
+              "경상남도 함안군에는 ",
+              "가야리 유적이 있어요. ",
+              "아라가야의 왕성으로 추정되는 곳이에요. ",
+              "여기에는 흙을 다져 ",
+              "쌓은 성벽이 있어요. ",
+              "나무판으로 틀을 만들고 ",
+              "그 안에 흙을 ",
+              "여러 겹으로 넣어 ",
+              "단단하게 다졌어요."
+            ],
+            [
+              "조사에서는 나무도 나왔어요. ",
+              "고정목은 흙을 담는 나무판이 ",
+              "움직이지 않게 잡아 줘요. ",
+              "협판은 양쪽에 세우는 나무판이에요. ",
+              "흙이 흘러내리지 않게 ",
+              "막아 줘요. ",
+              "협판은 옛 토성 조사에서 ",
+              "나무 실물이 처음으로 확인된 것이에요."
+            ],
+            [
+              "성 안에서는 ",
+              "땅을 조금씩 높여 ",
+              "만든 생활 자리가 나왔어요. ",
+              "기둥 구멍과 구덩이 등도 있었어요. ",
+              "물을 모으는 집수지에는 ",
+              "흙이 약 2m 두께로 ",
+              "쌓여 있었어요. ",
+              "앞으로 그 흙을 살펴보면 ",
+              "옛 환경을 알아보는 바탕을 ",
+              "마련할 수 있을 것으로 기대해요."
+            ]
+          ],
+          "vocab": [
+            {
+              "word": "성벽",
+              "easy": "성을 둘러싸서 지키려고 쌓은 벽이에요."
+            },
+            {
+              "word": "협판",
+              "easy": "흙이 흘러내리지 않게 양쪽에 세우는 나무판이에요."
+            },
+            {
+              "word": "집수지",
+              "easy": "빗물이나 흘러드는 물을 모아 두는 곳이에요."
+            }
+          ],
+          "questions": [
+            {
+              "type": "main",
+              "q": "이 글은 무엇에 대한 글인가요?",
+              "choices": [
+                "옛날에 쓰던 그릇 모양",
+                "가야 성벽을 쌓은 방법",
+                "바다에 사는 물고기",
+                "비행기를 만드는 방법"
+              ],
+              "answer": 1,
+              "explain": "나무판 틀에 흙을 여러 겹으로 넣어 다져 쌓은 성벽 이야기예요.",
+              "evidencePara": 0
+            },
+            {
+              "type": "detail",
+              "q": "고정목은 무엇을 하나요?",
+              "choices": [
+                "물을 모아 두어요",
+                "흙을 밖으로 퍼내요",
+                "돌을 쌓아 올려요",
+                "나무판을 잡아 줘요"
+              ],
+              "answer": 3,
+              "explain": "고정목은 흙을 담는 나무판이 움직이지 않게 잡아 줘요.",
+              "evidencePara": 1
+            },
+            {
+              "type": "vocab",
+              "q": "집수지는 어떤 곳인가요?",
+              "choices": [
+                "물을 모으는 곳이에요",
+                "흙을 굽는 곳이에요",
+                "밥을 먹는 곳이에요",
+                "잠을 자는 곳이에요"
+              ],
+              "answer": 0,
+              "explain": "집수지는 물을 모으는 곳이에요.",
+              "evidencePara": 2
+            }
+          ],
+          "challenge": [
+            {
+              "type": "infer",
+              "q": "협판이 중요한 까닭은 무엇일까요?",
+              "choices": [
+                "성벽에서 가장 높은 자리라서",
+                "흙을 가장 많이 담은 나무라서",
+                "옛 토성 조사에서 나무 실물이 처음 나와서",
+                "집수지 바닥에서 나온 나무라서"
+              ],
+              "answer": 2,
+              "explain": "협판은 옛 토성 조사에서 나무 실물이 처음으로 확인된 것이에요.",
+              "evidencePara": 1
+            },
+            {
+              "type": "apply",
+              "q": "집수지에 쌓인 흙을 앞으로 왜 살펴볼까요?",
+              "choices": [
+                "성벽을 더 높이 쌓으려고",
+                "옛 환경을 알아보려고",
+                "물을 더 많이 모으려고",
+                "토기를 새로 만들려고"
+              ],
+              "answer": 1,
+              "explain": "앞으로 그 흙을 살펴보면 옛 환경을 알아보는 바탕을 마련할 수 있을 것으로 기대해요.",
+              "evidencePara": 2
+            }
+          ]
+        },
+        "L2": {
+          "title": "나무틀에 흙을 다져 쌓은 가야의 성벽",
+          "minutes": 4,
+          "paragraphs": [
+            [
+              "경상남도 함안군 가야읍에는 ",
+              "사적 「함안 가야리 유적」이 있다. ",
+              "아라가야의 왕성으로 추정되는 유적이다. ",
+              "2018년부터 이어진 발굴조사에서 ",
+              "판축성벽과 배수시설, 생활유구, ",
+              "집수지 등 다양한 시설이 확인되었다. ",
+              "판축성벽은 나무판으로 틀을 만들고 ",
+              "그 안에 흙을 여러 겹으로 넣어 ",
+              "단단하게 다져 쌓은 성벽이다."
+            ],
+            [
+              "국립가야문화유산연구소는 2023년부터 ",
+              "유적 북서쪽 곡간부를 조사하고 있다. ",
+              "성벽 조사에서는 ",
+              "나무틀 안에 흙을 켜켜이 다져 쌓은 ",
+              "판축성벽의 내부 구조가 드러났다. ",
+              "여러 차례에 걸친 보수·보강 흔적도 ",
+              "함께 확인되었다. ",
+              "성벽이 나아가는 방향을 따라 ",
+              "2열로 배치된 고정목과 협판도 나왔다."
+            ],
+            [
+              "고정목은 흙을 담는 나무판이 ",
+              "움직이지 않도록 고정하는 목재이다. ",
+              "협판은 흙을 다져 쌓을 때 ",
+              "양쪽에 세워 ",
+              "흙이 흘러내리지 않도록 고정하는 나무판이다. ",
+              "협판은 고대 토성 조사에서 ",
+              "목재 실물자료가 처음으로 확인된 사례이다. ",
+              "당시 판축성벽의 축조기술을 ",
+              "구체적으로 보여 주는 중요한 자료이다."
+            ],
+            [
+              "성 안쪽에서는 ",
+              "지면을 단계적으로 높여 ",
+              "생활공간을 만든 흔적이 확인되었다. ",
+              "집수지에서는 약 2m 두께의 퇴적층이 드러났다. ",
+              "퇴적토 안에는 ",
+              "식물유체 등 다양한 유기물이 ",
+              "비교적 양호하게 보존되어 있다. ",
+              "향후 퇴적토의 유기물을 분석하면 ",
+              "당시의 고환경을 복원할 기반을 ",
+              "마련할 수 있을 것으로 기대된다."
+            ]
+          ],
+          "vocab": [
+            {
+              "word": "판축",
+              "easy": "나무판으로 틀을 만들고 그 안에 흙을 겹겹이 다져 쌓는 방식",
+              "hanja": "板(널 판)+築(쌓을 축)"
+            },
+            {
+              "word": "협판",
+              "easy": "흙을 다져 쌓을 때 양쪽에 세워 흙이 흘러내리지 않도록 고정하는 나무판",
+              "hanja": "夾(낄 협)+板(널 판)"
+            },
+            {
+              "word": "집수지",
+              "easy": "빗물이나 주변에서 흘러드는 물을 모아 저장하고 흐름을 조절하는 시설",
+              "hanja": "集(모을 집)+水(물 수)+池(못 지)"
+            },
+            {
+              "word": "추정",
+              "easy": "확실하지 않은 것을 남은 자료로 미루어 짐작하는 것",
+              "hanja": "推(밀 추)+定(정할 정)"
+            }
+          ],
+          "en": [
+            "The historic site Haman Gayari Site is in Gayaeup, Haman-gun, Gyeongsangnam-do. It is presumed to be the royal fortress of Ara Gaya. Excavations carried out since 2018 have confirmed many facilities, such as a rammed-earth wall, drainage works, living features, and a water-collecting pond. A rammed-earth wall is made by building a frame of wooden boards, putting soil inside it in many layers, and pounding the soil hard.",
+            "Since 2023 the Gaya National Research Institute of Cultural Heritage has been digging the valley area northwest of the site. The wall survey revealed the inner structure of the rammed-earth wall, piled up by pounding soil layer by layer inside a wooden frame. Traces of repair and reinforcement made several times were confirmed as well. Fixing timbers and side boards, placed in two rows along the line of the wall, also came out.",
+            "A fixing timber is wood that holds the board carrying the soil so that it does not move. A side board is a board stood up on both sides when soil is pounded, so that the soil does not slide down. The side board is the first case in which real wooden material has been confirmed in a survey of an ancient earthen fortress. It is an important record that shows in detail how the rammed-earth wall was built at that time.",
+            "Inside the wall, traces were confirmed of a living space made by raising the ground step by step. In the water-collecting pond, a deposit layer about 2 m thick appeared. In the deposited soil, organic matter such as plant remains is relatively well preserved. It is expected that analysing the organic matter later can lay a base for restoring the environment of that time."
+          ],
+          "enseg": [
+            [
+              "The historic site Haman Gayari Site ",
+              "is in Gayaeup, Haman-gun, Gyeongsangnam-do. ",
+              "It is presumed to be ",
+              "the royal fortress of Ara Gaya. ",
+              "Excavations carried out since 2018 ",
+              "have confirmed many facilities, ",
+              "such as a rammed-earth wall, ",
+              "drainage works, living features, ",
+              "and a water-collecting pond. ",
+              "A rammed-earth wall is made ",
+              "by building a frame of wooden boards, ",
+              "putting soil inside it in many layers, ",
+              "and pounding the soil hard."
+            ],
+            [
+              "Since 2023 the Gaya National Research Institute of Cultural Heritage ",
+              "has been digging the valley area ",
+              "northwest of the site. ",
+              "The wall survey revealed ",
+              "the inner structure of the rammed-earth wall, ",
+              "piled up by pounding soil ",
+              "layer by layer inside a wooden frame. ",
+              "Traces of repair and reinforcement ",
+              "made several times were confirmed as well. ",
+              "Fixing timbers and side boards, ",
+              "placed in two rows along the line of the wall, ",
+              "also came out."
+            ],
+            [
+              "A fixing timber is wood ",
+              "that holds the board carrying the soil ",
+              "so that it does not move. ",
+              "A side board is a board ",
+              "stood up on both sides ",
+              "when soil is pounded, ",
+              "so that the soil does not slide down. ",
+              "The side board is the first case ",
+              "in which real wooden material has been confirmed ",
+              "in a survey of an ancient earthen fortress. ",
+              "It is an important record ",
+              "that shows in detail ",
+              "how the rammed-earth wall was built at that time."
+            ],
+            [
+              "Inside the wall, traces were confirmed ",
+              "of a living space ",
+              "made by raising the ground step by step. ",
+              "In the water-collecting pond, ",
+              "a deposit layer about 2 m thick appeared. ",
+              "In the deposited soil, ",
+              "organic matter such as plant remains ",
+              "is relatively well preserved. ",
+              "It is expected that ",
+              "analysing the organic matter later ",
+              "can lay a base for restoring ",
+              "the environment of that time."
+            ]
+          ],
+          "envocab": [
+            {
+              "word": "presumed",
+              "ko": "추정되는 (동사·수동)",
+              "base": "presume [prɪˈzuːm]"
+            },
+            {
+              "word": "frame",
+              "ko": "틀 (명사)",
+              "base": "frame [freɪm]"
+            },
+            {
+              "word": "layers",
+              "ko": "겹, 층 (명사)",
+              "base": "layer [ˈleɪər]"
+            },
+            {
+              "word": "reinforcement",
+              "ko": "보강 (명사)",
+              "base": "reinforce [ˌriːɪnˈfɔːrs]"
+            },
+            {
+              "word": "preserved",
+              "ko": "보존된 (형용사·과거분사)",
+              "base": "preserve [prɪˈzɜːrv]"
+            },
+            {
+              "word": "expected",
+              "ko": "기대되는 (형용사·과거분사)",
+              "base": "expect [ɪkˈspekt]"
+            }
+          ],
+          "questions": [
+            {
+              "type": "main",
+              "q": "이 글의 중심 내용으로 알맞은 것은?",
+              "choices": [
+                "집수지에 모인 물을 성 밖으로 내보내는 방법",
+                "가야 사람들이 토기를 굽던 가마의 구조와 크기",
+                "판축성벽을 쌓은 방법과 조사에서 나온 자료",
+                "성 안에서 찾아낸 곡식과 농사 도구의 종류"
+              ],
+              "answer": 2,
+              "explain": "나무판 틀에 흙을 다져 쌓은 방법과 거기서 나온 고정목·협판이 중심이다.",
+              "evidencePara": 0
+            },
+            {
+              "type": "detail",
+              "q": "성벽 조사에서 2열로 배치된 채 확인된 것은?",
+              "choices": [
+                "고정목과 협판",
+                "석축 호안시설",
+                "짧은목항아리",
+                "배수시설과 줄기초"
+              ],
+              "answer": 0,
+              "explain": "성벽이 나아가는 방향을 따라 2열로 배치된 고정목과 협판이 나왔다.",
+              "evidencePara": 1
+            },
+            {
+              "type": "vocab",
+              "q": "협판에 대한 설명으로 알맞은 것은?",
+              "choices": [
+                "흙을 담는 나무판이 움직이지 않도록 고정하는 목재이다",
+                "빗물을 모아 저장하고 물의 흐름을 조절하는 시설이다",
+                "성 안쪽 지면을 단계적으로 높여 만든 생활공간을 말한다",
+                "흙을 다져 쌓을 때 양쪽에 세우는 나무판을 뜻한다"
+              ],
+              "answer": 3,
+              "explain": "협판은 양쪽에 세워 흙이 흘러내리지 않도록 고정하는 나무판이다.",
+              "evidencePara": 2
+            },
+            {
+              "type": "infer",
+              "q": "협판이 특히 중요한 자료인 까닭으로 알맞은 것은?",
+              "choices": [
+                "성벽에서 가장 많은 수가 한꺼번에 나왔기 때문이다",
+                "고대 토성 조사에서 목재 실물이 처음 확인됐기 때문이다",
+                "집수지 퇴적토 속에서 함께 발견되었기 때문이다",
+                "성벽 상부를 떠받치는 기초시설이기 때문이다"
+              ],
+              "answer": 1,
+              "explain": "협판은 고대 토성 조사에서 목재 실물자료가 처음으로 확인된 사례이다.",
+              "evidencePara": 2
+            }
+          ],
+          "challenge": [
+            {
+              "type": "critical",
+              "q": "퇴적토 유기물에 대한 설명으로 알맞은 것은?",
+              "choices": [
+                "유기물을 분석해 당시의 고환경을 이미 복원했다",
+                "유기물이 모두 사라져 분석할 수 없다고 밝혔다",
+                "유기물 분석으로 성벽을 쌓은 해를 확정했다",
+                "유기물 분석은 앞으로 할 일이라고 적혀 있다"
+              ],
+              "answer": 3,
+              "explain": "본문은 향후 분석하면 기반을 마련할 수 있을 것으로 기대된다고만 적었다.",
+              "evidencePara": 3
+            },
+            {
+              "type": "apply",
+              "q": "판축성벽을 쌓는 차례로 알맞은 것은?",
+              "choices": [
+                "흙을 다진 뒤에 나무판으로 틀을 만든다",
+                "돌을 먼저 쌓아 올리고 그 위에 나무판을 얹는다",
+                "나무판으로 틀을 만든 뒤 흙을 겹겹이 다진다",
+                "물을 모은 다음 그 자리에 흙을 부어 굳힌다"
+              ],
+              "answer": 2,
+              "explain": "판축성벽은 나무판으로 틀을 만들고 그 안에 흙을 여러 겹으로 넣어 다져 쌓는다.",
+              "evidencePara": 0
+            }
+          ]
+        },
+        "L3": {
+          "title": "판축성벽은 어떻게 쌓았나",
+          "minutes": 5,
+          "paragraphs": [
+            [
+              "사적 「함안 가야리 유적」은 ",
+              "경상남도 함안군 가야읍에 있다. ",
+              "아라가야의 왕성으로 추정되는 유적이다. ",
+              "2018년부터 진행된 발굴조사를 통해 ",
+              "판축성벽과 배수시설, 생활유구, ",
+              "집수지 등 다양한 시설이 확인되었다. ",
+              "판축성벽은 나무판으로 틀을 만들고 ",
+              "그 안에 흙을 여러 겹으로 넣어 ",
+              "단단하게 다져 쌓은 성벽이다. ",
+              "국립가야문화유산연구소는 2023년부터 ",
+              "유적 북서쪽 곡간부를 조사하고 있다."
+            ],
+            [
+              "성벽 조사에서는 ",
+              "나무틀 안에 흙을 켜켜이 다져 쌓은 ",
+              "판축성벽의 내부 구조가 드러났다. ",
+              "여러 차례에 걸친 보수·보강 흔적도 ",
+              "함께 확인되었다. ",
+              "성벽이 나아가는 방향을 따라 ",
+              "2열로 배치된 고정목과 협판, ",
+              "판축성벽에 덧쌓은 보축 흔적, ",
+              "성벽 상부의 기초시설인 줄기초 등이 조사되었다. ",
+              "이것들은 성벽의 축조기술과 ",
+              "이후 변화 과정을 이해하는 데 ",
+              "중요한 자료로 평가된다."
+            ],
+            [
+              "고정목은 성벽을 쌓을 때 ",
+              "흙을 담는 나무판이 ",
+              "움직이지 않도록 고정하는 목재이다. ",
+              "협판은 흙을 다져 쌓을 때 ",
+              "양쪽에 세워 ",
+              "흙이 흘러내리지 않도록 고정하는 나무판이다. ",
+              "보축은 성벽을 견고하게 하기 위해 ",
+              "안팎이나 아래쪽에 흙이나 돌 등을 ",
+              "덧쌓는 것이다. ",
+              "협판은 고대 토성 조사에서 ",
+              "목재 실물자료가 처음으로 확인된 사례로, ",
+              "당시 판축성벽의 축조기술을 ",
+              "구체적으로 보여 주는 중요한 자료이다."
+            ],
+            [
+              "성 내부 조사에서는 ",
+              "성벽 안쪽의 지면을 단계적으로 높여 ",
+              "생활공간을 조성한 흔적이 확인되었다. ",
+              "각 생활면에서는 기둥구멍과 구덩이, ",
+              "소성유구, 집석유구 등이 조사되었다. ",
+              "일부 생활면에서는 ",
+              "짧은목항아리 등 다양한 토기류를 ",
+              "폐기한 흔적도 드러났다. ",
+              "이는 성내 생활공간이 ",
+              "여러 차례에 걸쳐 새롭게 조성되었음을 ",
+              "보여주는 자료이다."
+            ],
+            [
+              "집수지에서는 석축 호안시설의 축조양상과 ",
+              "약 2m 두께의 내부 퇴적층이 확인되었다. ",
+              "퇴적토 안에는 ",
+              "식물유체 등 다양한 유기물이 ",
+              "비교적 양호하게 보존되어 있다. ",
+              "향후 퇴적토의 유기물 분석을 통해 ",
+              "당시의 고환경 복원을 위한 기반을 ",
+              "마련할 수 있을 것으로 기대된다."
+            ]
+          ],
+          "vocab": [
+            {
+              "word": "축조",
+              "easy": "성이나 시설을 쌓아서 만드는 것",
+              "hanja": "築(쌓을 축)+造(지을 조)"
+            },
+            {
+              "word": "고정목",
+              "easy": "성벽을 쌓을 때 흙을 담는 나무판이 움직이지 않도록 고정하는 목재",
+              "hanja": "固(굳을 고)+定(정할 정)+木(나무 목)"
+            },
+            {
+              "word": "보축",
+              "easy": "성벽을 견고하게 하려고 안팎이나 아래쪽에 흙이나 돌 등을 덧쌓는 것",
+              "hanja": "補(기울 보)+築(쌓을 축)"
+            },
+            {
+              "word": "유기물",
+              "easy": "식물이나 동물처럼 생물에서 비롯된 물질",
+              "hanja": "有(있을 유)+機(틀 기)+物(물건 물)"
+            },
+            {
+              "word": "발굴",
+              "easy": "땅에 묻힌 유적이나 유물을 파내어 조사하는 일",
+              "hanja": "發(필 발)+掘(팔 굴)"
+            }
+          ],
+          "en": [
+            "The historic site Haman Gayari Site is in Gayaeup, Haman-gun, Gyeongsangnam-do. It is presumed to be the royal fortress of Ara Gaya. Excavations carried out since 2018 have confirmed many facilities, such as a rammed-earth wall, drainage works, living features, and a water-collecting pond. A rammed-earth wall is a wall made by building a frame of wooden boards, putting soil inside it in many layers, and pounding the soil hard. Since 2023 the Gaya National Research Institute of Cultural Heritage has been digging the valley area northwest of the site.",
+            "The wall survey revealed the inner structure of the rammed-earth wall, piled up by pounding soil layer by layer inside a wooden frame. Traces of repair and reinforcement made several times were confirmed as well. Fixing timbers and side boards placed in two rows along the line of the wall, traces of extra piling added to the wall, and a strip foundation, the base work in the upper part of the wall, among others, were also surveyed. These are judged to be important records for understanding how the wall was built and how it changed afterwards.",
+            "A fixing timber is wood that keeps the board carrying the soil from moving while the wall is piled up. A side board is a board stood up on both sides when soil is pounded, so that the soil does not slide down. Extra piling means adding soil, stone or the like on the inside, outside or lower part to make the wall firm. The side board is the first case in which real wooden material has been confirmed in a survey of an ancient earthen fortress, and it shows in detail how the rammed-earth wall was built at that time.",
+            "Inside the fortress, traces were confirmed of a living space made by raising the ground step by step behind the wall. On each living surface, post holes, pits, burnt features and stone-gathered features, among others, were surveyed. On some living surfaces, traces of discarded pottery, such as short-necked jars, also appeared. This shows that the living space inside the fortress was laid out anew several times.",
+            "In the water-collecting pond, the stone bank work and a deposit layer about 2 m thick were confirmed. In the deposited soil, organic matter such as plant remains is relatively well preserved. It is expected that analysing the organic matter in the deposited soil later can lay a base for restoring the environment of that time."
+          ],
+          "enseg": [
+            [
+              "The historic site Haman Gayari Site ",
+              "is in Gayaeup, Haman-gun, Gyeongsangnam-do. ",
+              "It is presumed to be ",
+              "the royal fortress of Ara Gaya. ",
+              "Excavations carried out since 2018 ",
+              "have confirmed many facilities, such as ",
+              "a rammed-earth wall, drainage works, ",
+              "living features, and a water-collecting pond. ",
+              "A rammed-earth wall is a wall ",
+              "made by building a frame of wooden boards, ",
+              "putting soil inside it in many layers, ",
+              "and pounding the soil hard. ",
+              "Since 2023 the Gaya National Research Institute of Cultural Heritage ",
+              "has been digging the valley area northwest of the site."
+            ],
+            [
+              "The wall survey revealed ",
+              "the inner structure of the rammed-earth wall, ",
+              "piled up by pounding soil layer by layer ",
+              "inside a wooden frame. ",
+              "Traces of repair and reinforcement made several times ",
+              "were confirmed as well. ",
+              "Fixing timbers and side boards placed in two rows ",
+              "along the line of the wall, ",
+              "traces of extra piling added to the wall, ",
+              "and a strip foundation, the base work in the upper part of the wall, among others, ",
+              "were also surveyed. ",
+              "These are judged to be important records ",
+              "for understanding how the wall was built ",
+              "and how it changed afterwards."
+            ],
+            [
+              "A fixing timber is wood ",
+              "that keeps the board carrying the soil from moving ",
+              "while the wall is piled up. ",
+              "A side board is a board ",
+              "stood up on both sides when soil is pounded, ",
+              "so that the soil does not slide down. ",
+              "Extra piling means adding soil, stone or the like ",
+              "on the inside, outside or lower part ",
+              "to make the wall firm. ",
+              "The side board is the first case ",
+              "in which real wooden material has been confirmed ",
+              "in a survey of an ancient earthen fortress, ",
+              "and it shows in detail ",
+              "how the rammed-earth wall was built at that time."
+            ],
+            [
+              "Inside the fortress, traces were confirmed ",
+              "of a living space made by raising the ground ",
+              "step by step behind the wall. ",
+              "On each living surface, ",
+              "post holes, pits, burnt features ",
+              "and stone-gathered features, among others, were surveyed. ",
+              "On some living surfaces, ",
+              "traces of discarded pottery, ",
+              "such as short-necked jars, also appeared. ",
+              "This shows that the living space inside the fortress ",
+              "was laid out anew several times."
+            ],
+            [
+              "In the water-collecting pond, ",
+              "the stone bank work and a deposit layer about 2 m thick ",
+              "were confirmed. ",
+              "In the deposited soil, ",
+              "organic matter such as plant remains ",
+              "is relatively well preserved. ",
+              "It is expected that ",
+              "analysing the organic matter in the deposited soil later ",
+              "can lay a base for restoring ",
+              "the environment of that time."
+            ]
+          ],
+          "envocab": [
+            {
+              "word": "fortress",
+              "ko": "성, 요새 (명사)",
+              "base": "fortress [ˈfɔːrtrəs]"
+            },
+            {
+              "word": "timber",
+              "ko": "목재 (명사)",
+              "base": "timber [ˈtɪmbər]"
+            },
+            {
+              "word": "survey",
+              "ko": "조사 (명사)",
+              "base": "survey [ˈsɜːrveɪ]"
+            },
+            {
+              "word": "deposit",
+              "ko": "퇴적물 (명사)",
+              "base": "deposit [dɪˈpɑːzɪt]"
+            },
+            {
+              "word": "organic",
+              "ko": "유기물의 (형용사)",
+              "base": "organic [ɔːrˈɡænɪk]"
+            },
+            {
+              "word": "restoring",
+              "ko": "복원하는 것 (동명사)",
+              "base": "restore [rɪˈstɔːr]"
+            }
+          ],
+          "questions": [
+            {
+              "type": "main",
+              "q": "이 글이 중심으로 다루는 것은?",
+              "choices": [
+                "집수지에 모인 물을 성 밖으로 내보내는 길",
+                "판축성벽을 쌓은 기술과 새로 확인된 자료",
+                "성 안에서 쓰던 토기의 생김새와 만든 방법",
+                "가야 왕성에서 열린 제사의 순서와 그 뜻"
+              ],
+              "answer": 1,
+              "explain": "성벽의 축조기술과 고정목·협판·보축·줄기초 등 새로 확인된 자료가 중심이다.",
+              "evidencePara": 1
+            },
+            {
+              "type": "detail",
+              "q": "성벽 조사에서 확인된 것이 아닌 것은?",
+              "choices": [
+                "2열로 배치된 고정목과 협판",
+                "판축성벽에 덧쌓은 보축 흔적",
+                "성벽 아래에 묻은 나무 상자",
+                "성벽 상부의 기초시설인 줄기초"
+              ],
+              "answer": 2,
+              "explain": "나무 상자는 본문에 없다. 고정목과 협판, 보축 흔적, 줄기초 등이 조사되었다.",
+              "evidencePara": 1
+            },
+            {
+              "type": "vocab",
+              "q": "보축의 뜻으로 알맞은 것은?",
+              "choices": [
+                "안팎이나 아래쪽에 흙이나 돌 등을 덧쌓는 것",
+                "흙을 담는 나무판이 움직이지 않도록 고정하는 목재",
+                "벽체를 지지하려고 방향을 따라 길게 만든 기초시설",
+                "빗물을 모아 저장하고 물의 흐름을 조절하는 시설"
+              ],
+              "answer": 0,
+              "explain": "보축은 성벽을 견고하게 하려고 안팎이나 아래쪽에 덧쌓는 것이다.",
+              "evidencePara": 2
+            },
+            {
+              "type": "infer",
+              "q": "각 생활면에서 조사된 것으로 보아 알 수 있는 것은?",
+              "choices": [
+                "성 안에는 사람이 살지 않았다는 것",
+                "생활공간이 처음 한 번만 만들어지고 끝났다는 것",
+                "성벽보다 집수지를 먼저 만들었다는 것",
+                "생활공간이 여러 차례 새로 조성되었다는 것"
+              ],
+              "answer": 3,
+              "explain": "여러 생활면과 폐기 흔적은 생활공간이 여러 차례 새롭게 조성되었음을 보여준다.",
+              "evidencePara": 3
+            }
+          ],
+          "challenge": [
+            {
+              "type": "critical",
+              "q": "「처음으로 확인된 사례」의 범위로 알맞은 것은?",
+              "choices": [
+                "고대 토성 조사에서 목재 실물자료가 처음 확인됐다",
+                "우리나라의 모든 유적을 통틀어 나무가 처음 확인됐다",
+                "가야 지역에서 성벽이 처음으로 확인됐다",
+                "세계에서 판축 기술이 처음으로 확인됐다"
+              ],
+              "answer": 0,
+              "explain": "본문이 한정한 범위는 고대 토성 조사다. 그보다 넓히면 틀린 말이 된다.",
+              "evidencePara": 2
+            },
+            {
+              "type": "apply",
+              "q": "집수지 퇴적토를 조사할 때 먼저 할 일은?",
+              "choices": [
+                "퇴적층의 두께를 늘려 물을 더 모은다",
+                "고환경 복원 결과를 먼저 발표한다",
+                "퇴적토에 남은 유기물을 분석한다",
+                "석축 호안시설을 모두 걷어 낸다"
+              ],
+              "answer": 2,
+              "explain": "본문은 향후 유기물 분석을 통해 복원 기반을 마련할 수 있을 것으로 기대된다고 적었다.",
+              "evidencePara": 4
+            }
+          ]
+        },
+        "L4": {
+          "title": "나무틀과 흙으로 쌓은 아라가야 왕성의 성벽",
+          "minutes": 6,
+          "paragraphs": [
+            [
+              "사적 「함안 가야리 유적」은 ",
+              "경상남도 함안군 가야읍에 있다. ",
+              "아라가야의 왕성으로 추정되는 유적으로, ",
+              "2018년부터 진행된 발굴조사를 통해 ",
+              "판축성벽과 배수시설, 생활유구, ",
+              "집수지 등 다양한 시설이 확인되었다. ",
+              "판축성벽은 나무판으로 틀을 만들고 ",
+              "그 안에 흙을 여러 겹으로 넣어 ",
+              "단단하게 다져 쌓은 성벽을 말한다."
+            ],
+            [
+              "국립가야문화유산연구소는 2023년부터 ",
+              "유적 북서쪽 곡간부를 조사하고 있다. ",
+              "곡간부는 산이나 구릉 사이에 형성된 ",
+              "상대적으로 낮은 골짜기 지형이다. ",
+              "이번 조사에서는 ",
+              "나무틀 안에 흙을 켜켜이 다져 쌓은 ",
+              "판축성벽의 내부 구조와 ",
+              "여러 차례에 걸친 보수·보강 흔적이 확인되었다."
+            ],
+            [
+              "성벽에서는 진행 방향을 따라 ",
+              "2열로 배치된 고정목과 협판이 드러났다. ",
+              "고정목은 성벽을 쌓을 때 ",
+              "흙을 담는 나무판이 ",
+              "움직이지 않도록 고정하는 목재이고, ",
+              "협판은 흙을 다져 쌓을 때 ",
+              "양쪽에 세워 ",
+              "흙이 흘러내리지 않도록 고정하는 나무판이다. ",
+              "판축성벽에 덧쌓은 보축 흔적과 ",
+              "성벽 상부의 기초시설인 줄기초 등도 ",
+              "함께 조사되었다."
+            ],
+            [
+              "이러한 자료는 성벽의 축조기술과 ",
+              "이후 변화 과정을 이해하는 데 ",
+              "중요한 자료로 평가된다. ",
+              "특히 협판은 고대 토성 조사에서 ",
+              "목재 실물자료가 처음으로 확인된 사례로, ",
+              "당시 판축성벽의 축조기술을 ",
+              "구체적으로 보여 주는 중요한 자료이다. ",
+              "보축은 성벽을 견고하게 하기 위해 ",
+              "안팎이나 아래쪽에 흙이나 돌 등을 덧쌓는 것이고, ",
+              "줄기초는 벽체나 구조물을 지지하기 위해 ",
+              "일정한 방향을 따라 길게 조성한 기초시설이다."
+            ],
+            [
+              "성 내부 조사에서는 ",
+              "성벽 안쪽의 지면을 단계적으로 높여 ",
+              "생활공간을 조성한 흔적이 확인되었다. ",
+              "각 생활면에서는 기둥구멍과 구덩이, ",
+              "소성유구, 집석유구 등이 조사되었다. ",
+              "일부 생활면에서는 ",
+              "짧은목항아리 등 다양한 토기류를 ",
+              "폐기한 흔적이 드러났다. ",
+              "이는 성내 생활공간이 여러 차례에 걸쳐 ",
+              "새롭게 조성되었음을 보여주는 자료이자, ",
+              "조성·이용 과정과 시기별 변화 양상을 ",
+              "파악하는 데 중요한 근거가 된다."
+            ],
+            [
+              "집수지에서는 석축 호안시설의 축조양상과 ",
+              "약 2m 두께의 내부 퇴적층이 확인되었다. ",
+              "퇴적토 안에는 ",
+              "식물유체 등 다양한 유기물이 ",
+              "비교적 양호하게 보존되어 있어, ",
+              "향후 퇴적토의 유기물 분석을 통해 ",
+              "당시의 고환경 복원을 위한 기반을 ",
+              "마련할 수 있을 것으로 기대된다. ",
+              "또 앞으로도 가야 왕성의 ",
+              "조성 및 변천 과정을 ",
+              "체계적인 조사·연구를 통해 ",
+              "규명해 나갈 계획이다."
+            ]
+          ],
+          "vocab": [
+            {
+              "word": "곡간부",
+              "easy": "산이나 구릉 사이에 형성된 상대적으로 낮은 골짜기 지형",
+              "hanja": "谷(골 곡)+間(사이 간)+部(떼 부)"
+            },
+            {
+              "word": "기초",
+              "easy": "벽체나 구조물을 떠받치려고 만드는 받침 부분",
+              "hanja": "基(터 기)+礎(주춧돌 초)"
+            },
+            {
+              "word": "보수",
+              "easy": "낡거나 상한 곳을 손보아 고치는 것",
+              "hanja": "補(기울 보)+修(닦을 수)"
+            },
+            {
+              "word": "복원",
+              "easy": "남은 자료를 바탕으로 원래 모습을 되살려 보는 것",
+              "hanja": "復(회복할 복)+元(으뜸 원)"
+            },
+            {
+              "word": "목재",
+              "easy": "집이나 시설을 지을 때 쓰는 나무 재료",
+              "hanja": "木(나무 목)+材(재목 재)"
+            }
+          ],
+          "en": [
+            "The historic site Haman Gayari Site is in Gayaeup, Haman-gun, Gyeongsangnam-do. It is presumed to be the royal fortress of Ara Gaya, and excavations carried out since 2018 have confirmed many facilities, such as a rammed-earth wall, drainage works, living features, and a water-collecting pond. A rammed-earth wall means a wall made by building a frame of wooden boards, putting soil inside it in many layers, and pounding the soil hard.",
+            "Since 2023 the Gaya National Research Institute of Cultural Heritage has been digging the valley area northwest of the site. A valley area is a relatively low valley landform shaped between mountains or hills. This survey confirmed the inner structure of the rammed-earth wall, piled up by pounding soil layer by layer inside a wooden frame, and traces of repair and reinforcement made several times.",
+            "In the wall, fixing timbers and side boards placed in two rows along the line of the wall appeared. A fixing timber is wood that keeps the board carrying the soil from moving while the wall is piled up, and a side board is a board stood up on both sides when soil is pounded, so that the soil does not slide down. Traces of extra piling added to the rammed-earth wall and a strip foundation, the base work in the upper part of the wall, among others, were surveyed as well.",
+            "These records are judged to be important for understanding how the wall was built and how it changed afterwards. In particular, the side board is the first case in which real wooden material has been confirmed in a survey of an ancient earthen fortress, and it shows in detail how the rammed-earth wall was built at that time. Extra piling means adding soil, stone or the like on the inside, outside or lower part to make the wall firm, and a strip foundation is a base facility made long along one direction to support a wall body or a structure.",
+            "Inside the fortress, traces were confirmed of a living space made by raising the ground step by step behind the wall. On each living surface, post holes, pits, burnt features and stone-gathered features, among others, were surveyed. On some living surfaces, traces of discarded pottery, such as short-necked jars, appeared. This shows that the living space inside the fortress was laid out anew several times, and it is an important ground for grasping how the space was laid out and used and how it changed period by period.",
+            "In the water-collecting pond, the stone bank work and a deposit layer about 2 m thick were confirmed. Organic matter such as plant remains is relatively well preserved in the deposited soil, so it is expected that analysing it later can lay a base for restoring the environment of that time. It also plans to keep studying the site in a systematic way to clarify how the Gaya royal fortress was laid out and changed."
+          ],
+          "enseg": [
+            [
+              "The historic site Haman Gayari Site ",
+              "is in Gayaeup, Haman-gun, Gyeongsangnam-do. ",
+              "It is presumed to be the royal fortress of Ara Gaya, ",
+              "and excavations carried out since 2018 ",
+              "have confirmed many facilities, such as ",
+              "a rammed-earth wall, drainage works, ",
+              "living features, and a water-collecting pond. ",
+              "A rammed-earth wall means a wall ",
+              "made by building a frame of wooden boards, ",
+              "putting soil inside it in many layers, ",
+              "and pounding the soil hard."
+            ],
+            [
+              "Since 2023 the Gaya National Research Institute of Cultural Heritage ",
+              "has been digging the valley area northwest of the site. ",
+              "A valley area is a relatively low valley landform ",
+              "shaped between mountains or hills. ",
+              "This survey confirmed the inner structure of the rammed-earth wall, ",
+              "piled up by pounding soil layer by layer inside a wooden frame, ",
+              "and traces of repair and reinforcement made several times."
+            ],
+            [
+              "In the wall, fixing timbers and side boards ",
+              "placed in two rows along the line of the wall appeared. ",
+              "A fixing timber is wood that keeps ",
+              "the board carrying the soil from moving ",
+              "while the wall is piled up, ",
+              "and a side board is a board stood up on both sides ",
+              "when soil is pounded, ",
+              "so that the soil does not slide down. ",
+              "Traces of extra piling added to the rammed-earth wall ",
+              "and a strip foundation, the base work in the upper part of the wall, among others, ",
+              "were surveyed as well."
+            ],
+            [
+              "These records are judged to be important ",
+              "for understanding how the wall was built ",
+              "and how it changed afterwards. ",
+              "In particular, the side board is the first case ",
+              "in which real wooden material has been confirmed ",
+              "in a survey of an ancient earthen fortress, ",
+              "and it shows in detail ",
+              "how the rammed-earth wall was built at that time. ",
+              "Extra piling means adding soil, stone or the like ",
+              "on the inside, outside or lower part to make the wall firm, ",
+              "and a strip foundation is a base facility ",
+              "made long along one direction ",
+              "to support a wall body or a structure."
+            ],
+            [
+              "Inside the fortress, traces were confirmed ",
+              "of a living space made by raising the ground ",
+              "step by step behind the wall. ",
+              "On each living surface, post holes, pits, ",
+              "burnt features and stone-gathered features, among others, were surveyed. ",
+              "On some living surfaces, ",
+              "traces of discarded pottery, ",
+              "such as short-necked jars, appeared. ",
+              "This shows that the living space inside the fortress ",
+              "was laid out anew several times, ",
+              "and it is an important ground for grasping ",
+              "how the space was laid out and used ",
+              "and how it changed period by period."
+            ],
+            [
+              "In the water-collecting pond, the stone bank work ",
+              "and a deposit layer about 2 m thick were confirmed. ",
+              "Organic matter such as plant remains ",
+              "is relatively well preserved in the deposited soil, ",
+              "so it is expected that analysing it later ",
+              "can lay a base for restoring the environment of that time. ",
+              "It also plans to keep studying the site in a systematic way ",
+              "to clarify how the Gaya royal fortress was laid out and changed."
+            ]
+          ],
+          "envocab": [
+            {
+              "word": "foundation",
+              "ko": "기초 (명사)",
+              "base": "foundation [faʊnˈdeɪʃn]"
+            },
+            {
+              "word": "structure",
+              "ko": "구조, 구조물 (명사)",
+              "base": "structure [ˈstrʌktʃər]"
+            },
+            {
+              "word": "pottery",
+              "ko": "토기 (명사)",
+              "base": "pottery [ˈpɑːtəri]"
+            },
+            {
+              "word": "discarded",
+              "ko": "폐기된 (형용사·과거분사)",
+              "base": "discard [dɪsˈkɑːrd]"
+            },
+            {
+              "word": "relatively",
+              "ko": "상대적으로 (부사)",
+              "base": "relative [ˈrelətɪv]"
+            },
+            {
+              "word": "systematic",
+              "ko": "체계적인 (형용사)",
+              "base": "systematic [ˌsɪstəˈmætɪk]"
+            }
+          ],
+          "questions": [
+            {
+              "type": "main",
+              "q": "이 글의 중심 내용으로 가장 알맞은 것은?",
+              "choices": [
+                "가야 왕성에서 열린 의례의 절차와 참여 인원",
+                "집수지에 모인 물을 성 밖으로 내보내는 설계",
+                "성 안에서 쓰던 토기의 생산지와 유통 범위",
+                "판축성벽의 축조기술과 새로 확인된 목재 자료"
+              ],
+              "answer": 3,
+              "explain": "성벽을 쌓은 기술과 고정목·협판 같은 목재 자료가 글의 두 기둥이다.",
+              "evidencePara": 2
+            },
+            {
+              "type": "detail",
+              "q": "협판에 대한 설명으로 알맞은 것은?",
+              "choices": [
+                "성벽을 쌓을 때 흙을 담는 나무판을 고정하는 목재",
+                "흙을 다져 쌓을 때 양쪽에 세우는 나무판",
+                "성벽 상부에 방향을 따라 길게 만든 기초시설",
+                "빗물을 모아 저장하고 흐름을 조절하는 시설"
+              ],
+              "answer": 1,
+              "explain": "협판은 양쪽에 세워 흙이 흘러내리지 않도록 고정하는 나무판이다.",
+              "evidencePara": 2
+            },
+            {
+              "type": "vocab",
+              "q": "곡간부의 뜻으로 알맞은 것은?",
+              "choices": [
+                "성벽 안쪽에 단계적으로 높인 평평한 생활면",
+                "석축으로 둘레를 쌓아 물을 모아 두는 시설",
+                "산이나 구릉 사이의 상대적으로 낮은 골짜기",
+                "성벽 위쪽을 받치려고 길게 만든 기초시설"
+              ],
+              "answer": 2,
+              "explain": "곡간부는 산이나 구릉 사이에 형성된 상대적으로 낮은 골짜기 지형이다.",
+              "evidencePara": 1
+            },
+            {
+              "type": "infer",
+              "q": "성 내부 생활면 조사가 알려 주는 것은?",
+              "choices": [
+                "생활공간이 여러 차례 새로 조성되었다는 것",
+                "성벽과 집수지를 같은 해에 모두 완성했다는 것",
+                "성 안에서 토기를 직접 구워 만들었다는 것",
+                "생활면이 처음부터 끝까지 한 높이였다는 것"
+              ],
+              "answer": 0,
+              "explain": "지면을 단계적으로 높인 여러 생활면과 토기류 폐기 흔적이 그 근거다.",
+              "evidencePara": 4
+            },
+            {
+              "type": "critical",
+              "q": "퇴적토 유기물에 대한 서술로 알맞은 것은?",
+              "choices": [
+                "유기물을 분석해 당시의 고환경을 이미 복원해 냈다",
+                "유기물이 남지 않아 고환경 복원은 불가능해졌다",
+                "유기물 분석은 앞으로 할 일이라고 적혀 있다",
+                "유기물 분석으로 성벽을 쌓은 해를 확정했다"
+              ],
+              "answer": 2,
+              "explain": "본문은 향후 분석을 통해 복원 기반을 마련할 수 있을 것으로 기대된다고 적었다.",
+              "evidencePara": 5
+            }
+          ],
+          "challenge": [
+            {
+              "type": "critical",
+              "q": "「고대 토성 조사에서 처음」이라는 말의 범위는?",
+              "choices": [
+                "우리나라의 모든 발굴 유적을 통틀어 처음이라는 뜻이다",
+                "고대 토성을 조사한 사례 가운데 처음이라는 뜻이다",
+                "판축 기술이 세계에서 처음 쓰였다는 뜻이다",
+                "가야 지역에서 성벽이 처음 확인됐다는 뜻이다"
+              ],
+              "answer": 1,
+              "explain": "본문이 한정한 범위는 고대 토성 조사다. 범위를 넓히면 틀린 말이 된다.",
+              "evidencePara": 3
+            },
+            {
+              "type": "apply",
+              "q": "판축성벽을 다시 쌓아 보려 할 때 필요한 것은?",
+              "choices": [
+                "집수지 바닥에 깔 석축 호안시설",
+                "생활면에서 나온 짧은목항아리",
+                "성 안 생활면에서 찾은 기둥구멍과 구덩이",
+                "틀이 될 나무판과 그것을 고정할 목재"
+              ],
+              "answer": 3,
+              "explain": "판축은 나무판으로 틀을 만들고 고정목으로 그 틀을 고정해 흙을 다진다.",
+              "evidencePara": 2
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "bell-chime-analysis",
+      "category": "history",
+      "careers": [
+        "art",
+        "edu",
+        "nat"
+      ],
+      "publishedAt": "2026-12-28",
+      "status": "published",
+      "issue": false,
+      "sources": [
+        {
+          "title": "국립고궁박물관, 국립국악원과 5년간의 편종·편경 공동 분석연구 성과 공개",
+          "url": "https://www.khs.go.kr/newsBbz/selectNewsBbzView.do?newsItemId=155706548&sectionId=b_sec_1&mn=NS_01_02"
+        }
+      ],
+      "levels": {
+        "L1": {
+          "title": "편종과 편경을 재어 보았어요",
+          "minutes": 3,
+          "paragraphs": [
+            [
+              "편종은 음높이가 다른 작은 종 ",
+              "16개를 나무틀에 매달아 채로 쳐서 연주하는 악기예요. ",
+              "편경은 「ㄱ」자 모양의 돌 16개를 ",
+              "나무틀에 매달아 채로 치는 악기예요. ",
+              "둘 다 우리나라 전통 악기예요."
+            ],
+            [
+              "이 유물들은 ",
+              "4개 기관에 ",
+              "흩어져 보관되어 있어요. ",
+              "그래서 어떤 재료로 만들었는지, ",
+              "어떤 음향을 갖고 있는지 ",
+              "정보가 부족한 상태였어요. ",
+              "국립고궁박물관과 국립국악원은 ",
+              "2021년에 업무협약을 맺었어요. ",
+              "그리고 5년 동안 ",
+              "이 유물 총 509점을 함께 조사했어요."
+            ],
+            [
+              "새겨진 글인 명문을 조사하고, ",
+              "치수를 측정하고, ",
+              "성분과 음향을 분석했어요. ",
+              "잰 결과는 ",
+              "모두 보고서에 담았어요. ",
+              "12월 18일부터 ",
+              "박물관 누리집에서 ",
+              "누구나 볼 수 있어요. ",
+              "앞으로 연구에 ",
+              "바탕 자료로 쓰일 수 있을 것으로 기대돼요."
+            ]
+          ],
+          "vocab": [
+            {
+              "word": "유물",
+              "easy": "옛날 사람이 쓰다가 남긴 물건이에요."
+            },
+            {
+              "word": "명문",
+              "easy": "쇠나 돌에 새겨 넣은 글이에요."
+            },
+            {
+              "word": "음향",
+              "easy": "귀로 듣는 소리, 또는 그 소리의 울림이에요."
+            }
+          ],
+          "questions": [
+            {
+              "type": "main",
+              "q": "이 글은 무엇에 대한 이야기인가요?",
+              "choices": [
+                "나무틀을 만드는 방법을 알려 주는 이야기",
+                "새로 만든 악기를 파는 가게 이야기",
+                "편종과 편경을 조사하고 잰 이야기",
+                "돌을 모아 집을 짓던 옛날 이야기"
+              ],
+              "answer": 2,
+              "explain": "두 기관이 편종과 편경을 5년 동안 조사하고 재어, 그 결과를 보고서에 담은 이야기예요.",
+              "evidencePara": 1
+            },
+            {
+              "type": "detail",
+              "q": "편경은 무엇을 나무틀에 매달아 치나요?",
+              "choices": [
+                "「ㄱ」자 모양의 돌 16개",
+                "음높이가 다른 작은 종 16개",
+                "쇠로 만든 둥근 판 16개",
+                "길게 자른 나무 막대 16개"
+              ],
+              "answer": 0,
+              "explain": "편경은 「ㄱ」자 모양의 돌 16개를 매달아요. 작은 종 16개를 매다는 것은 편종이에요.",
+              "evidencePara": 0
+            },
+            {
+              "type": "vocab",
+              "q": "글에서 「명문」은 무엇을 뜻하나요?",
+              "choices": [
+                "악기를 담아 두는 나무 상자",
+                "악기를 치는 데 쓰는 작은 채",
+                "유물을 보관하는 기관의 이름",
+                "유물에 새겨져 있는 글"
+              ],
+              "answer": 3,
+              "explain": "글에 「새겨진 글인 명문」이라고 나와요. 명문은 유물에 새겨 넣은 글이에요.",
+              "evidencePara": 2
+            }
+          ],
+          "challenge": [
+            {
+              "type": "infer",
+              "q": "두 기관이 유물을 함께 조사한 까닭으로 알맞은 것은 무엇인가요?",
+              "choices": [
+                "유물을 모두 한곳으로 옮기기로 약속했기 때문이에요",
+                "유물이 네 기관에 흩어져 있어 정보가 부족했기 때문이에요",
+                "유물을 더 많이 만들어서 사람들에게 팔아야 했기 때문이에요",
+                "유물의 음높이를 모두 똑같이 바꾸기로 했기 때문이에요"
+              ],
+              "answer": 1,
+              "explain": "유물이 4개 기관에 흩어져 있어서, 어떤 재료로 만들었는지 어떤 음향을 갖고 있는지 정보가 부족한 상태였어요.",
+              "evidencePara": 1
+            },
+            {
+              "type": "critical",
+              "q": "이 글을 읽고 바르게 말한 친구는 누구인가요?",
+              "choices": [
+                "「조사한 결과는 아직 아무 데도 적지 않았대.」",
+                "「이제 네 기관의 유물이 모두 한곳에 모여 있대.」",
+                "「잰 결과는 보고서에 담아 누구나 볼 수 있대.」",
+                "「편종과 편경은 둘 다 돌로 만든 악기래.」"
+              ],
+              "answer": 2,
+              "explain": "잰 결과는 모두 보고서에 담았고, 12월 18일부터 누리집에서 누구나 볼 수 있어요. 유물을 한곳에 모았다는 말은 없어요.",
+              "evidencePara": 2
+            }
+          ]
+        },
+        "L2": {
+          "title": "흩어져 있던 악기를 같은 자로 재다",
+          "minutes": 4,
+          "paragraphs": [
+            [
+              "편종은 음높이가 다른 작은 종 16개를 ",
+              "나무틀에 매달아 채로 쳐서 ",
+              "연주하는 우리나라 전통 유율타악기다. ",
+              "편경은 「ㄱ」자 모양의 돌 16개를 ",
+              "나무틀에 매달아 채로 쳐서 ",
+              "연주하는 유율타악기다. ",
+              "두 악기는 고려 시대에 ",
+              "중국 송나라에서 들여왔고, ",
+              "조선 시대인 1425년에 ",
+              "경기 남양에서 좋은 경석을 찾으면서 ",
+              "우리나라에서 자체 제작하기 시작하였다."
+            ],
+            [
+              "이때 세운 제작의 전통은 ",
+              "전란과 화재, 일제강점기와 근현대의 단절 위기를 넘어 ",
+              "오늘날까지 전해져 오고 있다. ",
+              "하지만 이 유물들은 현재 ",
+              "4개 기관에 각각 흩어져 보관되어 있다. ",
+              "그래서 어떤 재료로 제작하였는지, ",
+              "어떤 음향을 갖고 있는지 ",
+              "정보가 부족한 상태였다."
+            ],
+            [
+              "이에 국립고궁박물관과 국립국악원은 ",
+              "2021년 업무협약을 체결하였다. ",
+              "그리고 5년간 ",
+              "네 기관이 소장하고 있는 유물 ",
+              "총 509점을 조사하였다. ",
+              "새겨진 글인 명문을 조사하고, ",
+              "치수를 측정하고, ",
+              "성분과 음향을 분석하였다."
+            ],
+            [
+              "두 기관은 12월 17일 ",
+              "학술발표회를 열고, ",
+              "다음 날 보고서 ",
+              "『편종·편경 공동 분석연구』를 발간한다고 밝혔다. ",
+              "보고서는 네 기관에 ",
+              "흩어져 있는 편종과 편경을 ",
+              "조사한 정보를 최초로 수록하였고, ",
+              "509점을 측정한 모든 결과를 빠짐없이 담았다. ",
+              "발간일부터 국립고궁박물관 누리집에서 ",
+              "누구나 열람할 수 있으며, ",
+              "앞으로 궁중악기와 ",
+              "전통 음악 문화유산을 연구하는 ",
+              "여러 분야에서 ",
+              "기초자료로 활용될 수 있을 것으로 기대된다."
+            ]
+          ],
+          "vocab": [
+            {
+              "word": "제작",
+              "easy": "물건을 만들어 내는 일.",
+              "hanja": "製(지을 제)+作(지을 작)"
+            },
+            {
+              "word": "명문",
+              "easy": "쇠나 돌 같은 데에 새겨 넣은 글.",
+              "hanja": "銘(새길 명)+文(글월 문)"
+            },
+            {
+              "word": "측정",
+              "easy": "길이나 무게 같은 것을 재어 값을 정하는 일.",
+              "hanja": "測(헤아릴 측)+定(정할 정)"
+            },
+            {
+              "word": "성분",
+              "easy": "어떤 물질을 이루고 있는 재료들.",
+              "hanja": "成(이룰 성)+分(나눌 분)"
+            }
+          ],
+          "enseg": [
+            [
+              "Pyeonjong is a traditional Korean pitched percussion instrument. ",
+              "Sixteen small bells of different pitch ",
+              "hang on a wooden frame, ",
+              "and a player strikes them with a mallet. ",
+              "Pyeongyeong is a pitched percussion instrument of the same kind, ",
+              "with sixteen stones shaped like the letter ",
+              "ㄱ hung on a wooden frame ",
+              "and struck with a mallet. ",
+              "Both were brought in from Song China ",
+              "in the Goryeo period, ",
+              "and in 1425, in the Joseon period, ",
+              "good chime stone was found at Namyang in Gyeonggi, ",
+              "so the instruments began to be made in Korea itself."
+            ],
+            [
+              "The tradition of making them, set up at that time, ",
+              "has come down to this day ",
+              "through wars and fires ",
+              "and through the risk of being cut off ",
+              "in the colonial period and in modern times. ",
+              "At present, however, these objects ",
+              "are kept scattered across four institutions, ",
+              "so information on what materials they were made of ",
+              "and what sound they have was lacking."
+            ],
+            [
+              "The National Palace Museum of Korea and the National Gugak Center ",
+              "therefore signed an agreement in 2021. ",
+              "Over five years they surveyed ",
+              "a total of 509 objects ",
+              "held by the four institutions. ",
+              "The survey ran along four lines. ",
+              "They read the inscriptions cut into the objects, ",
+              "measured the dimensions, ",
+              "and analyzed the composition and the sound."
+            ],
+            [
+              "The two institutions said that on December 17 ",
+              "they would hold an academic seminar, ",
+              "and that the next day they would publish the report ",
+              "『A Joint Analytical Study of Pyeonjong and Pyeongyeong』. ",
+              "The report is the first to carry the information ",
+              "gathered on the pyeonjong and pyeongyeong ",
+              "scattered across the four institutions, ",
+              "and it leaves out none of the results ",
+              "measured on the 509 objects. ",
+              "From the day of publication anyone can read it ",
+              "on the National Palace Museum of Korea website, ",
+              "and it is expected that it may be used ",
+              "as basic reference material in the various fields ",
+              "that study court instruments and traditional music heritage."
+            ]
+          ],
+          "envocab": [
+            {
+              "word": "pitched",
+              "ko": "음높이가 정해진 (형용사)",
+              "base": "pitch [pɪtʃ]"
+            },
+            {
+              "word": "scattered",
+              "ko": "흩어진 (형용사·분사)",
+              "base": "scatter [ˈskætər]"
+            },
+            {
+              "word": "inscriptions",
+              "ko": "새긴 글, 명문 (명사, 복수)",
+              "base": "inscription [ɪnˈskrɪpʃn]"
+            },
+            {
+              "word": "dimensions",
+              "ko": "치수 (명사, 복수)",
+              "base": "dimension [daɪˈmenʃn]"
+            },
+            {
+              "word": "composition",
+              "ko": "성분, 이루고 있는 것 (명사)",
+              "base": "composition [ˌkɑːmpəˈzɪʃn]"
+            },
+            {
+              "word": "expected",
+              "ko": "기대되는 (동사, 수동태)",
+              "base": "expect [ɪkˈspekt]"
+            }
+          ],
+          "questions": [
+            {
+              "type": "main",
+              "q": "이 글의 중심 내용으로 가장 알맞은 것은?",
+              "choices": [
+                "두 기관이 편종과 편경을 새로 제작해 무대에 올린 일",
+                "흩어져 있던 편종과 편경을 같은 항목으로 조사한 일",
+                "편종과 편경의 음높이를 오늘날 악기에 맞추어 고친 일",
+                "편종과 편경을 연주하는 방법을 학생에게 가르친 일"
+              ],
+              "answer": 1,
+              "explain": "두 기관은 네 기관에 흩어져 있던 유물 총 509점을 명문 조사, 치수 측정, 성분과 음향 분석으로 조사하였다.",
+              "evidencePara": 2
+            },
+            {
+              "type": "detail",
+              "q": "두 기관이 5년간 조사한 유물은 몇 점인가?",
+              "choices": [
+                "한 틀에 매단 종과 같은 16점",
+                "소장 기관 수와 같은 4점",
+                "네 기관이 소장한 509점",
+                "조사에 걸린 햇수와 같은 5점"
+              ],
+              "answer": 2,
+              "explain": "5년간 네 기관이 소장하고 있는 유물 총 509점을 조사하였다. 16은 매단 종과 돌의 개수, 4는 기관의 수, 5는 햇수이니 세는 대상이 저마다 다르다.",
+              "evidencePara": 2
+            },
+            {
+              "type": "vocab",
+              "q": "글에서 「명문」이 가리키는 것은?",
+              "choices": [
+                "유물에 새겨진 글",
+                "유물을 재는 데 쓰는 자",
+                "유물을 보관하는 기관",
+                "유물의 성분을 적은 표"
+              ],
+              "answer": 0,
+              "explain": "본문은 「새겨진 글인 명문을 조사하고」라고 적었다. 명문은 유물에 새겨 넣은 글이다.",
+              "evidencePara": 2
+            },
+            {
+              "type": "infer",
+              "q": "두 기관이 공동 조사를 하게 된 까닭으로 알맞은 것은?",
+              "choices": [
+                "네 기관이 유물을 한곳으로 모으기로 미리 약속해 두었기 때문이다",
+                "유물의 음높이를 오늘날 악기에 맞추어 고쳐야 했기 때문이다",
+                "유물이 흩어져 있어 재료와 음향 정보가 부족했기 때문이다",
+                "새로 제작한 악기를 학술발표회에 내놓기로 했기 때문이다"
+              ],
+              "answer": 2,
+              "explain": "유물이 4개 기관에 각각 흩어져 보관되어 있어, 어떤 재료로 제작하였는지, 어떤 음향을 갖고 있는지 정보가 부족한 상태였다.",
+              "evidencePara": 1
+            }
+          ],
+          "challenge": [
+            {
+              "type": "critical",
+              "q": "보고서에 대해 본문이 말한 범위를 넘지 않은 것은?",
+              "choices": [
+                "보고서가 나온 뒤로 궁중악기 연구에서 이미 널리 쓰이고 있다",
+                "보고서에는 509점 가운데 중요한 것만 골라 실려 있다",
+                "보고서를 보려면 네 기관을 모두 찾아가 허락을 받아야 한다",
+                "보고서가 기초자료로 활용될 수 있을 것으로 기대된다"
+              ],
+              "answer": 3,
+              "explain": "본문은 「활용될 수 있을 것으로 기대된다」고 적었다. 기대이지 이미 쓰이고 있다는 뜻이 아니다. 또 509점을 측정한 모든 결과를 빠짐없이 담았고, 발간일부터 누리집에서 누구나 열람할 수 있다.",
+              "evidencePara": 3
+            },
+            {
+              "type": "apply",
+              "q": "다른 옛 악기를 이 글의 방법대로 조사한다면 가장 먼저 할 일은?",
+              "choices": [
+                "악기를 연주할 사람을 뽑아 무대를 준비한다",
+                "악기를 어느 기관이 가지고 있는지 확인한다",
+                "악기의 값을 매겨 비싼 것부터 차례로 세운다",
+                "악기를 새로 만들어 옛 악기와 나란히 놓는다"
+              ],
+              "answer": 1,
+              "explain": "본문은 유물이 4개 기관에 흩어져 있다는 데서 출발해 업무협약을 체결하고, 같은 항목으로 조사를 하였다.",
+              "evidencePara": 2
+            }
+          ],
+          "en": [
+            "Pyeonjong is a traditional Korean pitched percussion instrument. Sixteen small bells of different pitch hang on a wooden frame, and a player strikes them with a mallet. Pyeongyeong is a pitched percussion instrument of the same kind, with sixteen stones shaped like the letter ㄱ hung on a wooden frame and struck with a mallet. Both were brought in from Song China in the Goryeo period, and in 1425, in the Joseon period, good chime stone was found at Namyang in Gyeonggi, so the instruments began to be made in Korea itself.",
+            "The tradition of making them, set up at that time, has come down to this day through wars and fires and through the risk of being cut off in the colonial period and in modern times. At present, however, these objects are kept scattered across four institutions, so information on what materials they were made of and what sound they have was lacking.",
+            "The National Palace Museum of Korea and the National Gugak Center therefore signed an agreement in 2021. Over five years they surveyed a total of 509 objects held by the four institutions. The survey ran along four lines. They read the inscriptions cut into the objects, measured the dimensions, and analyzed the composition and the sound.",
+            "The two institutions said that on December 17 they would hold an academic seminar, and that the next day they would publish the report 『A Joint Analytical Study of Pyeonjong and Pyeongyeong』. The report is the first to carry the information gathered on the pyeonjong and pyeongyeong scattered across the four institutions, and it leaves out none of the results measured on the 509 objects. From the day of publication anyone can read it on the National Palace Museum of Korea website, and it is expected that it may be used as basic reference material in the various fields that study court instruments and traditional music heritage."
+          ]
+        },
+        "L3": {
+          "title": "옛 악기를 어떻게 재는가",
+          "minutes": 5,
+          "paragraphs": [
+            [
+              "편종은 음높이가 다른 작은 종 16개를 ",
+              "나무틀에 매달아 채로 쳐서 ",
+              "연주하는 우리나라 전통 유율타악기다. ",
+              "편경은 「ㄱ」자 모양의 돌 16개를 ",
+              "나무틀에 매달아 채로 쳐서 연주하는 유율타악기다. ",
+              "두 악기는 나무틀에 매다는 것이 ",
+              "종이냐 돌이냐에서 갈린다."
+            ],
+            [
+              "두 악기는 고려 시대에 중국 송나라에서 들여왔다. ",
+              "그 뒤 조선 시대인 1425년에 ",
+              "경기 남양에서 좋은 경석을 찾으면서 ",
+              "우리나라에서 자체 제작하기 시작하였다. ",
+              "이때 세운 제작의 전통은 ",
+              "전란과 화재, 일제강점기와 ",
+              "근현대의 단절 위기를 넘어 ",
+              "오늘날까지 전해져 오고 있다."
+            ],
+            [
+              "하지만 현재 이 유물들은 ",
+              "4개 기관에 각각 흩어져 보관되어 있다. ",
+              "그래서 어떤 재료로 제작하였는지, ",
+              "어떤 음향을 갖고 있는지 정보가 부족한 상태였다."
+            ],
+            [
+              "이에 국립고궁박물관과 국립국악원은 2021년 업무협약을 체결하였다. ",
+              "그리고 5년간 ",
+              "네 기관이 소장하고 있는 유물 ",
+              "총 509점을 조사하였다. ",
+              "새겨진 글인 명문을 조사하고, ",
+              "치수를 측정하고, 성분과 음향을 분석하였다. ",
+              "네 기관의 유물을 같은 항목으로 ",
+              "조사한 것이다."
+            ],
+            [
+              "두 기관은 12월 17일 학술발표회를 열고, ",
+              "다음 날 보고서 ",
+              "『편종·편경 공동 분석연구』 총 3권을 ",
+              "발간한다고 밝혔다. ",
+              "보고서에는 측정하고 분석한 모든 데이터를 기록하였다. ",
+              "네 기관에 흩어져 있는 편종과 편경을 ",
+              "조사한 정보를 최초로 수록한 것이다. ",
+              "발간일부터 국립고궁박물관 누리집에서 ",
+              "누구나 열람할 수 있으며, ",
+              "앞으로 궁중악기와 ",
+              "전통 음악 문화유산을 연구하는 ",
+              "여러 분야에서 ",
+              "기초자료로 활용될 수 있을 것으로 기대된다."
+            ]
+          ],
+          "vocab": [
+            {
+              "word": "명문",
+              "easy": "쇠나 돌 같은 데에 새겨 넣은 글.",
+              "hanja": "銘(새길 명)+文(글월 문)"
+            },
+            {
+              "word": "측정",
+              "easy": "길이나 무게 같은 것을 재어 값을 정하는 일.",
+              "hanja": "測(헤아릴 측)+定(정할 정)"
+            },
+            {
+              "word": "성분",
+              "easy": "어떤 물질을 이루고 있는 재료들.",
+              "hanja": "成(이룰 성)+分(나눌 분)"
+            },
+            {
+              "word": "수록",
+              "easy": "책이나 문서에 실어 담는 일.",
+              "hanja": "收(거둘 수)+錄(적을 록)"
+            },
+            {
+              "word": "열람",
+              "easy": "책이나 자료를 찾아서 읽어 보는 일.",
+              "hanja": "閱(볼 열)+覽(볼 람)"
+            }
+          ],
+          "enseg": [
+            [
+              "Pyeonjong is a traditional Korean pitched percussion instrument: ",
+              "sixteen small bells of different pitch ",
+              "hang on a wooden frame ",
+              "and are struck with a mallet. ",
+              "Pyeongyeong is a pitched percussion instrument played the same way, ",
+              "with sixteen stones shaped like the letter ",
+              "ㄱ hung on a wooden frame. ",
+              "What divides the two instruments ",
+              "is whether bells or stones hang on the frame."
+            ],
+            [
+              "The two instruments were brought in ",
+              "from Song China in the Goryeo period. ",
+              "Later, in 1425, in the Joseon period, ",
+              "good chime stone was found at Namyang in Gyeonggi, ",
+              "and the instruments began to be made in Korea itself. ",
+              "The tradition of making them, set up at that time, ",
+              "has come down to this day through wars and fires ",
+              "and through the risk of being cut off ",
+              "in the colonial period and in modern times."
+            ],
+            [
+              "At present, however, these objects ",
+              "are kept scattered across four institutions. ",
+              "So information on what materials they were made of ",
+              "and what sound they have was lacking."
+            ],
+            [
+              "The National Palace Museum of Korea and the National Gugak Center ",
+              "therefore signed an agreement in 2021. ",
+              "Over five years they surveyed ",
+              "a total of 509 objects held by the four institutions. ",
+              "The survey ran along four lines. ",
+              "They read the inscriptions cut into the objects, ",
+              "measured the dimensions, ",
+              "and analyzed the composition and the sound. ",
+              "The objects of the four institutions ",
+              "were surveyed under the same headings."
+            ],
+            [
+              "The two institutions said that they would hold ",
+              "an academic seminar on December 17 ",
+              "and publish the three volumes of the report ",
+              "『A Joint Analytical Study of Pyeonjong and Pyeongyeong』 ",
+              "the next day. ",
+              "The report records all the data measured and analyzed. ",
+              "It is the first to carry the information gathered ",
+              "on the pyeonjong and pyeongyeong ",
+              "scattered across the four institutions. ",
+              "From the day of publication anyone can read it ",
+              "on the National Palace Museum of Korea website, ",
+              "and it is expected that it may be used ",
+              "as basic reference material in the various fields ",
+              "that study court instruments and traditional music heritage."
+            ]
+          ],
+          "envocab": [
+            {
+              "word": "pitched",
+              "ko": "음높이가 정해진 (형용사)",
+              "base": "pitch [pɪtʃ]"
+            },
+            {
+              "word": "scattered",
+              "ko": "흩어진 (형용사·분사)",
+              "base": "scatter [ˈskætər]"
+            },
+            {
+              "word": "inscriptions",
+              "ko": "새긴 글, 명문 (명사, 복수)",
+              "base": "inscription [ɪnˈskrɪpʃn]"
+            },
+            {
+              "word": "headings",
+              "ko": "항목, 표제 (명사, 복수)",
+              "base": "heading [ˈhedɪŋ]"
+            },
+            {
+              "word": "volumes",
+              "ko": "(책의) 권 (명사, 복수)",
+              "base": "volume [ˈvɑːljuːm]"
+            },
+            {
+              "word": "expected",
+              "ko": "기대되는 (동사, 수동태)",
+              "base": "expect [ɪkˈspekt]"
+            }
+          ],
+          "questions": [
+            {
+              "type": "main",
+              "q": "이 글이 중심으로 다루는 것은?",
+              "choices": [
+                "흩어져 있던 옛 악기를 같은 항목으로 조사한 과정",
+                "옛 악기를 오늘날 무대에서 연주하는 방법을 가르친 과정",
+                "옛 악기를 본떠 새로운 악기를 만드는 제작 기술",
+                "옛 악기를 사고파는 시장에서 값이 오르내린 과정"
+              ],
+              "answer": 0,
+              "explain": "글은 네 기관에 흩어져 있던 유물 총 509점을 같은 항목으로 조사하고, 그 결과를 보고서로 묶은 과정을 다룬다.",
+              "evidencePara": 3
+            },
+            {
+              "type": "detail",
+              "q": "조사에 들어가지 않은 것은?",
+              "choices": [
+                "새겨진 글인 명문 조사",
+                "악기 치수 측정",
+                "재료 성분 분석",
+                "관람객 수 집계"
+              ],
+              "answer": 3,
+              "explain": "조사는 명문 조사, 치수 측정, 성분과 음향 분석이었다. 관람객 수는 본문에 없다.",
+              "evidencePara": 3
+            },
+            {
+              "type": "vocab",
+              "q": "글에서 「열람」의 뜻으로 알맞은 것은?",
+              "choices": [
+                "책을 사서 집에 두고 보관하는 것",
+                "글이나 자료를 찾아서 읽어 보는 것",
+                "자료를 다른 기관에 옮겨 맡기는 것",
+                "자료를 종이에 옮겨 적어 두는 것"
+              ],
+              "answer": 1,
+              "explain": "본문은 「누구나 열람할 수 있으며」라고 적었다. 열람은 찾아서 읽어 보는 것이다.",
+              "evidencePara": 4
+            },
+            {
+              "type": "infer",
+              "q": "본문으로 보아 알 수 있는 것은?",
+              "choices": [
+                "네 기관이 유물을 한 건물에 모아 보관하게 되었다",
+                "조사 전에도 편종과 편경의 성분이 자세히 알려져 있었다",
+                "조사 결과가 한 보고서에 모여 찾아볼 수 있게 되었다",
+                "편경의 경석은 오늘날에도 중국에서만 구할 수 있다"
+              ],
+              "answer": 2,
+              "explain": "흩어져 있던 유물을 조사한 정보를 최초로 수록하였고, 발간일부터 누리집에서 누구나 열람할 수 있다. 조사 전에는 재료와 음향 정보가 부족한 상태였다.",
+              "evidencePara": 4
+            }
+          ],
+          "challenge": [
+            {
+              "type": "critical",
+              "q": "본문이 밝힌 범위를 넘어선 말은?",
+              "choices": [
+                "보고서는 발간일부터 누구나 열람할 수 있다",
+                "궁중악기 연구가 이미 크게 발전하였다",
+                "조사 대상은 네 기관이 소장한 유물 총 509점이다",
+                "두 기관은 2021년에 업무협약을 체결하였다"
+              ],
+              "answer": 1,
+              "explain": "본문은 「기초자료로 활용될 수 있을 것으로 기대된다」고 적었다. 기대를 적은 것이지 이미 이룬 결과가 아니다.",
+              "evidencePara": 4
+            },
+            {
+              "type": "apply",
+              "q": "이 조사 방식을 다른 유물에 옮겨 쓴다고 할 때 알맞은 순서는?",
+              "choices": [
+                "보고서 발간 → 업무협약 체결 → 소장 기관 확인 → 측정",
+                "측정 → 소장 기관 확인 → 보고서 발간 → 업무협약 체결",
+                "업무협약 체결 → 보고서 발간 → 측정 → 소장 기관 확인",
+                "소장 기관 확인 → 업무협약 체결 → 측정 → 보고서 발간"
+              ],
+              "answer": 3,
+              "explain": "본문은 유물이 네 기관에 흩어져 있다는 데서 출발해 2021년 업무협약을 체결하고, 5년간 조사한 뒤 보고서를 발간하는 차례로 적었다.",
+              "evidencePara": 3
+            }
+          ],
+          "en": [
+            "Pyeonjong is a traditional Korean pitched percussion instrument: sixteen small bells of different pitch hang on a wooden frame and are struck with a mallet. Pyeongyeong is a pitched percussion instrument played the same way, with sixteen stones shaped like the letter ㄱ hung on a wooden frame. What divides the two instruments is whether bells or stones hang on the frame.",
+            "The two instruments were brought in from Song China in the Goryeo period. Later, in 1425, in the Joseon period, good chime stone was found at Namyang in Gyeonggi, and the instruments began to be made in Korea itself. The tradition of making them, set up at that time, has come down to this day through wars and fires and through the risk of being cut off in the colonial period and in modern times.",
+            "At present, however, these objects are kept scattered across four institutions. So information on what materials they were made of and what sound they have was lacking.",
+            "The National Palace Museum of Korea and the National Gugak Center therefore signed an agreement in 2021. Over five years they surveyed a total of 509 objects held by the four institutions. The survey ran along four lines. They read the inscriptions cut into the objects, measured the dimensions, and analyzed the composition and the sound. The objects of the four institutions were surveyed under the same headings.",
+            "The two institutions said that they would hold an academic seminar on December 17 and publish the three volumes of the report 『A Joint Analytical Study of Pyeonjong and Pyeongyeong』 the next day. The report records all the data measured and analyzed. It is the first to carry the information gathered on the pyeonjong and pyeongyeong scattered across the four institutions. From the day of publication anyone can read it on the National Palace Museum of Korea website, and it is expected that it may be used as basic reference material in the various fields that study court instruments and traditional music heritage."
+          ]
+        },
+        "L4": {
+          "title": "509점을 같은 항목으로 재다",
+          "minutes": 6,
+          "paragraphs": [
+            [
+              "편종은 음높이가 다른 작은 종 16개를 ",
+              "나무틀에 매달아 채로 쳐서 ",
+              "연주하는 우리나라 전통 유율타악기다. ",
+              "편경은 「ㄱ」자 모양의 돌 16개를 ",
+              "나무틀에 매달아 채로 쳐서 연주하는 유율타악기다. ",
+              "두 악기는 나무틀에 매다는 것이 ",
+              "종이냐 돌이냐에서 갈린다."
+            ],
+            [
+              "두 악기는 고려 시대에 중국 송나라에서 들여왔다. ",
+              "그 뒤 조선 시대인 1425년에 ",
+              "경기 남양에서 좋은 경석을 찾으면서 ",
+              "우리나라에서 자체 제작하기 시작하였다. ",
+              "이는 음악 제도의 자주성을 ",
+              "확보하고자 했던 노력에서 나온 일이다."
+            ],
+            [
+              "이때 세운 제작의 전통은 ",
+              "전란과 화재, 일제강점기와 ",
+              "근현대의 단절 위기를 넘어 ",
+              "오늘날까지 전해져 오고 있다. ",
+              "하지만 현재 이 유물들은 ",
+              "4개 기관에 각각 흩어져 보관되어 있다. ",
+              "그래서 어떤 재료로 제작하였는지, ",
+              "어떤 음향을 갖고 있는지에 대한 정보가 부족한 상태였다."
+            ],
+            [
+              "이에 국립고궁박물관과 국립국악원은 2021년 업무협약을 체결하였다. ",
+              "그리고 5년간 네 기관이 소장하고 있는 유물 ",
+              "총 509점을 조사하였다. ",
+              "새겨진 글인 명문을 조사하고, ",
+              "치수를 측정하고, 성분과 음향을 분석하였다. ",
+              "네 기관의 유물을 같은 항목으로 ",
+              "조사한 것이다."
+            ],
+            [
+              "두 기관은 12월 17일 ",
+              "오후 2시 국악원 우면당에서 ",
+              "학술발표회를 연다고 밝혔다. ",
+              "1부는 편종·편경 전승의 역사와 ",
+              "제작의 의의를 다룬 기조발표로 시작해, ",
+              "국내 소장 유물의 기초 조사와 ",
+              "음향적 특성, 편종의 재질 분석과 제작방법, ",
+              "편경의 제작재료를 다룬 주제발표 3개로 이어진다. ",
+              "2부에서는 좌장 한 명과 토론자 세 명이 ",
+              "연구결과에 대한 의견을 나눌 예정이다."
+            ],
+            [
+              "다음 날에는 보고서 ",
+              "『편종·편경 공동 분석연구』 총 3권을 발간한다고 밝혔다. ",
+              "두 기관의 연구 결과를 정리한 논고와 ",
+              "측정하고 분석한 모든 데이터를 기록하였다. ",
+              "보고서는 제원 등 기초 조사, ",
+              "제작기법 및 재질에 대한 과학적 분석, ",
+              "음향특성 분석을 주제로 한 논고를 실었다. ",
+              "또 509점을 측정한 모든 결과를 ",
+              "빠짐없이 수록하였다. ",
+              "네 기관에 흩어져 있는 편종과 편경을 ",
+              "조사한 정보를 최초로 수록한 것이다. ",
+              "보고서는 발간일부터 국립고궁박물관 누리집에서 ",
+              "누구나 열람할 수 있으며, ",
+              "앞으로 궁중악기와 전통 음악 문화유산을 연구하는 ",
+              "다양한 분야에서 ",
+              "기초자료로 활용될 수 있을 것으로 기대된다. ",
+              "두 기관은 다른 음악 관련 유물도 ",
+              "계속 연구할 예정이다."
+            ]
+          ],
+          "vocab": [
+            {
+              "word": "명문",
+              "easy": "쇠나 돌 같은 데에 새겨 넣은 글.",
+              "hanja": "銘(새길 명)+文(글월 문)"
+            },
+            {
+              "word": "재질",
+              "easy": "물건을 이루고 있는 재료의 성질.",
+              "hanja": "材(재목 재)+質(바탕 질)"
+            },
+            {
+              "word": "단절",
+              "easy": "이어져 오던 것이 중간에 끊어지는 일.",
+              "hanja": "斷(끊을 단)+絶(끊을 절)"
+            },
+            {
+              "word": "수록",
+              "easy": "책이나 문서에 실어 담는 일.",
+              "hanja": "收(거둘 수)+錄(적을 록)"
+            },
+            {
+              "word": "열람",
+              "easy": "책이나 자료를 찾아서 읽어 보는 일.",
+              "hanja": "閱(볼 열)+覽(볼 람)"
+            }
+          ],
+          "enseg": [
+            [
+              "Pyeonjong is a traditional Korean pitched percussion instrument: ",
+              "sixteen small bells of different pitch ",
+              "hang on a wooden frame ",
+              "and are struck with a mallet. ",
+              "Pyeongyeong is a pitched percussion instrument played the same way, ",
+              "with sixteen stones shaped like the letter ",
+              "ㄱ hung on a wooden frame. ",
+              "What divides the two instruments ",
+              "is whether bells or stones hang on the frame."
+            ],
+            [
+              "The two instruments were brought in ",
+              "from Song China in the Goryeo period. ",
+              "Later, in 1425, in the Joseon period, ",
+              "good chime stone was found at Namyang in Gyeonggi, ",
+              "and the instruments began to be made in Korea itself. ",
+              "This came out of an effort ",
+              "to secure independence in the system of music."
+            ],
+            [
+              "The tradition of making them, set up at that time, ",
+              "has come down to this day through wars and fires ",
+              "and through the risk of being cut off ",
+              "in the colonial period and in modern times. ",
+              "At present, however, these objects ",
+              "are kept scattered across four institutions. ",
+              "So information on what materials they were made of ",
+              "and on what sound they have was lacking."
+            ],
+            [
+              "The National Palace Museum of Korea and the National Gugak Center ",
+              "therefore signed an agreement in 2021. ",
+              "Over five years they surveyed a total of 509 objects ",
+              "held by the four institutions. ",
+              "The survey ran along four lines. ",
+              "They read the inscriptions cut into the objects, ",
+              "measured the dimensions, ",
+              "and analyzed the composition and the sound. ",
+              "The objects of the four institutions ",
+              "were surveyed under the same headings."
+            ],
+            [
+              "The two institutions said they would hold ",
+              "an academic seminar at two in the afternoon on December 17 ",
+              "at Umyeondang in the National Gugak Center. ",
+              "Part one opens with a keynote talk ",
+              "on the history of handing down pyeonjong and pyeongyeong ",
+              "and on the meaning of making them, ",
+              "and goes on to three papers: ",
+              "a basic survey of the objects held in Korea and their acoustic features, ",
+              "an analysis of the material and making of pyeonjong, ",
+              "and the materials used for pyeongyeong. ",
+              "In part two a chair and three discussants ",
+              "are to share their views on the findings."
+            ],
+            [
+              "The next day the three volumes of the report ",
+              "『A Joint Analytical Study of Pyeonjong and Pyeongyeong』 ",
+              "were to be published, the institutions said. ",
+              "They record the papers that set out ",
+              "the findings of the two institutions, ",
+              "and all the data measured and analyzed. ",
+              "The report carries papers on a basic survey, ",
+              "such as specifications, ",
+              "on a scientific analysis of making technique and material, ",
+              "and on an analysis of acoustic features. ",
+              "It also leaves out none of the results ",
+              "measured on the 509 objects. ",
+              "It is the first to carry the information ",
+              "surveyed on the pyeonjong and pyeongyeong ",
+              "scattered across the four institutions. ",
+              "From the day of publication anyone can read the report ",
+              "on the National Palace Museum of Korea website, ",
+              "and it is expected that it may be used ",
+              "as basic reference material in the various fields ",
+              "that study court instruments and traditional music heritage. ",
+              "The two institutions plan to go on studying ",
+              "other objects related to music as well."
+            ]
+          ],
+          "envocab": [
+            {
+              "word": "pitched",
+              "ko": "음높이가 정해진 (형용사)",
+              "base": "pitch [pɪtʃ]"
+            },
+            {
+              "word": "scattered",
+              "ko": "흩어진 (형용사·분사)",
+              "base": "scatter [ˈskætər]"
+            },
+            {
+              "word": "inscriptions",
+              "ko": "새긴 글, 명문 (명사, 복수)",
+              "base": "inscription [ɪnˈskrɪpʃn]"
+            },
+            {
+              "word": "acoustic",
+              "ko": "음향의, 소리의 (형용사)",
+              "base": "acoustic [əˈkuːstɪk]"
+            },
+            {
+              "word": "specifications",
+              "ko": "제원, 기본 수치 (명사, 복수)",
+              "base": "specification [ˌspesɪfɪˈkeɪʃn]"
+            },
+            {
+              "word": "discussants",
+              "ko": "토론자 (명사, 복수)",
+              "base": "discussant [dɪˈskʌsnt]"
+            }
+          ],
+          "questions": [
+            {
+              "type": "main",
+              "q": "이 글이 중심으로 삼은 것은?",
+              "choices": [
+                "편종과 편경을 새로 제작해 공연에 올린 일",
+                "편종과 편경의 음높이를 오늘날 악기 기준에 맞추어 고친 일",
+                "흩어져 있던 편종과 편경을 같은 항목으로 조사한 일",
+                "편종과 편경을 연주하는 방법을 널리 가르친 일"
+              ],
+              "answer": 2,
+              "explain": "두 기관은 네 기관에 흩어져 있던 유물 총 509점을 명문 조사, 치수 측정, 성분과 음향 분석으로 조사하고, 그 결과를 보고서로 묶었다.",
+              "evidencePara": 3
+            },
+            {
+              "type": "detail",
+              "q": "학술발표회의 짜임으로 알맞은 것은?",
+              "choices": [
+                "1부는 기조발표와 주제발표 3개, 2부는 토론이다",
+                "1부는 주제발표 3개뿐이고, 2부는 편종·편경 연주 공연이다",
+                "1부는 보고서 전문 낭독, 2부는 관람객의 질문과 답변이다",
+                "1부는 토론자들의 토론, 2부는 기조발표와 주제발표 3개다"
+              ],
+              "answer": 0,
+              "explain": "1부는 전승의 역사와 제작의 의의를 다룬 기조발표로 시작해 주제발표 3개로 이어지고, 2부에서는 좌장 한 명과 토론자 세 명이 의견을 나눌 예정이다.",
+              "evidencePara": 4
+            },
+            {
+              "type": "vocab",
+              "q": "글에서 「수록」의 뜻으로 알맞은 것은?",
+              "choices": [
+                "자료를 다른 기관에 옮겨 맡기는 것",
+                "자료를 작은 묶음으로 나누어 파는 것",
+                "자료를 소리 내어 읽어 주는 것",
+                "책이나 문서에 실어 담는 것"
+              ],
+              "answer": 3,
+              "explain": "본문은 「509점을 측정한 모든 결과를 빠짐없이 수록하였다」고 적었다. 수록은 책이나 문서에 실어 담는 것이다.",
+              "evidencePara": 5
+            },
+            {
+              "type": "infer",
+              "q": "조사 전과 뒤의 달라진 점으로 알맞은 것은?",
+              "choices": [
+                "조사 전에는 네 기관이 유물을 한곳에 모아 두었다",
+                "조사 전에는 재료와 음향 정보가 부족한 상태였다",
+                "조사 뒤에는 유물이 네 기관에서 한 기관으로 옮겨졌다",
+                "조사 뒤에는 편종과 편경을 더 이상 연주할 수 없게 되었다"
+              ],
+              "answer": 1,
+              "explain": "본문은 유물이 4개 기관에 각각 흩어져 보관되어 있어 어떤 재료로 제작하였는지, 어떤 음향을 갖고 있는지에 대한 정보가 부족한 상태였다고 적었다. 보관 기관이 바뀌었다는 말은 없다.",
+              "evidencePara": 2
+            },
+            {
+              "type": "critical",
+              "q": "본문이 밝힌 범위를 지킨 말은?",
+              "choices": [
+                "보고서가 나와 궁중악기 연구가 이미 크게 발전하였다",
+                "보고서에는 509점 가운데 고른 일부만 실려 있다",
+                "보고서는 발간일부터 누리집에서 누구나 열람할 수 있다",
+                "두 기관은 앞으로 다른 유물 연구를 하지 않기로 하였다"
+              ],
+              "answer": 2,
+              "explain": "본문은 「발간일부터 국립고궁박물관 누리집에서 누구나 열람할 수 있으며」라고 적었다. 활용은 「기대된다」로 적혔고, 509점을 측정한 모든 결과는 빠짐없이 수록되었으며, 두 기관은 다른 음악 관련 유물도 계속 연구할 예정이다.",
+              "evidencePara": 5
+            }
+          ],
+          "challenge": [
+            {
+              "type": "critical",
+              "q": "이 글의 숫자를 바르게 읽은 것은?",
+              "choices": [
+                "조사한 유물은 509점이고, 보고서는 3권이다",
+                "조사한 유물은 509점이고, 기관은 509곳이다",
+                "조사한 유물은 3점이고, 보고서는 509권이다",
+                "조사한 유물은 16점이고, 기관은 3곳이다"
+              ],
+              "answer": 0,
+              "explain": "유물은 총 509점, 기관은 4개, 편종의 종과 편경의 돌은 각각 16개, 보고서는 총 3권이다. 세는 단위가 다른 수를 섞으면 안 된다.",
+              "evidencePara": 5
+            },
+            {
+              "type": "apply",
+              "q": "다른 궁중 유물에 이 연구의 방법을 적용한다면 보고서에 꼭 들어가야 할 것은?",
+              "choices": [
+                "연구에 참여한 사람들의 소감문",
+                "유물을 가장 비싸게 사 줄 곳의 목록",
+                "앞으로 열릴 공연의 일정표",
+                "측정하고 분석한 모든 데이터"
+              ],
+              "answer": 3,
+              "explain": "보고서는 두 기관의 연구 결과를 정리한 논고와 측정하고 분석한 모든 데이터를 기록하였고, 509점을 측정한 모든 결과를 빠짐없이 수록하였다.",
+              "evidencePara": 5
+            }
+          ],
+          "en": [
+            "Pyeonjong is a traditional Korean pitched percussion instrument: sixteen small bells of different pitch hang on a wooden frame and are struck with a mallet. Pyeongyeong is a pitched percussion instrument played the same way, with sixteen stones shaped like the letter ㄱ hung on a wooden frame. What divides the two instruments is whether bells or stones hang on the frame.",
+            "The two instruments were brought in from Song China in the Goryeo period. Later, in 1425, in the Joseon period, good chime stone was found at Namyang in Gyeonggi, and the instruments began to be made in Korea itself. This came out of an effort to secure independence in the system of music.",
+            "The tradition of making them, set up at that time, has come down to this day through wars and fires and through the risk of being cut off in the colonial period and in modern times. At present, however, these objects are kept scattered across four institutions. So information on what materials they were made of and on what sound they have was lacking.",
+            "The National Palace Museum of Korea and the National Gugak Center therefore signed an agreement in 2021. Over five years they surveyed a total of 509 objects held by the four institutions. The survey ran along four lines. They read the inscriptions cut into the objects, measured the dimensions, and analyzed the composition and the sound. The objects of the four institutions were surveyed under the same headings.",
+            "The two institutions said they would hold an academic seminar at two in the afternoon on December 17 at Umyeondang in the National Gugak Center. Part one opens with a keynote talk on the history of handing down pyeonjong and pyeongyeong and on the meaning of making them, and goes on to three papers: a basic survey of the objects held in Korea and their acoustic features, an analysis of the material and making of pyeonjong, and the materials used for pyeongyeong. In part two a chair and three discussants are to share their views on the findings.",
+            "The next day the three volumes of the report 『A Joint Analytical Study of Pyeonjong and Pyeongyeong』 were to be published, the institutions said. They record the papers that set out the findings of the two institutions, and all the data measured and analyzed. The report carries papers on a basic survey, such as specifications, on a scientific analysis of making technique and material, and on an analysis of acoustic features. It also leaves out none of the results measured on the 509 objects. It is the first to carry the information surveyed on the pyeonjong and pyeongyeong scattered across the four institutions. From the day of publication anyone can read the report on the National Palace Museum of Korea website, and it is expected that it may be used as basic reference material in the various fields that study court instruments and traditional music heritage. The two institutions plan to go on studying other objects related to music as well."
+          ]
+        }
+      }
+    },
+    {
+      "id": "package-design-rule",
+      "category": "environment",
+      "careers": [
+        "env",
+        "eng",
+        "biz"
+      ],
+      "publishedAt": "2026-12-28",
+      "status": "published",
+      "issue": true,
+      "sources": [
+        {
+          "title": "화장품·음료병 포장, 설계 단계부터 환경 부담 줄인다",
+          "url": "https://www.mcee.go.kr/home/web/board/read.do?menuId=10598&boardMasterId=939&boardId=1918230"
+        }
+      ],
+      "levels": {
+        "L1": {
+          "title": "포장을 설계할 때 환경 부담을 재요",
+          "minutes": 3,
+          "paragraphs": [
+            [
+              "화장품을 담는 통과 음료병은 ",
+              "내용물을 직접 담는 포장입니다. ",
+              "그동안 우리나라 포장 정책은 ",
+              "다 쓴 포장을 ",
+              "잘 나누어 버리고 ",
+              "다시 쓰는 데 힘썼습니다."
+            ],
+            [
+              "그런데 포장을 설계하는 단계에서 ",
+              "환경에 줄 수 있는 부담을 ",
+              "숫자로 재어 보는 방법은 ",
+              "부족했습니다. ",
+              "국립환경과학원은 ",
+              "한국환경산업기술원과 함께 이 방법을 만들어 ",
+              "12월 28일 국가표준으로 정한다고 밝혔습니다."
+            ],
+            [
+              "새 방법은 먼저 제품 1개처럼 ",
+              "정해 둔 기준마다 ",
+              "포장의 무게를 봅니다. ",
+              "무게뿐 아니라 ",
+              "환경 부담을 줄이는 것과 ",
+              "늘리는 것을 함께 따집니다. ",
+              "다시 쓴 소재를 ",
+              "얼마나 넣었는지 등을 봅니다. ",
+              "기업 스스로 포장재를 덜 쓰려는 노력이 ",
+              "늘어날 것으로 기대된다고 밝혔습니다. ",
+              "표준은 12월 28일부터 ",
+              "누구나 확인할 수 있습니다."
+            ]
+          ],
+          "vocab": [
+            {
+              "word": "포장",
+              "easy": "물건을 싸거나 담는 것"
+            },
+            {
+              "word": "설계",
+              "easy": "물건을 어떻게 만들지 미리 정하는 일"
+            },
+            {
+              "word": "국가표준",
+              "easy": "나라가 함께 쓰도록 정해 둔 공통된 방법"
+            }
+          ],
+          "questions": [
+            {
+              "type": "main",
+              "q": "이 글이 가장 하고 싶은 말은 무엇인가요?",
+              "choices": [
+                "포장을 설계할 때 환경 부담을 재는 방법을 정했다.",
+                "다 쓴 포장을 잘 나누어 버리는 일만 하기로 정했다.",
+                "화장품과 음료를 포장 없이 팔기로 정했다.",
+                "포장의 무게를 모두 똑같이 맞추기로 정했다."
+              ],
+              "answer": 0,
+              "explain": "둘째 문단에 포장을 설계하는 단계에서 환경 부담을 숫자로 재는 방법을 만들어 국가표준으로 정한다고 적혀 있습니다.",
+              "evidencePara": 1
+            },
+            {
+              "type": "detail",
+              "q": "국립환경과학원은 어느 기관과 함께 이 방법을 만들었나요?",
+              "choices": [
+                "국립수목원",
+                "한국환경산업기술원",
+                "질병관리청",
+                "한국생명공학연구원"
+              ],
+              "answer": 1,
+              "explain": "둘째 문단에 국립환경과학원이 한국환경산업기술원과 함께 만들었다고 적혀 있습니다.",
+              "evidencePara": 1
+            },
+            {
+              "type": "vocab",
+              "q": "이 글에서 설계는 무슨 뜻인가요?",
+              "choices": [
+                "다 쓴 물건을 종류별로 나누어 버리는 일",
+                "물건을 가게에 내다 파는 일",
+                "물건을 어떻게 만들지 미리 정하는 일",
+                "물건의 값을 숫자로 적어 두는 일"
+              ],
+              "answer": 2,
+              "explain": "포장을 만들기 전에 어떻게 만들지 정하는 단계를 설계라고 합니다.",
+              "evidencePara": 1
+            }
+          ],
+          "challenge": [
+            {
+              "type": "infer",
+              "q": "포장을 설계할 때 환경 부담을 재어 보면 무엇을 할 수 있나요?",
+              "choices": [
+                "포장을 다 쓰고 버린 뒤에야 부담을 알 수 있게 된다.",
+                "포장의 무게가 저절로 똑같아진다.",
+                "포장을 만들지 않아도 물건을 팔 수 있다.",
+                "포장을 만들기 전에 부담이 적은 쪽을 고를 수 있다."
+              ],
+              "answer": 3,
+              "explain": "설계는 만들기 전 단계이므로, 그때 재어 보면 부담이 적은 쪽을 고를 수 있습니다.",
+              "evidencePara": 2
+            },
+            {
+              "type": "apply",
+              "q": "새 방법의 생각과 가장 잘 맞는 행동은 무엇인가요?",
+              "choices": [
+                "포장을 다 만들고 난 뒤에 무게만 한 번 재어 보고 끝낸다.",
+                "포장을 그리기 전에 다시 쓴 소재를 얼마나 넣을지 따진다.",
+                "포장을 되도록 크고 무겁게 만들어 보기에 좋게 한다.",
+                "포장을 버릴 때만 종류별로 나누어 내놓으면 된다."
+              ],
+              "answer": 1,
+              "explain": "새 방법은 설계 단계에서 다시 쓴 소재를 얼마나 넣었는지 등을 함께 봅니다.",
+              "evidencePara": 2
+            }
+          ]
+        },
+        "L2": {
+          "title": "설계 단계에서 포장의 환경부하를 재는 국가표준",
+          "minutes": 4,
+          "paragraphs": [
+            [
+              "화장품 용기, ",
+              "세제 용기, ",
+              "음료병처럼 내용물과 직접 맞닿거나 ",
+              "접촉하도록 설계된 포장을 일차포장이라고 합니다. ",
+              "그동안 국내 포장재 환경정책은 ",
+              "다 쓴 포장재를 잘 분리배출하고 ",
+              "재활용하도록 하는 데 중점을 두어 왔습니다. ",
+              "그러나 포장재의 제조부터 유통·소비·폐기·재활용까지 ",
+              "전 과정의 환경부하를 ",
+              "설계 단계에서 ",
+              "미리 따져 볼 수 있는 ",
+              "정량적인 평가방법은 부족했습니다."
+            ],
+            [
+              "기후에너지환경부 소속 국립환경과학원은 ",
+              "한국환경산업기술원과 함께 화장품·음료병 등 제품의 일차포장이 ",
+              "환경에 미치는 영향을 ",
+              "숫자로 평가하는 방법을 개발해 ",
+              "12월 28일 국가표준으로 제정·고시한다고 밝혔습니다. ",
+              "환경부하란 제품이 만들어지고 쓰이고 ",
+              "버려지는 전 과정에서 ",
+              "환경에 부담을 줄 수 있는 ",
+              "모든 요인을 말합니다."
+            ],
+            [
+              "표준의 가장 큰 특징은 ",
+              "포장재의 무게뿐만 아니라 ",
+              "여러 요소를 함께 따진다는 점입니다. ",
+              "먼저 제품 1회 사용량이나 ",
+              "제품 1개처럼 ",
+              "제품 특성에 맞게 정한 기준당 포장재 무게를 ",
+              "기본값으로 삼습니다. ",
+              "여기에 환경부하를 줄이는 요소인 ",
+              "재활용 소재 사용 비율 등과 ",
+              "환경부하를 늘리는 요소인 ",
+              "이차포장의 필요 표면적 증가 비율 등을 ",
+              "종합적으로 고려하도록 했습니다."
+            ],
+            [
+              "이번 국가표준 제정으로 제품 포장을 설계하는 ",
+              "단계에서 환경성을 평가할 기반이 마련되고, ",
+              "기업 스스로 포장재 사용량과 ",
+              "폐기물 발생량을 줄이는 노력이 ",
+              "확대될 것으로 기대됩니다. ",
+              "제정된 국가표준은 ",
+              "이나라표준인증시스템에서 ",
+              "고시일인 12월 28일부터 ",
+              "누구나 확인할 수 있습니다."
+            ]
+          ],
+          "vocab": [
+            {
+              "word": "일차포장",
+              "easy": "내용물과 직접 맞닿거나 접촉하도록 설계된 포장",
+              "hanja": "一(한 일)+次(버금 차)+包(쌀 포)+裝(꾸밀 장)"
+            },
+            {
+              "word": "환경부하",
+              "easy": "제품의 전 과정에서 환경에 부담을 줄 수 있는 모든 요인",
+              "hanja": "環(고리 환)+境(지경 경)+負(질 부)+荷(멜 하)"
+            },
+            {
+              "word": "분리배출",
+              "easy": "다 쓴 것을 종류별로 나누어 내놓는 일",
+              "hanja": "分(나눌 분)+離(떠날 리)+排(밀칠 배)+出(날 출)"
+            },
+            {
+              "word": "국가표준",
+              "easy": "나라가 함께 쓰도록 정해 고시한 기준",
+              "hanja": "國(나라 국)+家(집 가)+標(표할 표)+準(준할 준)"
+            }
+          ],
+          "en": [
+            "Packaging designed to touch or come into contact with the contents directly, such as cosmetic containers, detergent containers and drink bottles, is called primary packaging. Until now, packaging policy in Korea has focused on sorting used packaging properly and having it recycled. But there was little quantitative way to work out in advance, at the design stage, the environmental load across the whole course of packaging, from manufacture through distribution, use, disposal and recycling.",
+            "The National Institute of Environmental Research, part of the Ministry of Climate, Energy and Environment, worked with the Korea Environmental Industry and Technology Institute to develop a way of scoring in numbers the effect on the environment of the primary packaging of products such as cosmetics and drink bottles, and said the method is to be established and announced as a national standard on December 28. Environmental load means every factor that can place a burden on the environment across the whole course in which a product is made, used and thrown away.",
+            "The most notable feature of the standard is that it weighs several factors, not only the weight of the packaging. It first takes as a base value the weight of packaging per unit fixed to suit the product, such as one use of the product or one item of the product. To this it adds factors that lower the environmental load, such as the share of recycled material used, and factors that raise it, such as the share of increase in the surface area needed for secondary packaging.",
+            "With this national standard, a basis for assessing environmental performance at the product packaging design stage is expected to be laid, and companies are expected to widen their own efforts to cut how much packaging they use and how much waste they produce. The standard can be viewed by anyone on the e-Nara standard certification system from the announcement date, December 28."
+          ],
+          "enseg": [
+            [
+              "Packaging designed to touch or come into contact with the contents directly, ",
+              "such as cosmetic containers, ",
+              "detergent containers and drink bottles, ",
+              "is called primary packaging. ",
+              "Until now, packaging policy in Korea ",
+              "has focused on sorting used packaging properly ",
+              "and having it recycled. ",
+              "But there was little quantitative way ",
+              "to work out in advance, at the design stage, ",
+              "the environmental load across the whole course of packaging, ",
+              "from manufacture through distribution, use, disposal and recycling."
+            ],
+            [
+              "The National Institute of Environmental Research, ",
+              "part of the Ministry of Climate, Energy and Environment, ",
+              "worked with the Korea Environmental Industry and Technology Institute ",
+              "to develop a way of scoring in numbers ",
+              "the effect on the environment ",
+              "of the primary packaging of products ",
+              "such as cosmetics and drink bottles, ",
+              "and said the method is to be established and announced ",
+              "as a national standard on December 28. ",
+              "Environmental load means every factor ",
+              "that can place a burden on the environment ",
+              "across the whole course in which a product ",
+              "is made, used and thrown away."
+            ],
+            [
+              "The most notable feature of the standard ",
+              "is that it weighs several factors, ",
+              "not only the weight of the packaging. ",
+              "It first takes as a base value ",
+              "the weight of packaging per unit fixed to suit the product, ",
+              "such as one use of the product or one item of the product. ",
+              "To this it adds factors that lower the environmental load, ",
+              "such as the share of recycled material used, ",
+              "and factors that raise it, ",
+              "such as the share of increase in the surface area needed for secondary packaging."
+            ],
+            [
+              "With this national standard, ",
+              "a basis for assessing environmental performance ",
+              "at the product packaging design stage is expected to be laid, ",
+              "and companies are expected to widen their own efforts ",
+              "to cut how much packaging they use ",
+              "and how much waste they produce. ",
+              "The standard can be viewed by anyone ",
+              "on the e-Nara standard certification system ",
+              "from the announcement date, December 28."
+            ]
+          ],
+          "envocab": [
+            {
+              "word": "primary packaging",
+              "ko": "일차포장 (명사구)",
+              "base": "primary packaging"
+            },
+            {
+              "word": "detergent",
+              "ko": "세제 (명사)",
+              "base": "detergent [dɪˈtɜːrdʒənt]"
+            },
+            {
+              "word": "quantitative",
+              "ko": "정량적인, 숫자로 재는 (형용사)",
+              "base": "quantitative [ˈkwɑːntəteɪtɪv]"
+            },
+            {
+              "word": "disposal",
+              "ko": "폐기, 버림 (명사)",
+              "base": "disposal [dɪˈspoʊzl]"
+            },
+            {
+              "word": "burden",
+              "ko": "부담 (명사)",
+              "base": "burden [ˈbɜːrdn]"
+            },
+            {
+              "word": "recycled",
+              "ko": "재활용된 (형용사)",
+              "base": "recycle [ˌriːˈsaɪkl]"
+            }
+          ],
+          "questions": [
+            {
+              "type": "main",
+              "q": "이 글의 중심 내용으로 가장 알맞은 것은?",
+              "choices": [
+                "다 쓴 포장재를 분리배출하는 방법이 새로 바뀌었다.",
+                "설계 단계에서 포장의 환경부하를 산정하는 국가표준이 제정·고시된다.",
+                "화장품 용기와 음료병의 포장재를 모두 같은 소재로 만들도록 정해졌다.",
+                "포장재를 만드는 기업에 걷는 세금의 기준이 새로 마련되었다."
+              ],
+              "answer": 1,
+              "explain": "둘째 문단에 일차포장의 환경부하를 숫자로 평가하는 방법을 12월 28일 국가표준으로 제정·고시한다고 적혀 있습니다.",
+              "evidencePara": 1
+            },
+            {
+              "type": "detail",
+              "q": "이번 표준이 환경부하를 줄이는 요소로 든 것은?",
+              "choices": [
+                "이차포장의 필요 표면적 증가 비율",
+                "폐기물을 땅에 묻은 비율",
+                "재활용 소재 사용 비율",
+                "포장재를 수출한 비율"
+              ],
+              "answer": 2,
+              "explain": "셋째 문단에서 재활용 소재 사용 비율 등은 줄이는 요소, 이차포장의 필요 표면적 증가 비율 등은 늘리는 요소로 들었습니다.",
+              "evidencePara": 2
+            },
+            {
+              "type": "vocab",
+              "q": "이 글에서 환경부하는 무슨 뜻인가?",
+              "choices": [
+                "제품의 전 과정에서 환경에 부담을 줄 수 있는 모든 요인",
+                "제품을 버릴 때 드는 비용과 세금을 모두 더해서 낸 금액",
+                "제품을 만들 때 쓰는 재료의 무게",
+                "제품이 가게에 들어오기까지 걸린 날수"
+              ],
+              "answer": 0,
+              "explain": "둘째 문단에 환경부하의 뜻이 그대로 적혀 있습니다.",
+              "evidencePara": 1
+            },
+            {
+              "type": "infer",
+              "q": "표준이 포장재의 무게만 따지지 않는 까닭으로 가장 알맞은 것은?",
+              "choices": [
+                "포장재의 무게를 재는 저울이 기업마다 서로 다르기 때문이다.",
+                "무게가 가벼운 포장재는 만들 수 없기 때문이다.",
+                "무게를 재면 포장재의 값이 올라가기 때문이다.",
+                "환경부하를 줄이는 요소와 늘리는 요소가 따로 있기 때문이다."
+              ],
+              "answer": 3,
+              "explain": "셋째 문단은 무게를 기본값으로 삼되 줄이는 요소와 늘리는 요소를 함께 고려하도록 했다고 적었습니다.",
+              "evidencePara": 2
+            }
+          ],
+          "challenge": [
+            {
+              "type": "apply",
+              "q": "다음 가운데 이번 표준을 활용하는 모습으로 가장 알맞은 것은?",
+              "choices": [
+                "다 쓴 포장재를 어느 요일에 내놓을지 정한다.",
+                "포장 설계를 몇 가지로 바꾸어 환경부하를 비교해 본다.",
+                "포장재에 새로 그릴 그림의 색을 투표로 고른다.",
+                "포장재를 실어 나르는 자동차의 번호를 모두 적어 둔다."
+              ],
+              "answer": 1,
+              "explain": "표준은 설계 단계에서 환경부하를 산정해 견주어 보도록 만든 것입니다.",
+              "evidencePara": 2
+            },
+            {
+              "type": "critical",
+              "q": "이 글을 읽고 한 말 가운데 글의 내용에서 벗어난 것은?",
+              "choices": [
+                "표준이 생겼으니 기업의 폐기물 발생량은 이미 줄어들었다.",
+                "표준은 12월 28일부터 누구나 확인할 수 있다.",
+                "환경부하는 제품의 전 과정을 두고 따지는 개념이다.",
+                "표준은 포장재의 무게 말고도 여러 가지 요소를 함께 따져 본다."
+              ],
+              "answer": 0,
+              "explain": "넷째 문단은 폐기물 발생량을 줄이는 노력이 확대될 것으로 기대된다고 적었습니다. 이미 줄었다는 결과가 아닙니다.",
+              "evidencePara": 3
+            }
+          ]
+        },
+        "L3": {
+          "title": "설계 단계부터 재기 시작한 포장의 환경부하",
+          "minutes": 5,
+          "paragraphs": [
+            [
+              "화장품 용기, ",
+              "세제 용기, ",
+              "음료병 등이 내용물과 직접 맞닿거나 접촉하도록 ",
+              "설계된 포장의 대표적인 사례입니다. ",
+              "이렇게 내용물을 직접 담는 포장을 ",
+              "일차포장이라고 합니다. ",
+              "그동안 국내 포장재 환경정책은 ",
+              "다 쓴 포장재를 잘 분리배출하고 ",
+              "재활용하도록 하는 데 중점을 두어 왔습니다."
+            ],
+            [
+              "그러나 포장재의 제조부터 ",
+              "유통과 소비, 폐기와 재활용까지 ",
+              "전 과정의 환경부하를 ",
+              "설계 단계에서 미리 따져 볼 수 있는 ",
+              "정량적인 평가방법은 부족했습니다. ",
+              "기후에너지환경부 소속 국립환경과학원은 ",
+              "한국환경산업기술원과 함께 일차포장의 환경부하 평가방법을 개발해 ",
+              "12월 28일 국가표준으로 제정·고시한다고 밝혔습니다. ",
+              "표준의 번호와 이름은 ",
+              "KS T 0139 「소비자제품의 일차포장 환경부하 산정방법」입니다."
+            ],
+            [
+              "환경부하란 제품이 만들어지고 쓰이고 ",
+              "버려지는 전 과정에서 ",
+              "환경에 부담을 줄 수 있는 ",
+              "모든 요인을 말합니다. ",
+              "이번 표준은 ",
+              "내용물을 직접 담는 일차 포장재의 환경부하를 ",
+              "하나의 지수인 환경부하지수로 계산하는 방법을 담았습니다."
+            ],
+            [
+              "가장 큰 특징은 ",
+              "포장재의 무게뿐만 아니라 ",
+              "여러 요소를 함께 따진다는 점입니다. ",
+              "먼저 제품 1회 사용량이나 제품 1개처럼 ",
+              "제품 특성에 맞게 정한 기준당 포장재 무게를 ",
+              "기본값으로 삼습니다. ",
+              "여기에 환경부하를 줄이는 요소인 ",
+              "생물기원탄소 소재 사용 비율, ",
+              "재사용 가능 포장제품 생산 비율, ",
+              "재활용 소재 사용 비율 등과 ",
+              "환경부하를 늘리는 요소인 ",
+              "이차포장의 필요 표면적 증가 비율 등을 ",
+              "종합적으로 고려하도록 했습니다. ",
+              "이차포장은 보호재와 함께 하나 이상의 일차포장을 포함하도록 ",
+              "설계된 포장을 말합니다."
+            ],
+            [
+              "이번 국가표준 제정으로 설계 단계에서 ",
+              "환경성을 평가할 기반이 마련되고, ",
+              "기업 스스로 포장재 사용량과 ",
+              "폐기물 발생량을 줄이는 노력이 확대되며, ",
+              "재활용 소재 사용과 포장 재사용이 늘어 ",
+              "자원순환이 촉진될 것으로 기대됩니다. ",
+              "제정된 국가표준은 이나라표준인증시스템에서 ",
+              "고시일인 12월 28일부터 ",
+              "누구나 확인할 수 있습니다."
+            ]
+          ],
+          "vocab": [
+            {
+              "word": "정량적",
+              "easy": "많고 적음을 숫자로 나타내는",
+              "hanja": "定(정할 정)+量(헤아릴 량)+的(과녁 적)"
+            },
+            {
+              "word": "환경부하지수",
+              "easy": "일차 포장재의 환경부하를 하나로 모아 나타낸 지수",
+              "hanja": "環(고리 환)+境(지경 경)+負(질 부)+荷(멜 하)+指(가리킬 지)+數(셈 수)"
+            },
+            {
+              "word": "이차포장",
+              "easy": "보호재와 함께 하나 이상의 일차포장을 포함하도록 설계된 포장",
+              "hanja": "二(두 이)+次(버금 차)+包(쌀 포)+裝(꾸밀 장)"
+            },
+            {
+              "word": "자원순환",
+              "easy": "쓰고 버린 것을 다시 자원으로 돌려 쓰는 일",
+              "hanja": "資(재물 자)+源(근원 원)+循(돌 순)+環(고리 환)"
+            },
+            {
+              "word": "고시",
+              "easy": "정해진 내용을 널리 알려 두는 일",
+              "hanja": "告(알릴 고)+示(보일 시)"
+            }
+          ],
+          "en": [
+            "Cosmetic containers, detergent containers and drink bottles are, among others, typical examples of packaging designed to touch or come into contact with the contents directly. Packaging like this, which holds the contents directly, is called primary packaging. Until now, packaging policy in Korea has focused on sorting used packaging properly and having it recycled.",
+            "But there was little quantitative way to work out in advance, at the design stage, the environmental load across the whole course of packaging, from manufacture through distribution and use to disposal and recycling. The National Institute of Environmental Research, part of the Ministry of Climate, Energy and Environment, worked with the Korea Environmental Industry and Technology Institute to develop that assessment method, and said it is to be established and announced as a national standard on December 28. The number and name of the standard are KS T 0139, Method for Calculating the Environmental Load of Primary Packaging of Consumer Products.",
+            "Environmental load means every factor that can place a burden on the environment across the whole course in which a product is made, used and thrown away. The standard sets out a way of calculating the environmental load of primary packaging material, which holds the contents directly, as a single index called the environmental load index.",
+            "Its most notable feature is that it weighs several factors, not only the weight of the packaging. It first takes as a base value the weight of packaging per unit fixed to suit the product, such as one use of the product or one item of the product. To this it adds, as factors that lower the environmental load, the share of bio-based carbon material used, the share of reusable packaged products made and the share of recycled material used, among others, and, as a factor that raises it, the share of increase in the surface area needed for secondary packaging, among others. Secondary packaging means packaging designed to include at least one primary packaging together with protective material.",
+            "With this national standard, a basis for assessing environmental performance at the design stage is expected to be laid, companies are expected to widen their own efforts to cut how much packaging they use and how much waste they produce, and the use of recycled material and the reuse of packaging are expected to grow so that resource circulation is encouraged. The standard can be viewed by anyone on the e-Nara standard certification system from the announcement date, December 28."
+          ],
+          "enseg": [
+            [
+              "Cosmetic containers, ",
+              "detergent containers and drink bottles ",
+              "are, among others, typical examples of packaging ",
+              "designed to touch or come into contact with the contents directly. ",
+              "Packaging like this, which holds the contents directly, ",
+              "is called primary packaging. ",
+              "Until now, packaging policy in Korea ",
+              "has focused on sorting used packaging properly ",
+              "and having it recycled."
+            ],
+            [
+              "But there was little quantitative way ",
+              "to work out in advance, at the design stage, ",
+              "the environmental load across the whole course of packaging, ",
+              "from manufacture through distribution and use ",
+              "to disposal and recycling. ",
+              "The National Institute of Environmental Research, ",
+              "part of the Ministry of Climate, Energy and Environment, ",
+              "worked with the Korea Environmental Industry and Technology Institute ",
+              "to develop that assessment method, ",
+              "and said it is to be established and announced ",
+              "as a national standard on December 28. ",
+              "The number and name of the standard are KS T 0139, ",
+              "Method for Calculating the Environmental Load of Primary Packaging of Consumer Products."
+            ],
+            [
+              "Environmental load means every factor ",
+              "that can place a burden on the environment ",
+              "across the whole course in which a product ",
+              "is made, used and thrown away. ",
+              "The standard sets out a way of calculating ",
+              "the environmental load of primary packaging material, ",
+              "which holds the contents directly, ",
+              "as a single index called the environmental load index."
+            ],
+            [
+              "Its most notable feature ",
+              "is that it weighs several factors, ",
+              "not only the weight of the packaging. ",
+              "It first takes as a base value ",
+              "the weight of packaging per unit fixed to suit the product, ",
+              "such as one use of the product or one item of the product. ",
+              "To this it adds, as factors that lower the environmental load, ",
+              "the share of bio-based carbon material used, ",
+              "the share of reusable packaged products made ",
+              "and the share of recycled material used, among others, ",
+              "and, as a factor that raises it, ",
+              "the share of increase in the surface area needed for secondary packaging, among others. ",
+              "Secondary packaging means packaging designed ",
+              "to include at least one primary packaging ",
+              "together with protective material."
+            ],
+            [
+              "With this national standard, ",
+              "a basis for assessing environmental performance at the design stage ",
+              "is expected to be laid, ",
+              "companies are expected to widen their own efforts ",
+              "to cut how much packaging they use and how much waste they produce, ",
+              "and the use of recycled material and the reuse of packaging ",
+              "are expected to grow so that resource circulation is encouraged. ",
+              "The standard can be viewed by anyone ",
+              "on the e-Nara standard certification system ",
+              "from the announcement date, December 28."
+            ]
+          ],
+          "envocab": [
+            {
+              "word": "environmental load",
+              "ko": "환경부하 (명사구)",
+              "base": "environmental load"
+            },
+            {
+              "word": "typical",
+              "ko": "대표적인 (형용사)",
+              "base": "typical [ˈtɪpɪkl]"
+            },
+            {
+              "word": "index",
+              "ko": "지수 (명사)",
+              "base": "index [ˈɪndeks]"
+            },
+            {
+              "word": "bio-based",
+              "ko": "생물에서 비롯한, 생물기원의 (형용사)",
+              "base": "bio-based"
+            },
+            {
+              "word": "surface area",
+              "ko": "표면적 (명사구)",
+              "base": "surface area"
+            },
+            {
+              "word": "protective",
+              "ko": "보호하는 (형용사)",
+              "base": "protect [prəˈtekt]"
+            }
+          ],
+          "questions": [
+            {
+              "type": "main",
+              "q": "이 글의 중심 내용으로 가장 알맞은 것은?",
+              "choices": [
+                "다 쓴 포장재를 분리배출하는 요일이 전국에서 하나로 통일되었다.",
+                "화장품 용기와 음료병의 포장재를 모두 같은 소재로 만들도록 의무가 생겼다.",
+                "일차포장의 환경부하를 설계 단계에서 산정하는 국가표준이 제정·고시된다.",
+                "포장재를 만드는 기업에 물리는 부담금의 요율이 새로 정해졌다."
+              ],
+              "answer": 2,
+              "explain": "둘째 문단에 설계 단계의 정량적인 평가방법을 국가표준으로 제정·고시한다고 적혀 있습니다.",
+              "evidencePara": 1
+            },
+            {
+              "type": "detail",
+              "q": "표준이 기본값으로 삼는 것은 무엇인가?",
+              "choices": [
+                "포장재를 만든 공장에서 하루에 생산하는 개수",
+                "제품 특성에 맞게 정한 기준당 포장재 무게",
+                "이차포장에 쓰인 보호재의 종류와 개수",
+                "재활용 소재를 사용한 비율의 평균값"
+              ],
+              "answer": 1,
+              "explain": "넷째 문단에 제품 특성에 맞게 정한 기준당 포장재 무게를 기본값으로 삼는다고 적혀 있습니다.",
+              "evidencePara": 3
+            },
+            {
+              "type": "vocab",
+              "q": "이 글에서 이차포장의 뜻으로 알맞은 것은?",
+              "choices": [
+                "내용물과 직접 맞닿거나 접촉하도록 설계된 포장",
+                "다 쓴 뒤에 분리배출해 재활용하도록 설계된 포장",
+                "다시 쓸 수 있도록 두껍게 만들어 놓은 포장",
+                "보호재와 함께 하나 이상의 일차포장을 포함하도록 설계된 포장"
+              ],
+              "answer": 3,
+              "explain": "넷째 문단 끝에 이차포장의 뜻이 그대로 적혀 있습니다. 첫째 선지는 일차포장의 뜻입니다.",
+              "evidencePara": 3
+            },
+            {
+              "type": "infer",
+              "q": "그동안의 포장재 환경정책과 이번 표준의 차이로 가장 알맞은 것은?",
+              "choices": [
+                "버린 뒤의 처리에 더해 설계 단계의 평가를 다룬다.",
+                "분리배출을 아예 하지 않아도 되도록 바꾸었다.",
+                "포장재의 무게를 재는 일을 그만두게 하였다.",
+                "재활용 소재를 쓰지 못하도록 막는 내용을 새로 담았다."
+              ],
+              "answer": 0,
+              "explain": "첫째 문단은 그동안의 중점이 분리배출과 재활용이었다고 적었고, 이번 표준은 설계 단계의 평가방법입니다.",
+              "evidencePara": 0
+            }
+          ],
+          "challenge": [
+            {
+              "type": "critical",
+              "q": "이 글의 내용과 어긋나는 진술은?",
+              "choices": [
+                "표준의 번호와 이름은 KS T 0139 「소비자제품의 일차포장 환경부하 산정방법」이다.",
+                "환경부하지수는 일차 포장재의 환경부하를 하나의 지수로 나타낸 것이다.",
+                "표준이 제정되어 기업의 포장재 사용량은 이미 줄어들었다.",
+                "환경부하는 제품의 전 과정에서 환경에 부담을 줄 수 있는 모든 요인을 말한다."
+              ],
+              "answer": 2,
+              "explain": "다섯째 문단은 사용량을 줄이는 노력이 확대될 것으로 기대된다고 적었습니다. 이미 줄었다는 결과가 아닙니다.",
+              "evidencePara": 4
+            },
+            {
+              "type": "apply",
+              "q": "기업이 이번 표준을 쓰는 방식으로 가장 알맞은 것은?",
+              "choices": [
+                "포장재를 실어 나를 차량의 운행 시간표를 새로 짠다.",
+                "설계안을 여럿 두고 환경부하지수를 견주어 고른다.",
+                "다 쓴 포장재를 모아 둘 창고의 크기를 늘려 둔다.",
+                "포장재에 넣을 광고 문구를 소비자 투표로 정한다."
+              ],
+              "answer": 1,
+              "explain": "표준은 설계 단계에서 환경부하를 하나의 지수로 계산해 견주어 보도록 만든 것입니다.",
+              "evidencePara": 3
+            }
+          ]
+        },
+        "L4": {
+          "title": "일차포장의 환경부하를 설계 단계에서 산정하는 국가표준",
+          "minutes": 6,
+          "paragraphs": [
+            [
+              "화장품 용기, 세제 용기, ",
+              "음료병 등이 내용물과 직접 맞닿거나 접촉하도록 ",
+              "설계된 포장의 대표적인 사례입니다. ",
+              "이렇게 내용물을 직접 담는 포장을 ",
+              "일차포장이라고 합니다. ",
+              "그동안 국내 포장재 환경정책은 ",
+              "다 쓴 포장재를 잘 분리배출하고 ",
+              "재활용하도록 하는 데 중점을 두어 왔습니다. ",
+              "그러나 포장재의 제조부터 유통·소비·폐기·재활용까지 ",
+              "전 과정의 환경부하를 설계 단계에서 ",
+              "미리 따져 볼 수 있는 ",
+              "정량적인 평가방법은 부족했습니다."
+            ],
+            [
+              "기후에너지환경부 소속 국립환경과학원은 ",
+              "한국환경산업기술원과 함께 화장품·음료병 등 제품의 일차포장이 ",
+              "환경에 미치는 영향을 숫자로 평가하는 방법을 개발해 ",
+              "12월 28일 국가표준으로 제정·고시한다고 밝혔습니다. ",
+              "표준의 번호와 이름은 ",
+              "KS T 0139 「소비자제품의 일차포장 환경부하 산정방법」입니다."
+            ],
+            [
+              "환경부하란 제품이 만들어지고 쓰이고 ",
+              "버려지는 전 과정에서 ",
+              "환경에 부담을 줄 수 있는 ",
+              "모든 요인을 말합니다. ",
+              "이번 표준은 화장품 용기, 세제 용기, ",
+              "음료병처럼 내용물을 직접 담는 일차 포장재의 환경부하를 ",
+              "하나의 지수인 환경부하지수로 계산하는 방법을 담았습니다."
+            ],
+            [
+              "이번 표준의 가장 큰 특징은 ",
+              "포장재의 무게뿐만 아니라 ",
+              "여러 요소를 함께 따진다는 점입니다. ",
+              "먼저 제품 1회 사용량, 제품 1개처럼 ",
+              "제품 특성에 맞게 정한 기준당 포장재 무게를 ",
+              "기본값으로 삼습니다. ",
+              "여기에 환경부하를 줄이는 요소인 ",
+              "생물기원탄소 소재 사용 비율, ",
+              "재사용 가능 포장제품 생산 비율, ",
+              "재활용 소재 사용 비율 등과 ",
+              "환경부하를 늘리는 요소인 ",
+              "이차포장의 필요 표면적 증가 비율 등을 ",
+              "종합적으로 고려해 포장재의 환경부하를 산정하도록 했습니다."
+            ],
+            [
+              "이차포장은 ",
+              "보호재와 함께 하나 이상의 일차포장을 ",
+              "포함하도록 설계된 포장을 말합니다. ",
+              "아울러 기업이 포장재 경량화, ",
+              "재활용 소재 사용 확대, ",
+              "재보충용 포장 도입, ",
+              "포장 형태 개선 등 ",
+              "다양한 설계 방안에 따른 환경부하를 ",
+              "비교하고 평가해, ",
+              "자사 제품의 포장을 설계하는 단계에서 ",
+              "의사결정에 활용할 수 있도록 했습니다."
+            ],
+            [
+              "이번 국가표준 제정으로 제품 포장을 설계하는 단계에서 ",
+              "환경성을 평가할 기반이 마련되고, ",
+              "기업 스스로 포장재 사용량과 ",
+              "폐기물 발생량을 줄이는 노력이 확대되며, ",
+              "재활용 소재 사용과 포장 재사용이 늘어 ",
+              "자원순환이 촉진될 것으로 기대됩니다. ",
+              "제정된 국가표준은 이나라표준인증시스템에서 ",
+              "고시일인 12월 28일부터 누구나 확인할 수 있습니다."
+            ]
+          ],
+          "vocab": [
+            {
+              "word": "산정",
+              "easy": "정해진 방법으로 계산해 값을 정하는 일",
+              "hanja": "算(셈 산)+定(정할 정)"
+            },
+            {
+              "word": "생물기원탄소",
+              "easy": "생물에서 비롯한 탄소",
+              "hanja": "生(날 생)+物(물건 물)+起(일어날 기)+源(근원 원)+炭(숯 탄)+素(본디 소)"
+            },
+            {
+              "word": "환경성",
+              "easy": "환경에 미치는 영향이 어떠한지를 가리키는 성질",
+              "hanja": "環(고리 환)+境(지경 경)+性(성품 성)"
+            },
+            {
+              "word": "발생량",
+              "easy": "생겨나는 양",
+              "hanja": "發(필 발)+生(날 생)+量(헤아릴 량)"
+            },
+            {
+              "word": "자원순환",
+              "easy": "쓰고 버린 것을 다시 자원으로 돌려 쓰는 일",
+              "hanja": "資(재물 자)+源(근원 원)+循(돌 순)+環(고리 환)"
+            }
+          ],
+          "en": [
+            "Cosmetic containers, detergent containers and drink bottles are, among others, typical examples of packaging designed to touch or come into contact with the contents directly. Packaging like this, which holds the contents directly, is called primary packaging. Until now, packaging policy in Korea has focused on sorting used packaging properly and having it recycled. But there was little quantitative way to work out in advance, at the design stage, the environmental load across the whole course of packaging, from manufacture through distribution, use, disposal and recycling.",
+            "The National Institute of Environmental Research, part of the Ministry of Climate, Energy and Environment, worked with the Korea Environmental Industry and Technology Institute to develop a way of scoring in numbers the effect on the environment of the primary packaging of products such as cosmetics and drink bottles, and said it is to be established and announced as a national standard on December 28. The number and name of the standard are KS T 0139, Method for Calculating the Environmental Load of Primary Packaging of Consumer Products.",
+            "Environmental load means every factor that can place a burden on the environment across the whole course in which a product is made, used and thrown away. The standard sets out a way of calculating the environmental load of primary packaging material that holds the contents directly, such as cosmetic containers, detergent containers and drink bottles, as a single index called the environmental load index.",
+            "The most notable feature of the standard is that it weighs several factors, not only the weight of the packaging. It first takes as a base value the weight of packaging per unit fixed to suit the product, such as one use of the product or one item of the product. To this it adds, as factors that lower the environmental load, the share of bio-based carbon material used, the share of reusable packaged products made and the share of recycled material used, among others, and, as a factor that raises it, the share of increase in the surface area needed for secondary packaging, among others, and has the environmental load of the packaging worked out with all of these taken together.",
+            "Secondary packaging means packaging designed to include at least one primary packaging together with protective material. The standard also lets companies compare and assess the environmental load of various design options, such as making packaging lighter, using more recycled material, bringing in refill packaging and improving the shape of the packaging, and use the result in decision-making when they design the packaging of their own products.",
+            "With this national standard, a basis for assessing environmental performance at the product packaging design stage is expected to be laid, companies are expected to widen their own efforts to cut how much packaging they use and how much waste they produce, and the use of recycled material and the reuse of packaging are expected to grow so that resource circulation is encouraged. The standard can be viewed by anyone on the e-Nara standard certification system from the announcement date, December 28."
+          ],
+          "enseg": [
+            [
+              "Cosmetic containers, detergent containers and drink bottles ",
+              "are, among others, typical examples of packaging ",
+              "designed to touch or come into contact with the contents directly. ",
+              "Packaging like this, which holds the contents directly, ",
+              "is called primary packaging. ",
+              "Until now, packaging policy in Korea ",
+              "has focused on sorting used packaging properly ",
+              "and having it recycled. ",
+              "But there was little quantitative way ",
+              "to work out in advance, at the design stage, ",
+              "the environmental load across the whole course of packaging, ",
+              "from manufacture through distribution, use, disposal and recycling."
+            ],
+            [
+              "The National Institute of Environmental Research, ",
+              "part of the Ministry of Climate, Energy and Environment, ",
+              "worked with the Korea Environmental Industry and Technology Institute ",
+              "to develop a way of scoring in numbers ",
+              "the effect on the environment of the primary packaging of products ",
+              "such as cosmetics and drink bottles, ",
+              "and said it is to be established and announced ",
+              "as a national standard on December 28. ",
+              "The number and name of the standard are KS T 0139, ",
+              "Method for Calculating the Environmental Load of Primary Packaging of Consumer Products."
+            ],
+            [
+              "Environmental load means every factor ",
+              "that can place a burden on the environment ",
+              "across the whole course in which a product ",
+              "is made, used and thrown away. ",
+              "The standard sets out a way of calculating ",
+              "the environmental load of primary packaging material ",
+              "that holds the contents directly, ",
+              "such as cosmetic containers, detergent containers and drink bottles, ",
+              "as a single index called the environmental load index."
+            ],
+            [
+              "The most notable feature of the standard ",
+              "is that it weighs several factors, ",
+              "not only the weight of the packaging. ",
+              "It first takes as a base value ",
+              "the weight of packaging per unit fixed to suit the product, ",
+              "such as one use of the product or one item of the product. ",
+              "To this it adds, as factors that lower the environmental load, ",
+              "the share of bio-based carbon material used, ",
+              "the share of reusable packaged products made ",
+              "and the share of recycled material used, among others, ",
+              "and, as a factor that raises it, ",
+              "the share of increase in the surface area needed for secondary packaging, among others, ",
+              "and has the environmental load of the packaging worked out ",
+              "with all of these taken together."
+            ],
+            [
+              "Secondary packaging means packaging designed ",
+              "to include at least one primary packaging ",
+              "together with protective material. ",
+              "The standard also lets companies compare and assess ",
+              "the environmental load of various design options, ",
+              "such as making packaging lighter, ",
+              "using more recycled material, ",
+              "bringing in refill packaging ",
+              "and improving the shape of the packaging, ",
+              "and use the result in decision-making ",
+              "when they design the packaging of their own products."
+            ],
+            [
+              "With this national standard, ",
+              "a basis for assessing environmental performance ",
+              "at the product packaging design stage is expected to be laid, ",
+              "companies are expected to widen their own efforts ",
+              "to cut how much packaging they use and how much waste they produce, ",
+              "and the use of recycled material and the reuse of packaging ",
+              "are expected to grow so that resource circulation is encouraged. ",
+              "The standard can be viewed by anyone ",
+              "on the e-Nara standard certification system ",
+              "from the announcement date, December 28."
+            ]
+          ],
+          "envocab": [
+            {
+              "word": "calculating",
+              "ko": "산정하는, 계산하는 (동명사)",
+              "base": "calculate [ˈkælkjuleɪt]"
+            },
+            {
+              "word": "reusable",
+              "ko": "재사용할 수 있는 (형용사)",
+              "base": "reusable [ˌriːˈjuːzəbl]"
+            },
+            {
+              "word": "refill",
+              "ko": "재보충용의, 다시 채워 쓰는 (명사·형용사)",
+              "base": "refill [ˈriːfɪl]"
+            },
+            {
+              "word": "decision-making",
+              "ko": "의사결정 (명사)",
+              "base": "decision-making"
+            },
+            {
+              "word": "circulation",
+              "ko": "순환 (명사)",
+              "base": "circulate [ˈsɜːrkjuleɪt]"
+            },
+            {
+              "word": "performance",
+              "ko": "성능, 수행 정도 (명사)",
+              "base": "perform [pərˈfɔːrm]"
+            }
+          ],
+          "questions": [
+            {
+              "type": "main",
+              "q": "이 글의 중심 내용으로 가장 적절한 것은?",
+              "choices": [
+                "다 쓴 포장재의 분리배출 방법을 전국에서 하나로 통일하는 제도가 시행되었다.",
+                "화장품 용기와 음료병의 재질을 모두 같은 소재로 바꾸도록 의무가 부과되었다.",
+                "포장재를 생산하는 기업에 물리는 부담금의 요율이 새로 산정되어 적용되었다.",
+                "일차포장의 환경부하를 설계 단계에서 산정하는 국가표준이 제정·고시된다."
+              ],
+              "answer": 3,
+              "explain": "둘째 문단에 일차포장의 환경 영향을 숫자로 평가하는 방법을 12월 28일 국가표준으로 제정·고시한다고 적혀 있습니다.",
+              "evidencePara": 1
+            },
+            {
+              "type": "detail",
+              "q": "이번 표준이 기준당 포장재 무게를 정할 때 든 보기로 알맞은 것은?",
+              "choices": [
+                "제품 1회 사용량이나 제품 1개",
+                "공장에서 하루에 생산하는 포장재의 총 개수",
+                "한 해 동안 분리배출된 포장재의 전체 무게",
+                "매장에 진열된 제품 한 줄의 길이와 높이"
+              ],
+              "answer": 0,
+              "explain": "넷째 문단에 제품 1회 사용량, 제품 1개처럼 제품 특성에 맞게 정한 기준당 무게를 기본값으로 삼는다고 적혀 있습니다.",
+              "evidencePara": 3
+            },
+            {
+              "type": "vocab",
+              "q": "이 글에서 환경부하의 뜻으로 알맞은 것은?",
+              "choices": [
+                "제품을 설계하는 데 들어간 시간과 사람의 수를 더한 값",
+                "제품을 버릴 때 내야 하는 비용과 부담금을 더한 금액",
+                "제품의 전 과정에서 환경에 부담을 줄 수 있는 모든 요인",
+                "제품의 포장재가 차지하는 부피를 무게로 나눈 비율"
+              ],
+              "answer": 2,
+              "explain": "셋째 문단에 환경부하의 뜻이 그대로 적혀 있습니다.",
+              "evidencePara": 2
+            },
+            {
+              "type": "infer",
+              "q": "이번 표준이 포장재의 무게만으로 환경부하를 판단하지 않는 까닭으로 가장 적절한 것은?",
+              "choices": [
+                "포장재의 무게를 재는 저울의 눈금이 기업마다 서로 다르기 때문이다.",
+                "환경부하를 줄이는 요소와 늘리는 요소를 함께 따져야 하기 때문이다.",
+                "포장재의 무게를 줄이면 내용물의 양도 함께 줄어들기 때문이다.",
+                "무게를 재는 일은 설계가 끝난 뒤에만 할 수 있기 때문이다."
+              ],
+              "answer": 1,
+              "explain": "넷째 문단은 무게를 기본값으로 삼되 줄이는 요소와 늘리는 요소를 종합적으로 고려해 산정하도록 했다고 적었습니다.",
+              "evidencePara": 3
+            },
+            {
+              "type": "critical",
+              "q": "이 글을 근거로 할 때 지나친 해석은?",
+              "choices": [
+                "표준은 설계 단계에서 환경성을 평가할 기반을 마련하는 데 쓰인다.",
+                "일차포장과 이차포장은 서로 다른 정의로 구분된다.",
+                "표준은 고시일부터 이나라표준인증시스템에서 확인할 수 있다.",
+                "표준이 고시되었으므로 자원순환은 이미 촉진된 상태가 되었다."
+              ],
+              "answer": 3,
+              "explain": "여섯째 문단은 자원순환이 촉진될 것으로 기대된다고 적었습니다. 이미 촉진되었다는 결과가 아닙니다.",
+              "evidencePara": 5
+            }
+          ],
+          "challenge": [
+            {
+              "type": "apply",
+              "q": "기업이 이번 표준을 설계 단계에서 쓰는 방식으로 가장 적절한 것은?",
+              "choices": [
+                "재보충용 포장 도입 등 설계 방안별 환경부하를 비교해 고른다.",
+                "포장재를 실어 나를 차량의 운행 시간표를 분기마다 새로 짜서 바꾼다.",
+                "다 쓴 포장재를 모아 둘 창고의 면적을 해마다 늘려 나간다.",
+                "포장재에 넣을 광고 문구를 소비자 투표로 정해 바꾸어 나간다."
+              ],
+              "answer": 0,
+              "explain": "다섯째 문단은 경량화와 재보충용 포장 도입 등 설계 방안에 따른 환경부하를 비교·평가하도록 했다고 적었습니다.",
+              "evidencePara": 4
+            },
+            {
+              "type": "critical",
+              "q": "이 글에 비추어 볼 때 근거가 가장 약한 주장은?",
+              "choices": [
+                "이차포장이 커지면 환경부하 산정에 늘리는 쪽으로 반영된다.",
+                "일차포장은 내용물과 직접 맞닿도록 설계된 포장을 가리킨다.",
+                "표준이 고시되면 기업의 폐기물 발생량이 곧바로 줄어든다.",
+                "표준은 설계 방안에 따른 환경부하를 견주어 보도록 했다."
+              ],
+              "answer": 2,
+              "explain": "글은 폐기물 발생량을 줄이는 노력이 확대될 것으로 기대된다고만 적었습니다. 곧바로 줄어든다는 근거는 없습니다.",
+              "evidencePara": 5
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "magazine-channel-shift",
+      "category": "humanities",
+      "careers": [
+        "media",
+        "biz",
+        "edu"
+      ],
+      "publishedAt": "2026-12-28",
+      "status": "published",
+      "issue": false,
+      "sources": [
+        {
+          "title": "한국언론진흥재단, <2026 잡지산업 실태조사> 결과 발표",
+          "url": "https://www.kpf.or.kr/front/board/boardContentsView.do?board_id=246&contents_id=9eeed9568bce44d1a50696f89571cad9"
+        }
+      ],
+      "levels": {
+        "L1": {
+          "title": "잡지는 어디에서 만날까",
+          "minutes": 3,
+          "paragraphs": [
+            [
+              "잡지는 때마다 새로 나오는 책이에요. ",
+              "예전에는 서점에 가서 샀어요. ",
+              "요즘은 달라요. ",
+              "정기구독으로 받는 잡지가 절반을 넘었어요. ",
+              "정기구독은 미리 돈을 내고 ",
+              "집에서 받는 것이에요."
+            ],
+            [
+              "한국언론진흥재단이 잡지를 조사했어요. ",
+              "돈을 내고 팔린 잡지 수가 기준이에요. ",
+              "그 가운데 정기구독이 52.2%였어요. ",
+              "절반이 넘어요. ",
+              "2024년 조사 때는 40.9%였어요."
+            ],
+            [
+              "오프라인 서점에서 팔린 것은 ",
+              "20.8%에서 12.3%로 줄었어요. ",
+              "인터넷 서점에서 팔린 것은 늘었어요. ",
+              "잡지를 만드는 곳이 ",
+              "독자를 만나는 길이 바뀐 거예요."
+            ]
+          ],
+          "vocab": [
+            {
+              "word": "정기구독",
+              "easy": "미리 돈을 내고 잡지를 집에서 받아 보는 것이에요."
+            },
+            {
+              "word": "서점",
+              "easy": "책을 파는 가게예요. 인터넷으로 파는 곳도 있어요."
+            },
+            {
+              "word": "독자",
+              "easy": "글이나 책을 읽는 사람이에요."
+            }
+          ],
+          "questions": [
+            {
+              "type": "main",
+              "q": "이 글은 무엇을 알려 주나요?",
+              "choices": [
+                "잡지를 그리는 방법",
+                "잡지를 사는 자리가 바뀐 일",
+                "서점에서 길을 찾는 방법",
+                "잡지를 만드는 종이의 종류"
+              ],
+              "answer": 1,
+              "explain": "예전에는 서점에서 샀고, 요즘은 정기구독으로 받는 잡지가 절반을 넘었다고 했어요.",
+              "evidencePara": 0
+            },
+            {
+              "type": "detail",
+              "q": "돈을 내고 팔린 잡지 가운데 정기구독은 몇 %였나요?",
+              "choices": [
+                "40.9%",
+                "20.8%",
+                "52.2%",
+                "12.3%"
+              ],
+              "answer": 2,
+              "explain": "돈을 내고 팔린 잡지 수를 기준으로 보면 정기구독이 52.2%였어요.",
+              "evidencePara": 1
+            },
+            {
+              "type": "vocab",
+              "q": "'정기구독'은 무엇일까요?",
+              "choices": [
+                "서점에 가서 책을 빌려 오는 것",
+                "책을 친구에게 빌려 주는 것",
+                "잡지를 집에서 직접 만드는 것",
+                "미리 돈을 내고 받아 보는 것"
+              ],
+              "answer": 3,
+              "explain": "정기구독은 미리 돈을 내고 집에서 받는 것이라고 했어요.",
+              "evidencePara": 0
+            }
+          ],
+          "challenge": [
+            {
+              "type": "infer",
+              "q": "이 글을 읽고 알 수 있는 것은 무엇인가요?",
+              "choices": [
+                "인터넷 서점에서 팔린 것은 줄었어요.",
+                "오프라인 서점에서 팔린 것은 늘었어요.",
+                "정기구독은 절반이 넘어요.",
+                "2024년 조사 때도 정기구독이 절반이 넘었어요."
+              ],
+              "answer": 2,
+              "explain": "정기구독이 52.2%여서 절반이 넘었어요. 2024년 조사 때는 40.9%였어요.",
+              "evidencePara": 1
+            },
+            {
+              "type": "apply",
+              "q": "잡지를 만드는 곳이 독자를 더 많이 만나려면 어떻게 할까요?",
+              "choices": [
+                "정기구독으로 받는 길을 잘 챙겨요.",
+                "서점에만 잡지를 더 많이 보내 두어요.",
+                "잡지를 만들지 않고 기다려요.",
+                "독자에게 잡지를 보내지 않아요."
+              ],
+              "answer": 0,
+              "explain": "정기구독으로 받는 잡지는 늘었고 오프라인 서점에서 팔린 것은 줄었어요.",
+              "evidencePara": 2
+            }
+          ]
+        },
+        "L2": {
+          "title": "잡지는 독자를 어디에서 만나는가",
+          "minutes": 4,
+          "paragraphs": [
+            [
+              "잡지는 때마다 새로 나오는 책이다. ",
+              "그 잡지가 독자에게 닿는 길을 ",
+              "유통이라고 한다. ",
+              "한국언론진흥재단이 2026 잡지산업 실태조사 결과를 발표했다. ",
+              "잡지가 독자를 만나는 자리가 ",
+              "서점에서 정기구독으로 ",
+              "옮겨 가고 있었다."
+            ],
+            [
+              "돈을 내고 팔린 잡지 판매부수를 ",
+              "기준으로 보자. ",
+              "그 가운데 ",
+              "정기구독 비중은 52.2%로 ",
+              "2024년 조사의 40.9%보다 11.3%p 높아져 ",
+              "절반을 넘었다. ",
+              "오프라인 서점은 20.8%에서 12.3%로, ",
+              "도매·총판·위탁판매는 12.8%에서 8.4%로 줄었다. ",
+              "인터넷 서점과 오픈마켓을 ",
+              "합한 온라인 판매는 14.0%에서 17.3%로 늘었다."
+            ],
+            [
+              "찍어 낸 발행부수를 기준으로 하면 ",
+              "정기구독자에게 가는 비율이 ",
+              "평균 38.9%에서 54.0%로 높아졌다. ",
+              "사업체가 지금 쓰는 유통 채널을 ",
+              "복수응답으로 물었더니 ",
+              "협회·단체·기관을 통한 배포가 54.9%, ",
+              "자사 직접 판매가 50.9%로 ",
+              "가장 많았다."
+            ],
+            [
+              "유통이 바뀌자 ",
+              "사업체 안의 일도 달라졌다. ",
+              "과거보다 업무 비중이 커진 일로 ",
+              "독자 데이터 관리와 고객 서비스를 ",
+              "1순위로 든 사업체가 42.4%였다. ",
+              "늘어난 업무를 ",
+              "기존 인력이 ",
+              "추가로 맡는다는 응답은 73.2%였고, ",
+              "전담 인력을 새로 채용했다는 응답은 1.2%에 그쳤다."
+            ]
+          ],
+          "vocab": [
+            {
+              "word": "유통",
+              "easy": "만든 물건이 사는 사람에게 닿기까지 거치는 길",
+              "hanja": "流(흐를 류)+通(통할 통)"
+            },
+            {
+              "word": "정기구독",
+              "easy": "일정한 기간 동안 돈을 미리 내고 잡지를 계속 받아 보는 것",
+              "hanja": "定(정할 정)+期(기약할 기)+購(살 구)+讀(읽을 독)"
+            },
+            {
+              "word": "비중",
+              "easy": "전체 가운데 어느 한 부분이 차지하는 몫",
+              "hanja": "比(견줄 비)+重(무거울 중)"
+            },
+            {
+              "word": "사업체",
+              "easy": "물건이나 서비스를 만들어 파는 일을 하는 곳",
+              "hanja": "事(일 사)+業(업 업)+體(몸 체)"
+            }
+          ],
+          "en": [
+            "A magazine is a book that comes out anew each time. The path by which that magazine reaches its readers is called distribution. The Korea Press Foundation has released the results of its 2026 Magazine Industry Survey. The place where magazines meet readers was shifting from bookstores to subscriptions.",
+            "Let us take the number of paid magazine copies sold as the basis. Among those, the share going to subscriptions was 52.2%, 11.3 percentage points higher than the 40.9% in the 2024 survey, so it passed half. Offline bookstores fell from 20.8% to 12.3%, and wholesale, distributors and consignment sales fell from 12.8% to 8.4%. Online sales, which combine internet bookstores and open markets, rose from 14.0% to 17.3%.",
+            "If we take printed circulation as the basis, the share going to subscribers rose from an average of 38.9% to 54.0%. When businesses were asked which distribution channels they use now, with more than one answer allowed, distribution through associations, groups and institutions was most common at 54.9%, and direct sales by the publisher came next at 50.9%. Channels that skip the middle of the chain came to the front.",
+            "As distribution changed, the work inside the businesses changed as well. Among the tasks that have grown in weight compared with the past, 42.4% of businesses put reader data management and customer service first. 73.2% answered that existing staff take on the extra work, while only 1.2% answered that they hired dedicated new staff."
+          ],
+          "enseg": [
+            [
+              "A magazine is a book ",
+              "that comes out anew ",
+              "each time. ",
+              "The path ",
+              "by which that magazine ",
+              "reaches its readers ",
+              "is called distribution. ",
+              "The Korea Press Foundation ",
+              "has released the results ",
+              "of its 2026 Magazine Industry Survey. ",
+              "The place ",
+              "where magazines meet readers ",
+              "was shifting ",
+              "from bookstores to subscriptions."
+            ],
+            [
+              "Let us take ",
+              "the number of paid magazine copies sold ",
+              "as the basis. ",
+              "Among those, ",
+              "the share going to subscriptions ",
+              "was 52.2%, ",
+              "11.3 percentage points higher ",
+              "than the 40.9% ",
+              "in the 2024 survey, ",
+              "so it passed half. ",
+              "Offline bookstores fell ",
+              "from 20.8% to 12.3%, ",
+              "and wholesale, distributors and consignment sales ",
+              "fell from 12.8% to 8.4%. ",
+              "Online sales, ",
+              "which combine internet bookstores and open markets, ",
+              "rose from 14.0% to 17.3%."
+            ],
+            [
+              "If we take printed circulation ",
+              "as the basis, ",
+              "the share going to subscribers ",
+              "rose from an average of 38.9% ",
+              "to 54.0%. ",
+              "When businesses were asked ",
+              "which distribution channels they use now, ",
+              "with more than one answer allowed, ",
+              "distribution through associations, groups and institutions ",
+              "was most common at 54.9%, ",
+              "and direct sales by the publisher ",
+              "came next at 50.9%. ",
+              "Channels that skip the middle of the chain ",
+              "came to the front."
+            ],
+            [
+              "As distribution changed, ",
+              "the work inside the businesses ",
+              "changed as well. ",
+              "Among the tasks ",
+              "that have grown in weight ",
+              "compared with the past, ",
+              "42.4% of businesses ",
+              "put reader data management and customer service ",
+              "first. ",
+              "73.2% answered ",
+              "that existing staff ",
+              "take on the extra work, ",
+              "while only 1.2% answered ",
+              "that they hired dedicated new staff."
+            ]
+          ],
+          "envocab": [
+            {
+              "word": "distribution",
+              "ko": "유통, 배포 (명사)",
+              "base": "distribution [ˌdɪstrɪˈbjuːʃn]"
+            },
+            {
+              "word": "subscriptions",
+              "ko": "정기구독 (명사의 복수형)",
+              "base": "subscription [səbˈskrɪpʃn]"
+            },
+            {
+              "word": "share",
+              "ko": "몫, 비중 (명사)",
+              "base": "share [ʃer]"
+            },
+            {
+              "word": "circulation",
+              "ko": "발행부수 (명사)",
+              "base": "circulation [ˌsɜːrkjəˈleɪʃn]"
+            },
+            {
+              "word": "wholesale",
+              "ko": "도매 (명사)",
+              "base": "wholesale [ˈhoʊlseɪl]"
+            },
+            {
+              "word": "dedicated",
+              "ko": "전담의 (형용사)",
+              "base": "dedicated [ˈdedɪkeɪtɪd]"
+            }
+          ],
+          "questions": [
+            {
+              "type": "main",
+              "q": "이 글의 중심 내용으로 알맞은 것은?",
+              "choices": [
+                "잡지 판매부수가 모두 정기구독으로 바뀌었다.",
+                "잡지가 독자를 만나는 유통 경로가 달라지고 있다.",
+                "잡지 사업체가 오프라인 서점을 새로 많이 열고 있다.",
+                "잡지를 만드는 종이 값이 크게 올랐다."
+              ],
+              "answer": 1,
+              "explain": "서점과 총판의 몫이 줄고 정기구독과 자사 직접 판매가 앞자리에 왔다는 흐름을 다룬 글이다.",
+              "evidencePara": 0
+            },
+            {
+              "type": "detail",
+              "q": "돈을 내고 팔린 잡지 판매부수 가운데 정기구독 비중은?",
+              "choices": [
+                "40.9%였다",
+                "52.2%였다",
+                "20.8%였다",
+                "12.3%였다"
+              ],
+              "answer": 1,
+              "explain": "2024년 조사의 40.9%보다 11.3%p 높아져 절반을 넘었다.",
+              "evidencePara": 1
+            },
+            {
+              "type": "vocab",
+              "q": "'비중'의 뜻으로 알맞은 것은?",
+              "choices": [
+                "전체 가운데 한 부분이 차지하는 몫",
+                "물건을 옮기는 데 드는 비용의 합",
+                "조사에 응답한 사업체의 전체 수",
+                "물건이 팔린 날짜를 적어 둔 것"
+              ],
+              "answer": 0,
+              "explain": "정기구독 비중 52.2%는 판매부수 전체 가운데 정기구독이 차지하는 몫을 가리킨다.",
+              "evidencePara": 1
+            },
+            {
+              "type": "infer",
+              "q": "이 글에서 끌어낼 수 있는 것은?",
+              "choices": [
+                "모든 사업체가 서점 판매를 그만두었다.",
+                "늘어난 유통 업무를 새로 뽑은 직원이 주로 맡았다.",
+                "협회·단체 배포와 자사 직접 판매가 가장 많았다.",
+                "온라인 판매 비중은 2024년 조사보다 줄었다."
+              ],
+              "answer": 2,
+              "explain": "복수응답으로 물은 결과 협회·단체·기관을 통한 배포와 자사 직접 판매가 가장 많았다.",
+              "evidencePara": 2
+            }
+          ],
+          "challenge": [
+            {
+              "type": "critical",
+              "q": "이 글의 숫자를 바르게 읽은 것은?",
+              "choices": [
+                "정기구독 52.2%와 발행부수 54.0%는 같은 기준에서 나온 값이다.",
+                "판매부수 기준 비율과 발행부수 기준 비율은 기준이 서로 다르다.",
+                "유통 채널 복수응답 비율을 모두 더하면 100%가 된다.",
+                "오프라인 서점 12.3%는 2024년 조사의 값이다."
+              ],
+              "answer": 1,
+              "explain": "앞의 비율은 판매부수를 기준으로 하고 뒤의 비율은 발행부수를 기준으로 하므로 세는 대상이 다르다.",
+              "evidencePara": 2
+            },
+            {
+              "type": "apply",
+              "q": "한 잡지 사업체가 이 조사를 읽고 할 일로 알맞은 것은?",
+              "choices": [
+                "독자 데이터 관리와 고객 서비스에 쓸 힘을 챙긴다.",
+                "오프라인 서점 진열대를 무엇보다 먼저 크게 늘린다.",
+                "정기구독을 받지 않고 총판에만 맡긴다.",
+                "유통 업무를 모두 없애고 제작만 한다."
+              ],
+              "answer": 0,
+              "explain": "과거보다 업무 비중이 커진 일로 독자 데이터 관리와 고객 서비스를 1순위로 든 사업체가 42.4%였다.",
+              "evidencePara": 3
+            }
+          ]
+        },
+        "L3": {
+          "title": "서점에서 정기구독으로 — 잡지 유통이 옮겨 간 자리",
+          "minutes": 5,
+          "paragraphs": [
+            [
+              "한국언론진흥재단이 2026 잡지산업 실태조사 결과를 발표했다. ",
+              "발행이 확인된 1,650개 사업체를 전수조사했고 ",
+              "1,294개 사업체가 응답했다. ",
+              "조사 결과는 응답 사업체 기준으로 작성했으며, ",
+              "매출·지출·종사자 현황은 ",
+              "응답하지 않은 사업체의 값을 추정해 ",
+              "모집단 전체 규모로 산출했다."
+            ],
+            [
+              "유료 잡지 판매부수 가운데 ",
+              "정기구독 비중은 52.2%였다. ",
+              "2024년 조사의 40.9%보다 11.3%p 높아져 ",
+              "절반을 넘었다. ",
+              "같은 기준에서 오프라인 서점은 20.8%에서 12.3%로, ",
+              "도매·총판·위탁판매는 12.8%에서 8.4%로 줄었다. ",
+              "인터넷 서점과 오픈마켓을 ",
+              "합한 온라인 판매는 14.0%에서 17.3%로 늘었다. ",
+              "발행부수 가운데 정기구독자에게 가는 비율도 ",
+              "평균 38.9%에서 54.0%로 높아졌다."
+            ],
+            [
+              "올해 기획조사 주제는 ",
+              "잡지 유통 패러다임 변화였다. ",
+              "사업체가 지금 쓰는 유통 채널을 ",
+              "복수응답으로 물었더니 ",
+              "협회·단체·기관을 통한 배포가 54.9%, ",
+              "자사 직접 판매가 50.9%로 ",
+              "가장 많았다. ",
+              "최근 3년간 매출이 가장 늘어난 채널과 ",
+              "수익성이 가장 높은 채널로는 ",
+              "모두 자사 직접 판매가 ",
+              "각 31.6%로 가장 많았다."
+            ],
+            [
+              "정기구독은 ",
+              "주로 전화 상담과 대면 영업으로 받고 있었고 ",
+              "그 비율이 40.1%였다. ",
+              "자사 홈페이지 온라인 결제는 32.5%, ",
+              "외부 정기구독 대행 플랫폼은 13.8%였다. ",
+              "유통 과정의 어려움으로는 ",
+              "정기구독 관리 시스템 등 ",
+              "디지털 유통을 ",
+              "위한 기술적 역량 부족이 42.8%, ",
+              "택배비·우편료 상승에 ",
+              "따른 발송 비용 부담이 42.7%로 비슷했다. ",
+              "이 문항은 1순위와 2순위를 함께 센 값이다."
+            ],
+            [
+              "유통 방식이 바뀌면서 ",
+              "사업체 안의 업무도 늘었다. ",
+              "과거보다 업무 비중이 커진 일을 ",
+              "1순위로 물었더니 ",
+              "독자 데이터 관리·고객 서비스가 42.4%로 ",
+              "가장 많았다. ",
+              "늘어난 업무를 기존 인력이 ",
+              "추가로 맡는다는 응답은 73.2%였고 ",
+              "전담 인력을 새로 채용했다는 응답은 ",
+              "1.2%에 그쳤다. ",
+              "2025년에 잡지 발행이 확인된 사업체는 ",
+              "1,650개로 2024년 조사의 1,796개보다 146개 줄었다."
+            ]
+          ],
+          "vocab": [
+            {
+              "word": "실태조사",
+              "easy": "어떤 분야가 실제로 어떤 모습인지 두루 알아보는 조사",
+              "hanja": "實(열매 실)+態(모습 태)+調(고를 조)+査(조사할 사)"
+            },
+            {
+              "word": "전수조사",
+              "easy": "대상을 골라 뽑지 않고 하나도 빼지 않고 모두 조사하는 것",
+              "hanja": "全(온전 전)+數(셈 수)+調(고를 조)+査(조사할 사)"
+            },
+            {
+              "word": "추정",
+              "easy": "직접 세지 못한 값을 가진 자료로 미루어 헤아리는 것",
+              "hanja": "推(밀 추)+定(정할 정)"
+            },
+            {
+              "word": "비중",
+              "easy": "전체 가운데 어느 한 부분이 차지하는 몫",
+              "hanja": "比(견줄 비)+重(무거울 중)"
+            },
+            {
+              "word": "수익성",
+              "easy": "같은 일을 했을 때 이익이 얼마나 남는가 하는 성질",
+              "hanja": "收(거둘 수)+益(더할 익)+性(성품 성)"
+            }
+          ],
+          "en": [
+            "The Korea Press Foundation has released the results of its 2026 Magazine Industry Survey. It surveyed all 1,650 businesses whose publishing was confirmed, and 1,294 of them responded. The results were written on the basis of the responding businesses, while revenue, spending and staffing figures were estimated for the businesses that did not respond and scaled up to the size of the whole population.",
+            "Among paid magazine copies sold, the share going to subscriptions was 52.2%. That is 11.3 percentage points higher than the 40.9% in the 2024 survey, so it passed half. On the same basis, offline bookstores fell from 20.8% to 12.3%, and wholesale, distributors and consignment sales fell from 12.8% to 8.4%. Online sales, which combine internet bookstores and open markets, rose from 14.0% to 17.3%. Among printed copies, the share going to subscribers also rose from an average of 38.9% to 54.0%.",
+            "This year's special topic was the changing paradigm of magazine distribution. When businesses were asked which distribution channels they use now, with more than one answer allowed, distribution through associations, groups and institutions was most common at 54.9%, and direct sales by the publisher came next at 50.9%. For both the channel whose sales grew most over the past three years and the channel with the highest profitability, direct sales by the publisher was named most often, at 31.6% each.",
+            "Subscriptions were taken mainly through telephone consultations and face-to-face sales, which accounted for 40.1%. Online payment on the publisher's own website accounted for 32.5%, and outside subscription agency platforms for 13.8%. Among difficulties in the distribution process, a lack of technical capacity for digital distribution, such as subscription management systems, came to 42.8%, and the burden of shipping costs from rising parcel and postal fees came to 42.7%, which were close. This question counted first and second choices together.",
+            "As the way of distributing changed, the work inside the businesses grew as well. Asked for the single task that has grown most in weight compared with the past, businesses most often named reader data management and customer service, at 42.4%. 73.2% answered that existing staff take on the extra work, while only 1.2% answered that they hired dedicated new staff. The number of businesses whose magazine publishing was confirmed in 2025 was 1,650, which is 146 fewer than the 1,796 in the 2024 survey."
+          ],
+          "enseg": [
+            [
+              "The Korea Press Foundation ",
+              "has released the results ",
+              "of its 2026 Magazine Industry Survey. ",
+              "It surveyed all 1,650 businesses ",
+              "whose publishing was confirmed, ",
+              "and 1,294 of them responded. ",
+              "The results were written ",
+              "on the basis of the responding businesses, ",
+              "while revenue, spending and staffing figures ",
+              "were estimated ",
+              "for the businesses that did not respond ",
+              "and scaled up ",
+              "to the size of the whole population."
+            ],
+            [
+              "Among paid magazine copies sold, ",
+              "the share going to subscriptions ",
+              "was 52.2%. ",
+              "That is 11.3 percentage points higher ",
+              "than the 40.9% ",
+              "in the 2024 survey, ",
+              "so it passed half. ",
+              "On the same basis, ",
+              "offline bookstores fell from 20.8% to 12.3%, ",
+              "and wholesale, distributors and consignment sales ",
+              "fell from 12.8% to 8.4%. ",
+              "Online sales, ",
+              "which combine internet bookstores and open markets, ",
+              "rose from 14.0% to 17.3%. ",
+              "Among printed copies, ",
+              "the share going to subscribers ",
+              "also rose ",
+              "from an average of 38.9% to 54.0%."
+            ],
+            [
+              "This year's special topic ",
+              "was the changing paradigm ",
+              "of magazine distribution. ",
+              "When businesses were asked ",
+              "which distribution channels they use now, ",
+              "with more than one answer allowed, ",
+              "distribution through associations, groups and institutions ",
+              "was most common at 54.9%, ",
+              "and direct sales by the publisher ",
+              "came next at 50.9%. ",
+              "For both the channel ",
+              "whose sales grew most ",
+              "over the past three years ",
+              "and the channel ",
+              "with the highest profitability, ",
+              "direct sales by the publisher ",
+              "was named most often, ",
+              "at 31.6% each."
+            ],
+            [
+              "Subscriptions were taken mainly ",
+              "through telephone consultations ",
+              "and face-to-face sales, ",
+              "which accounted for 40.1%. ",
+              "Online payment on the publisher's own website ",
+              "accounted for 32.5%, ",
+              "and outside subscription agency platforms ",
+              "for 13.8%. ",
+              "Among difficulties in the distribution process, ",
+              "a lack of technical capacity for digital distribution, ",
+              "such as subscription management systems, ",
+              "came to 42.8%, ",
+              "and the burden of shipping costs ",
+              "from rising parcel and postal fees ",
+              "came to 42.7%, ",
+              "which were close. ",
+              "This question counted ",
+              "first and second choices together."
+            ],
+            [
+              "As the way of distributing changed, ",
+              "the work inside the businesses ",
+              "grew as well. ",
+              "Asked for the single task ",
+              "that has grown most in weight ",
+              "compared with the past, ",
+              "businesses most often named ",
+              "reader data management and customer service, ",
+              "at 42.4%. ",
+              "73.2% answered ",
+              "that existing staff ",
+              "take on the extra work, ",
+              "while only 1.2% answered ",
+              "that they hired dedicated new staff. ",
+              "The number of businesses ",
+              "whose magazine publishing was confirmed in 2025 ",
+              "was 1,650, ",
+              "which is 146 fewer ",
+              "than the 1,796 ",
+              "in the 2024 survey."
+            ]
+          ],
+          "envocab": [
+            {
+              "word": "estimated",
+              "ko": "추정된 (동사 estimate의 과거분사)",
+              "base": "estimate [ˈestɪmeɪt]"
+            },
+            {
+              "word": "population",
+              "ko": "모집단 (명사, 통계에서 조사 대상 전체)",
+              "base": "population [ˌpɑːpjuˈleɪʃn]"
+            },
+            {
+              "word": "profitability",
+              "ko": "수익성 (명사)",
+              "base": "profitability [ˌprɑːfɪtəˈbɪləti]"
+            },
+            {
+              "word": "consignment",
+              "ko": "위탁 (명사)",
+              "base": "consignment [kənˈsaɪnmənt]"
+            },
+            {
+              "word": "capacity",
+              "ko": "역량, 수용력 (명사)",
+              "base": "capacity [kəˈpæsəti]"
+            },
+            {
+              "word": "subscribers",
+              "ko": "정기구독자 (명사의 복수형)",
+              "base": "subscriber [səbˈskraɪbər]"
+            }
+          ],
+          "questions": [
+            {
+              "type": "main",
+              "q": "이 글의 중심 내용으로 가장 알맞은 것은?",
+              "choices": [
+                "잡지 사업체가 독자를 만나는 유통 경로가 바뀌고 있다.",
+                "잡지 사업체가 해마다 새 잡지를 더 많이 펴내고 있다.",
+                "잡지 유통에서 총판과 도매의 몫이 가장 크게 늘었다.",
+                "잡지 사업체가 종이 대신 영상으로 옮겨 가고 있다."
+              ],
+              "answer": 0,
+              "explain": "정기구독과 자사 직접 판매가 늘고 서점·총판의 몫이 줄었다는 흐름을 조사 수치로 보여 준다.",
+              "evidencePara": 1
+            },
+            {
+              "type": "detail",
+              "q": "조사가 밝힌 수치로 맞는 것은?",
+              "choices": [
+                "발행부수 가운데 정기구독자 몫은 평균 38.9%로 낮아졌다.",
+                "오프라인 서점 비중은 20.8%에서 12.3%로 줄었다.",
+                "온라인 판매는 17.3%에서 14.0%로 줄었다.",
+                "도매·총판·위탁판매는 8.4%에서 12.8%로 늘었다."
+              ],
+              "answer": 1,
+              "explain": "같은 기준에서 오프라인 서점은 20.8%에서 12.3%로 줄었다고 적혀 있다.",
+              "evidencePara": 1
+            },
+            {
+              "type": "vocab",
+              "q": "'추정'의 뜻으로 알맞은 것은?",
+              "choices": [
+                "모든 대상을 하나도 빼지 않고 빠짐없이 모두 세는 일",
+                "조사에 응답한 사업체만 따로 모으는 일",
+                "직접 세지 못한 값을 자료로 미루어 헤아리는 일",
+                "지난해 값과 올해 값을 그대로 맞바꾸는 일"
+              ],
+              "answer": 2,
+              "explain": "매출·지출·종사자 현황은 응답하지 않은 사업체의 값을 추정해 모집단 전체 규모로 산출했다.",
+              "evidencePara": 0
+            },
+            {
+              "type": "infer",
+              "q": "조사 결과를 바르게 읽은 것은?",
+              "choices": [
+                "응답하지 않은 사업체는 조사에서 아예 빠졌다.",
+                "매출과 종사자 수는 하나하나 센 확정 집계다.",
+                "매출·지출·종사자 현황은 추정을 거친 값이다.",
+                "전수조사였으므로 모든 사업체가 응답했다."
+              ],
+              "answer": 2,
+              "explain": "1,650개를 전수조사했지만 응답은 1,294개였고, 응답하지 않은 사업체의 값은 추정해 산출했다.",
+              "evidencePara": 0
+            }
+          ],
+          "challenge": [
+            {
+              "type": "critical",
+              "q": "이 글의 비율을 다룰 때 주의할 점은?",
+              "choices": [
+                "유통 채널을 복수응답으로 물은 비율은 모두 더하면 100%가 된다.",
+                "판매부수 기준과 발행부수 기준은 모수가 달라 나란히 놓을 수 없다.",
+                "1순위와 2순위를 함께 센 값은 1순위만 센 값과 같다.",
+                "모든 비율은 응답하지 않은 사업체까지 센 값이다."
+              ],
+              "answer": 1,
+              "explain": "판매부수 가운데 정기구독 52.2%와 발행부수 가운데 평균 54.0%는 세는 대상이 서로 다르다.",
+              "evidencePara": 1
+            },
+            {
+              "type": "apply",
+              "q": "조사 결과를 사업체 운영에 적용한 것으로 알맞은 것은?",
+              "choices": [
+                "총판·도매 물량을 가장 먼저 크게 늘려 잡는다.",
+                "정기구독 관리와 발송 비용을 함께 챙긴다.",
+                "전화 상담과 대면 영업을 모두 그만둔다.",
+                "독자 데이터를 모으지 않고 제작만 한다."
+              ],
+              "answer": 1,
+              "explain": "유통 과정의 어려움으로 기술적 역량 부족 42.8%와 발송 비용 부담 42.7%가 비슷했다고 적혀 있다.",
+              "evidencePara": 3
+            }
+          ]
+        },
+        "L4": {
+          "title": "판매부수와 발행부수, 두 잣대로 본 잡지 유통",
+          "minutes": 6,
+          "paragraphs": [
+            [
+              "한국언론진흥재단이 2026 잡지산업 실태조사 결과를 발표했다. ",
+              "국가승인통계인 이 조사는 ",
+              "2011년에 시작해 2018년부터 짝수 해에 실시하며 ",
+              "올해가 여덟 번째다. ",
+              "2025년 12월 31일 기준 ",
+              "정기간행물로 등록된 잡지 사업체 가운데 ",
+              "발행이 확인된 1,650개를 전수조사했고 ",
+              "1,294개가 응답해 응답률은 78.4%였다. ",
+              "조사 결과는 응답 사업체 기준으로 작성했으며, ",
+              "매출·지출·종사자 현황은 ",
+              "응답하지 않은 사업체의 값을 추정해 ",
+              "모집단 전체 규모로 산출했다."
+            ],
+            [
+              "유료 잡지 판매부수 가운데 ",
+              "정기구독 비중은 52.2%로 ",
+              "2024년 조사의 40.9%보다 11.3%p 높아져 ",
+              "절반을 넘었다. ",
+              "같은 기준에서 오프라인 서점은 20.8%에서 12.3%로, ",
+              "도매·총판·위탁판매는 12.8%에서 8.4%로 줄었다. ",
+              "인터넷 서점은 11.4%에서 13.4%로, ",
+              "오픈마켓은 2.6%에서 3.9%로 늘었다. ",
+              "둘을 합한 온라인 판매는 ",
+              "14.0%에서 17.3%가 되었다. ",
+              "모수가 다른 발행부수 쪽에서는 ",
+              "정기구독자에게 가는 비율이 ",
+              "평균 38.9%에서 54.0%로 높아졌다."
+            ],
+            [
+              "올해 기획조사 주제는 ",
+              "잡지 유통 패러다임 변화였다. ",
+              "사업체가 지금 쓰는 유통 채널을 ",
+              "복수응답으로 물었더니 ",
+              "협회·단체·기관을 통한 배포가 54.9%, ",
+              "자사 직접 판매가 50.9%로 ",
+              "가장 많았고 인터넷 서점 28.4%, ",
+              "오프라인 서점 27.9%, ",
+              "총판·도매 18.1% 순이었다. ",
+              "최근 3년간 매출이 가장 늘어난 채널과 ",
+              "수익성이 가장 높은 채널로는 ",
+              "모두 자사 직접 판매가 ",
+              "각 31.6%로 가장 많았다. ",
+              "오프라인 서점이나 총판·도매를 든 사업체는 ",
+              "두 항목 모두 4% 미만이었다."
+            ],
+            [
+              "정기구독은 ",
+              "주로 전화 상담과 대면 영업으로 받고 있었고 ",
+              "그 비율이 40.1%였다. ",
+              "자사 홈페이지 온라인 결제는 32.5%, ",
+              "외부 정기구독 대행 플랫폼은 13.8%였다. ",
+              "유통 과정의 어려움으로는 ",
+              "정기구독 관리 시스템 등 ",
+              "디지털 유통을 ",
+              "위한 기술적 역량 부족이 42.8%, ",
+              "택배비·우편료 상승에 ",
+              "따른 발송 비용 부담이 42.7%로 비슷했다. ",
+              "유통 환경 개선을 위해 ",
+              "가장 시급한 정책으로는 ",
+              "물류비 직접 지원 40.3% 등이 꼽혔다. ",
+              "두 문항은 ",
+              "모두 1순위와 2순위를 함께 센 값이다."
+            ],
+            [
+              "유통 방식이 바뀌면서 ",
+              "사업체 안의 업무도 늘었다. ",
+              "과거보다 업무 비중이 커진 일을 ",
+              "1순위로 물었더니 ",
+              "독자 데이터 관리·고객 서비스가 42.4%로 ",
+              "가장 많았고 디지털 마케팅 20.9%, ",
+              "직접 물류 15.5%가 뒤를 이었다. ",
+              "늘어난 업무를 기존 인력이 ",
+              "추가로 맡는다는 응답은 73.2%였고 ",
+              "외주 업체 활용은 15.5%, ",
+              "전담 인력을 새로 채용했다는 응답은 ",
+              "1.2%에 그쳤다."
+            ],
+            [
+              "2025년에 잡지 발행이 확인된 사업체는 ",
+              "1,650개로 2024년 조사의 1,796개보다 146개 줄었고, ",
+              "이들이 발행하는 잡지는 ",
+              "1,887종으로 2024년 조사의 2,171종보다 284종 줄었다. ",
+              "2025년 잡지 부문 매출은 3,777억 원, ",
+              "지출은 3,686억 원으로 추정됐다."
+            ]
+          ],
+          "vocab": [
+            {
+              "word": "정기간행물",
+              "easy": "일정한 때마다 이어서 펴내는 신문·잡지 같은 출판물",
+              "hanja": "定(정할 정)+期(기약할 기)+刊(새길 간)+行(다닐 행)+物(물건 물)"
+            },
+            {
+              "word": "전수조사",
+              "easy": "대상을 골라 뽑지 않고 하나도 빼지 않고 모두 조사하는 것",
+              "hanja": "全(온전 전)+數(셈 수)+調(고를 조)+査(조사할 사)"
+            },
+            {
+              "word": "추정",
+              "easy": "직접 세지 못한 값을 가진 자료로 미루어 헤아리는 것",
+              "hanja": "推(밀 추)+定(정할 정)"
+            },
+            {
+              "word": "수익성",
+              "easy": "같은 일을 했을 때 이익이 얼마나 남는가 하는 성질",
+              "hanja": "收(거둘 수)+益(더할 익)+性(성품 성)"
+            },
+            {
+              "word": "물류",
+              "easy": "물건을 싣고 옮겨 받는 사람에게 보내는 모든 과정",
+              "hanja": "物(물건 물)+流(흐를 류)"
+            }
+          ],
+          "en": [
+            "The Korea Press Foundation has released the results of its 2026 Magazine Industry Survey. Approved as national statistics, the survey began in 2011 and has been carried out in even-numbered years since 2018, making this the eighth round. Among magazine businesses registered as periodicals as of 31 December 2025, the 1,650 whose publishing was confirmed were all surveyed, and 1,294 responded, for a response rate of 78.4%. Revenue, spending and staffing figures were estimated for the businesses that did not respond and scaled up to the size of the whole population.",
+            "Among paid magazine copies sold, the share going to subscriptions was 52.2%, 11.3 percentage points higher than the 40.9% in the 2024 survey, so it passed half. On the same basis, offline bookstores fell from 20.8% to 12.3%, and wholesale, distributors and consignment sales fell from 12.8% to 8.4%. Internet bookstores rose from 11.4% to 13.4%, and open markets from 2.6% to 3.9%. Online sales, which combine the two, went from 14.0% to 17.3%. On the printed-circulation side, which has a different denominator, the share going to subscribers rose from an average of 38.9% to 54.0%.",
+            "This year's special topic was the changing paradigm of magazine distribution. When businesses were asked which distribution channels they use now, with more than one answer allowed, distribution through associations, groups and institutions was most common at 54.9% and direct sales by the publisher at 50.9%, followed by internet bookstores at 28.4%, offline bookstores at 27.9% and distributors and wholesale at 18.1%. For both the channel whose sales grew most over the past three years and the channel with the highest profitability, direct sales by the publisher was named most often, at 31.6% each. Businesses that named offline bookstores or distributors and wholesale came to less than 4% on both items.",
+            "Subscriptions were taken mainly through telephone consultations and face-to-face sales, which accounted for 40.1%. Online payment on the publisher's own website accounted for 32.5%, and outside subscription agency platforms for 13.8%. Among difficulties in the distribution process, a lack of technical capacity for digital distribution, such as subscription management systems, came to 42.8%, and the burden of shipping costs from rising parcel and postal fees came to 42.7%, which were close. As the most urgent policy for improving the distribution environment, businesses named direct support for logistics costs at 40.3%, among others. Both questions counted first and second choices together.",
+            "As the way of distributing changed, the work inside the businesses grew as well. Asked for the single task that has grown most in weight compared with the past, businesses most often named reader data management and customer service, at 42.4%, followed by digital marketing at 20.9% and direct logistics at 15.5%. 73.2% answered that existing staff take on the extra work, while outsourcing came to 15.5% and only 1.2% answered that they hired dedicated new staff.",
+            "The number of businesses whose magazine publishing was confirmed in 2025 was 1,650, which is 146 fewer than the 1,796 in the 2024 survey, and the magazines they publish numbered 1,887 titles, 284 fewer than the 2,171 in the 2024 survey. Revenue in the magazine sector in 2025 was estimated at 377.7 billion won and spending at 368.6 billion won."
+          ],
+          "enseg": [
+            [
+              "The Korea Press Foundation ",
+              "has released the results ",
+              "of its 2026 Magazine Industry Survey. ",
+              "Approved as national statistics, ",
+              "the survey began in 2011 ",
+              "and has been carried out in even-numbered years since 2018, ",
+              "making this the eighth round. ",
+              "Among magazine businesses ",
+              "registered as periodicals ",
+              "as of 31 December 2025, ",
+              "the 1,650 whose publishing was confirmed ",
+              "were all surveyed, ",
+              "and 1,294 responded, ",
+              "for a response rate of 78.4%. ",
+              "Revenue, spending and staffing figures ",
+              "were estimated ",
+              "for the businesses that did not respond ",
+              "and scaled up ",
+              "to the size of the whole population."
+            ],
+            [
+              "Among paid magazine copies sold, ",
+              "the share going to subscriptions ",
+              "was 52.2%, ",
+              "11.3 percentage points higher ",
+              "than the 40.9% ",
+              "in the 2024 survey, ",
+              "so it passed half. ",
+              "On the same basis, ",
+              "offline bookstores fell from 20.8% to 12.3%, ",
+              "and wholesale, distributors and consignment sales ",
+              "fell from 12.8% to 8.4%. ",
+              "Internet bookstores rose from 11.4% to 13.4%, ",
+              "and open markets from 2.6% to 3.9%. ",
+              "Online sales, which combine the two, ",
+              "went from 14.0% to 17.3%. ",
+              "On the printed-circulation side, ",
+              "which has a different denominator, ",
+              "the share going to subscribers ",
+              "rose from an average of 38.9% to 54.0%."
+            ],
+            [
+              "This year's special topic ",
+              "was the changing paradigm ",
+              "of magazine distribution. ",
+              "When businesses were asked ",
+              "which distribution channels they use now, ",
+              "with more than one answer allowed, ",
+              "distribution through associations, groups and institutions ",
+              "was most common at 54.9% ",
+              "and direct sales by the publisher at 50.9%, ",
+              "followed by internet bookstores at 28.4%, ",
+              "offline bookstores at 27.9% ",
+              "and distributors and wholesale at 18.1%. ",
+              "For both the channel ",
+              "whose sales grew most ",
+              "over the past three years ",
+              "and the channel ",
+              "with the highest profitability, ",
+              "direct sales by the publisher ",
+              "was named most often, ",
+              "at 31.6% each. ",
+              "Businesses that named ",
+              "offline bookstores or distributors and wholesale ",
+              "came to less than 4% ",
+              "on both items."
+            ],
+            [
+              "Subscriptions were taken mainly ",
+              "through telephone consultations ",
+              "and face-to-face sales, ",
+              "which accounted for 40.1%. ",
+              "Online payment on the publisher's own website ",
+              "accounted for 32.5%, ",
+              "and outside subscription agency platforms ",
+              "for 13.8%. ",
+              "Among difficulties in the distribution process, ",
+              "a lack of technical capacity for digital distribution, ",
+              "such as subscription management systems, ",
+              "came to 42.8%, ",
+              "and the burden of shipping costs ",
+              "from rising parcel and postal fees ",
+              "came to 42.7%, ",
+              "which were close. ",
+              "As the most urgent policy ",
+              "for improving the distribution environment, ",
+              "businesses named ",
+              "direct support for logistics costs at 40.3%, ",
+              "among others. ",
+              "Both questions counted ",
+              "first and second choices together."
+            ],
+            [
+              "As the way of distributing changed, ",
+              "the work inside the businesses ",
+              "grew as well. ",
+              "Asked for the single task ",
+              "that has grown most in weight ",
+              "compared with the past, ",
+              "businesses most often named ",
+              "reader data management and customer service, ",
+              "at 42.4%, ",
+              "followed by digital marketing at 20.9% ",
+              "and direct logistics at 15.5%. ",
+              "73.2% answered ",
+              "that existing staff ",
+              "take on the extra work, ",
+              "while outsourcing came to 15.5% ",
+              "and only 1.2% answered ",
+              "that they hired dedicated new staff."
+            ],
+            [
+              "The number of businesses ",
+              "whose magazine publishing was confirmed in 2025 ",
+              "was 1,650, ",
+              "which is 146 fewer ",
+              "than the 1,796 in the 2024 survey, ",
+              "and the magazines they publish ",
+              "numbered 1,887 titles, ",
+              "284 fewer than the 2,171 ",
+              "in the 2024 survey. ",
+              "Revenue in the magazine sector in 2025 ",
+              "was estimated at 377.7 billion won ",
+              "and spending at 368.6 billion won."
+            ]
+          ],
+          "envocab": [
+            {
+              "word": "periodicals",
+              "ko": "정기간행물 (명사의 복수형)",
+              "base": "periodical [ˌpɪriˈɑːdɪkl]"
+            },
+            {
+              "word": "estimated",
+              "ko": "추정된 (동사 estimate의 과거분사)",
+              "base": "estimate [ˈestɪmeɪt]"
+            },
+            {
+              "word": "denominator",
+              "ko": "분모, 모수 (명사)",
+              "base": "denominator [dɪˈnɑːmɪneɪtər]"
+            },
+            {
+              "word": "profitability",
+              "ko": "수익성 (명사)",
+              "base": "profitability [ˌprɑːfɪtəˈbɪləti]"
+            },
+            {
+              "word": "logistics",
+              "ko": "물류 (명사)",
+              "base": "logistics [ləˈdʒɪstɪks]"
+            },
+            {
+              "word": "outsourcing",
+              "ko": "외주, 외부 위탁 (명사)",
+              "base": "outsourcing [ˈaʊtsɔːrsɪŋ]"
+            }
+          ],
+          "questions": [
+            {
+              "type": "main",
+              "q": "이 글이 중심으로 다루는 것은?",
+              "choices": [
+                "잡지 사업체가 독자를 만나는 유통 구조의 변화",
+                "잡지에 실리는 기사 주제가 달라져 온 과정과 배경",
+                "잡지 광고 단가가 해마다 오른 까닭",
+                "잡지 편집자가 글을 고르는 기준의 변화"
+              ],
+              "answer": 0,
+              "explain": "판매부수·발행부수 기준 비율, 유통 채널, 사업체 안의 업무 변화를 차례로 보여 준다.",
+              "evidencePara": 2
+            },
+            {
+              "type": "detail",
+              "q": "조사 설계에 대한 설명으로 맞는 것은?",
+              "choices": [
+                "정기간행물로 등록된 모든 잡지 사업체를 빠짐없이 전수조사했다.",
+                "발행이 확인된 1,650개를 전수조사해 1,294개가 응답했다.",
+                "표본을 뽑아 1,294개 사업체만 조사했다.",
+                "2026년 12월 31일 기준으로 사업체를 추려 냈다."
+              ],
+              "answer": 1,
+              "explain": "2025년 12월 31일 기준 등록 사업체 가운데 발행이 확인된 1,650개를 전수조사했고 1,294개가 응답했다.",
+              "evidencePara": 0
+            },
+            {
+              "type": "vocab",
+              "q": "'수익성'의 뜻으로 알맞은 것은?",
+              "choices": [
+                "같은 일에서 이익이 얼마나 남는가 하는 성질",
+                "한 해 동안 물건이 팔린 전체 개수를 세는 방법",
+                "물건을 옮기는 데 드는 비용을 뜻하는 말",
+                "조사에 응답한 사업체의 비율을 뜻하는 말"
+              ],
+              "answer": 0,
+              "explain": "수익성이 가장 높은 채널로 자사 직접 판매가 각 31.6%로 가장 많았다고 적혀 있다.",
+              "evidencePara": 2
+            },
+            {
+              "type": "infer",
+              "q": "이 글에서 끌어낼 수 있는 것은?",
+              "choices": [
+                "총판·도매를 든 사업체가 가장 많았다.",
+                "늘어난 유통 업무는 주로 새로 뽑은 전담 인력이 맡았다.",
+                "협회·단체 배포와 자사 직접 판매가 가장 많았다.",
+                "디지털 마케팅은 업무 비중이 줄어든 일로 꼽혔다."
+              ],
+              "answer": 2,
+              "explain": "협회·단체·기관을 통한 배포 54.9%와 자사 직접 판매 50.9%가 가장 많았다.",
+              "evidencePara": 2
+            },
+            {
+              "type": "critical",
+              "q": "이 글의 수치를 다룰 때 바른 태도는?",
+              "choices": [
+                "매출·지출·종사자 수는 확정 집계이므로 그대로 쓴다.",
+                "복수응답과 1+2순위 문항의 비율은 합이 100%가 된다.",
+                "판매부수 기준과 발행부수 기준 비율을 나란히 더해 본다.",
+                "매출·지출·종사자 수는 추정값임을 밝히고 쓴다."
+              ],
+              "answer": 3,
+              "explain": "응답하지 않은 사업체의 값을 추정해 모집단 전체 규모로 산출했다고 밝혔다.",
+              "evidencePara": 0
+            }
+          ],
+          "challenge": [
+            {
+              "type": "critical",
+              "q": "조사의 한계를 짚은 것으로 알맞은 것은?",
+              "choices": [
+                "전수조사이므로 응답하지 않은 사업체는 없다.",
+                "응답률이 78.4%여서 금액과 사람 수는 추정을 거쳤다.",
+                "응답 사업체만 세었으므로 비율은 모두 100%가 된다.",
+                "조사 회차가 여덟 번이므로 해마다 조사한 것이다."
+              ],
+              "answer": 1,
+              "explain": "발행이 확인된 1,650개 가운데 1,294개가 응답했고, 매출·지출·종사자 현황은 응답하지 않은 사업체의 값을 추정해 산출했다.",
+              "evidencePara": 0
+            },
+            {
+              "type": "apply",
+              "q": "조사 결과를 사업체의 일에 적용한 것으로 알맞은 것은?",
+              "choices": [
+                "오프라인 서점 진열을 유일한 통로로 삼는다.",
+                "독자 데이터 관리와 발송 비용을 함께 챙긴다.",
+                "정기구독 접수를 전화 상담만으로 받도록 바꾼다.",
+                "디지털 유통 기술은 나중으로 미루고 제작만 한다."
+              ],
+              "answer": 1,
+              "explain": "업무 비중이 커진 일로 독자 데이터 관리·고객 서비스가 42.4%였고, 어려움으로 발송 비용 부담이 42.7%였다.",
+              "evidencePara": 3
             }
           ]
         }
