@@ -17425,6 +17425,7 @@ function bookOrderRowHtml(row) {
   const students = Array.isArray(row.students) ? row.students : [];
   return '<article class="book-order-row"><div class="between"><div><div class="card-title">' + esc(row.title) + ' · ' + Number(row.quantity || 0) + '권</div>' +
     '<div class="card-sub">주문 ' + esc(row.teacherName || '담당 미지정') + ' · 주문처 ' + esc(bookVendorDisplayName(row.vendorName || '미등록')) + '</div></div><span class="pill ' + label[1] + '">' + label[0] + '</span></div>' +
+    (row.blockedSmsTitle ? '<div class="hint bad" role="status">교재명에 문자 발송이 불가능한 글자가 있습니다. 이 주문을 취소한 뒤 교재명을 확인해 다시 등록해 주세요.</div>' : '') +
     bookOrderSecondaryMessageStatusHtml(row) + bookOrderMoneyHtml(row) + bookOrderPriceEntryHtml(row) + bookOrderDatesHtml(row) +
     (row.academyCorrectionNeeded ? '<div class="hint mt8" style="color:#b42318"><b>아카 수정 필요</b> · 등록 후 취소·학생·교재·금액 정보가 달라졌습니다. 아카플로우에서 직접 수정한 뒤 확인해 주세요.</div>' :
       row.academyRegisteredAt ? '<div class="hint mt8">아카등록 완료 · 수령·배부는 별도로 처리해 주세요.</div>' : '') +

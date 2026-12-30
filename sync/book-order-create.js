@@ -1,3 +1,4 @@
+import { bookOrderMessageFitsEucKr } from './book-order-euc-kr.js';
 import { validateRosterDocument } from './roster.js';
 import { acquireBookOrderDispatchLock, releaseBookOrderDispatchLockSafely } from './book-order-lock.js';
 import { MANUAL_ONLINE_DELIVERY, ONLINE_BOOK_VENDOR, resolveBookPublisher } from './book-order-vendors.js';
@@ -1045,11 +1046,16 @@ export async function handleBookOrderCreate(env, app, body, origin, auth, json) 
 
   const now = Date.now();
   const task = canonicalTask(taskId, ownerId, vendorName, identities, delivery, now);
-  if (delivery === 'scheduled_batch_v1' &&
-      new TextEncoder().encode(buildBookOrderMessage(vendorName, task.orderItems)).byteLength >
-      MAX_BOOK_ORDER_MESSAGE_BYTES) {
-    return json({ ok: false, code: 'ORDER_MESSAGE_TOO_LARGE',
-      error: '한 번에 보낼 주문 내용이 너무 많습니다. 주문을 나눠 등록해 주세요' }, 413, origin);
+  if (delivery === 'scheduled_batch_v1') {
+    const message = buildBookOrderMessage(vendorName, task.orderItems);
+    if (!bookOrderMessageFitsEucKr(message)) {
+      return json({ ok: false, code: 'BOOK_ORDER_UNSUPPORTED_CHARACTER',
+        error: '교재명에 문자로 발송할 수 없는 글자가 있습니다. 교재명을 확인한 뒤 다시 등록해 주세요' }, 422, origin);
+    }
+    if (new TextEncoder().encode(message).byteLength > MAX_BOOK_ORDER_MESSAGE_BYTES) {
+      return json({ ok: false, code: 'ORDER_MESSAGE_TOO_LARGE',
+        error: '한 번에 보낼 주문 내용이 너무 많습니다. 주문을 나눠 등록해 주세요' }, 413, origin);
+    }
   }
   task.origin = originFor(auth);
   const taskHash = await taskIdentityHash(taskId, ownerId, vendorName, identities);

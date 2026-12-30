@@ -1,3 +1,4 @@
+import { bookOrderMessageFitsEucKr } from './book-order-euc-kr.js';
 import { validateRosterDocument } from './roster.js';
 import { withAcademyState, transitionAcademy } from './book-academy.js';
 import {
@@ -204,6 +205,8 @@ function publicOrderFulfillment(taskId, itemIndex, item, vendorName, owner, teac
     owner: owner || null, teacherName: teacherName || (owner ? '담당 미지정' : '관리자'),
     students, sendStatus: send ? String(send.status) : immediateReceipt ? 'accepted' : 'waiting',
     messageDeliveryState, stage,
+    blockedSmsTitle: stage === 'order_waiting' && orderDelivery === 'scheduled_batch_v1' &&
+      !bookOrderMessageFitsEucKr(String(item.title || '')),
     taskUpdatedAt: Number(taskUpdatedAt) || 0,
     orderRequestedAt: Number(taskCreatedAt) || Number(taskUpdatedAt) || null,
     orderCompletedAt: immediateReceipt ? Number(taskCreatedAt) || Number(taskUpdatedAt) || null

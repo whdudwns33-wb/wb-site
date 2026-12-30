@@ -1467,3 +1467,14 @@ test('selected retry applies a title correction without changing the sealed orde
     db.database.close();
   }
 });
+
+test('unsupported SMS title is rejected before a scheduled order can wait silently', async () => {
+  const db = new TestD1(); seed(db);
+  const body = createBody('ord_sms_title_invalid');
+  body.items[0].title = '교재 📚';
+  const result = await call(db, body);
+  assert.equal(result.status, 422);
+  assert.equal(result.body.code, 'BOOK_ORDER_UNSUPPORTED_CHARACTER');
+  assert.equal(db.database.prepare("SELECT count(*) AS count FROM tasks WHERE id=?").get(body.taskId).count, 0);
+  db.database.close();
+});
