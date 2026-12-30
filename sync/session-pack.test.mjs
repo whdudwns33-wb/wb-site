@@ -272,8 +272,9 @@ test('present, late, early leave, and absence policies use actual checks and CAS
 
 test('23:50 KST cron records the latest attendance once after teachers can revise it beforehand', async () => {
   const db = seed();
-  const pack = (await create(db)).body.pack;
-  const sourceDate = new Date(Date.now() + 2 * 86400000 + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const pack = (await withNow(Date.parse('2026-08-10T03:00:00Z'), () => create(db))).body.pack;
+  // 출결 마감 동작을 검증하므로 공휴일이 아닌 고정 평일을 사용한다.
+  const sourceDate = '2026-08-12';
   putCheck(db, 'lesson-a', 'teacher-a', sourceDate, 'A', 'same_day');
   const corrected = { taskId: 'lesson-a', date: sourceDate, att: 'P', absenceType: '' };
   db.prepare("UPDATE checks SET data=?,updated_at=updated_at+1,srv_at=srv_at+1 WHERE app='task' AND k=?")

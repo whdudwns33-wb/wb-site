@@ -17461,28 +17461,66 @@ function bookOrderCancellationHistoryHtml() {
       '</article>').join('') + '</div></details>';
 }
 
+function failedScheduledBookOrderRows() {
+  return bookOrderRows.filter(row => row.stage === 'order_failed' &&
+    row.orderDelivery === 'scheduled_batch_v1' && !row.integrity && !row.needsStudentLink);
+}
+
 function bookOrderRetryControl() {
   if (!session.isAdmin) return '';
-  const failed = bookOrderRows.filter(row => row.stage === 'order_failed' && row.orderDelivery === 'scheduled_batch_v1');
-  return (failed.length ? '<button class="btn btn-sm btn-primary mt8" data-act="bookorderretryrejected"' +
-    (bookOrderRetryBusy ? ' disabled' : '') + '>' + (bookOrderRetryBusy ? '재발송 접수 중…' : '실패 주문 문자 재발송') + '</button>' : '') +
+  return (failedScheduledBookOrderRows().length ? '<button class="btn btn-sm btn-primary mt8" data-act="bookorderretryopen"' +
+    (bookOrderRetryBusy ? ' disabled' : '') + '>실패 주문 선택 재발송</button>' : '') +
     (bookOrderRetryMessage ? '<div class="hint mt8" role="status">' + esc(bookOrderRetryMessage) + '</div>' : '');
+}
+
+function openBookOrderRetry() {
+  if (!session.isAdmin || bookOrderRetryBusy) return;
+  const groups = new Map();
+  for (const row of failedScheduledBookOrderRows()) {
+    if (!groups.has(row.taskId)) groups.set(row.taskId, []);
+    groups.get(row.taskId).push(row);
+  }
+  if (!groups.size) return toast('재발송할 실패 주문이 없습니다');
+  modal('실패 주문 선택 재발송',
+    '<p class="hint">같은 주문처의 주문만 선택하세요. 이번 문자에서 한 교재명만 정정할 수 있습니다.</p>' +
+    Array.from(groups, ([taskId, rows]) =>
+      '<fieldset class="card"><legend><label><input type="checkbox" data-book-retry-task value="' + esc(taskId) +
+      '"> ' + esc(bookVendorDisplayName(rows[0].vendorName)) + ' · 이 주문 선택</label></legend>' +
+      rows.map(row => '<label class="field"><span>' + esc(row.title) + ' · ' + Number(row.quantity || 0) +
+        '권</span><input class="in" maxlength="160" data-book-retry-title data-task="' + esc(taskId) +
+        '" data-item="' + Number(row.itemIndex) + '" placeholder="정정할 때만 교재명 입력"></label>').join('') +
+      '</fieldset>').join(''),
+    '<button class="btn btn-primary" data-act="bookorderretryrejected">선택 주문 확인</button>');
 }
 
 async function retryRejectedBookOrdersFromUi(button) {
   if (!session.isAdmin || bookOrderRetryBusy) return;
   const auth = sync.auth();
   if (!auth) return toast('동기화 인증이 필요합니다');
-  const failed = bookOrderRows.filter(row => row.stage === 'order_failed' && row.orderDelivery === 'scheduled_batch_v1');
-  if (!failed.length) return toast('재발송할 실패 주문이 없습니다');
-  if (!confirm('다음 실패 주문의 문자를 원래 주문처로 재발송할까요? 전화로 따로 주문한 건이 없는지 확인해 주세요.\n\n' +
-      failed.map(row => bookVendorDisplayName(row.vendorName) + ' · ' + row.title).join('\n') +
-      '\n\n이미 접수된 주문·취소된 주문은 서버에서 제외합니다.')) return;
+  const selectedTaskIds = Array.from(document.querySelectorAll('[data-book-retry-task]:checked'), el => el.value);
+  if (!selectedTaskIds.length) return toast('재발송할 주문을 선택해 주세요');
+  const rows = failedScheduledBookOrderRows().filter(row => selectedTaskIds.includes(row.taskId));
+  if (new Set(rows.map(row => row.taskId)).size !== selectedTaskIds.length ||
+      new Set(rows.map(row => row.vendorName)).size !== 1) return toast('같은 주문처의 실패 주문만 선택해 주세요');
+  const edits = Array.from(document.querySelectorAll('[data-book-retry-title]')).filter(el => el.value.trim());
+  if (edits.length > 1) return toast('이번 문자에서 정정할 교재명 하나만 입력해 주세요');
+  let titleCorrection;
+  if (edits.length) {
+    const edit = edits[0];
+    const row = rows.find(row => row.taskId === edit.dataset.task && Number(row.itemIndex) === Number(edit.dataset.item));
+    if (!row || row.title === edit.value.trim()) return toast('선택 주문에 변경할 교재명을 입력해 주세요');
+    titleCorrection = { taskId: row.taskId, itemIndex: Number(row.itemIndex), expectedTitle: row.title, title: edit.value.trim() };
+  }
+  const titles = rows.map(row =>
+    (titleCorrection && row.taskId === titleCorrection.taskId && Number(row.itemIndex) === titleCorrection.itemIndex
+      ? titleCorrection.title : row.title) + ' · ' + Number(row.quantity || 0) + '권');
+  if (!confirm(bookVendorDisplayName(rows[0].vendorName) + '에 선택한 주문 ' + selectedTaskIds.length +
+      '건을 문자 한 통으로 재발송할까요? 별도로 주문한 이력이 없는지 먼저 확인하세요.\n\n' + titles.join('\n'))) return;
   bookOrderRetryBusy = true;
   bookOrderRetryMessage = '재발송 접수 중입니다. 다시 누르지 않아도 됩니다.';
   button.disabled = true;
   try {
-    const result = await sync.post('/book-order-send', {app: SYNC_APP, auth, action: 'retry-rejected'});
+    const result = await sync.post('/book-order-send', {app: SYNC_APP, auth, action: 'retry-rejected', selectedTaskIds, ...(titleCorrection ? { titleCorrection } : {})});
     const results = Array.isArray(result.results) ? result.results : [];
     bookOrderRetryMessage = results.length ? results.map(row =>
       (row.vendorName ? bookVendorDisplayName(row.vendorName) + ': ' : '') +
@@ -17491,6 +17529,7 @@ async function retryRejectedBookOrdersFromUi(button) {
     bookOrderRetryMessage = '재발송 결과 확인 필요 — ' + (error.message || error);
   } finally {
     bookOrderRetryBusy = false;
+    closeModal();
     await loadBookIssues(true);
     render();
   }
@@ -24995,6 +25034,7 @@ document.addEventListener('click', async ev => {
       break;
     case 'bookcatalogreviewopen': openBookCatalogReviewModal(String(el.dataset.bookId || '')); break;
     case 'bookcatalogreviewapprove': approveBookCatalogReview(el); break;
+    case 'bookorderretryopen': openBookOrderRetry(); break;
     case 'bookorderretryrejected': await retryRejectedBookOrdersFromUi(el); break;
     case 'bookissuerefresh': rosterErr = ''; bookIssueError = ''; bookIssueLoaded = false; loadRoster(); loadBookIssues(true); break;
     case 'bookissuefilter': {

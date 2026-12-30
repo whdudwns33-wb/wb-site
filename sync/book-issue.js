@@ -224,7 +224,7 @@ function publicOrderFulfillment(taskId, itemIndex, item, vendorName, owner, teac
 
 async function listOrderFulfillments(env, app, auth, document) {
   const [tasksResult, sendsResult, mappingsResult, fulfillmentsResult, pricesResult, correctionsResult, staffResult, snapshotResult,
-    itemCancellationResult, receivedStudentCancellationResult] = await Promise.all([
+    itemCancellationResult, receivedStudentCancellationResult, titleCorrections] = await Promise.all([
     env.DB.prepare('SELECT id,owner,data,updated_at FROM tasks WHERE app=? ORDER BY updated_at DESC').bind(app).all(),
     env.DB.prepare('SELECT * FROM book_order_sends WHERE app=? ORDER BY created_at DESC').bind(app).all(),
     env.DB.prepare('SELECT task_id,send_id FROM book_order_batch_items WHERE app=?').bind(app).all(),
@@ -234,8 +234,10 @@ async function listOrderFulfillments(env, app, auth, document) {
     env.DB.prepare('SELECT id,data FROM staff WHERE app=?').bind(app).all(),
     env.DB.prepare('SELECT * FROM book_order_student_snapshots WHERE app=? ORDER BY task_id,item_index,student_id').bind(app).all(),
     env.DB.prepare('SELECT task_id,item_index,book_id,cancelled_at FROM book_order_item_cancellations WHERE app=?').bind(app).all(),
-    env.DB.prepare('SELECT task_id,item_index,book_id,student_id,reason,cancelled_at,cancelled_by FROM book_order_received_student_cancellations WHERE app=? ORDER BY cancelled_at DESC').bind(app).all()
+    env.DB.prepare('SELECT task_id,item_index,book_id,student_id,reason,cancelled_at,cancelled_by FROM book_order_received_student_cancellations WHERE app=? ORDER BY cancelled_at DESC').bind(app).all(),
+    env.DB.prepare('SELECT task_id,item_index,corrected_title FROM book_order_title_corrections WHERE app=? ORDER BY created_at,send_id').bind(app).all()
   ]);
+  const correctedTitles = new Map((titleCorrections.results || []).map(row => [row.task_id + '|' + row.item_index, row.corrected_title]));
   const sendsById = new Map((sendsResult.results || []).map(row => [String(row.send_id), row]));
   const mappedSendIds = new Set((mappingsResult.results || []).map(row => String(row.send_id || '')));
   const sendByTask = new Map();
@@ -321,7 +323,9 @@ async function listOrderFulfillments(env, app, auth, document) {
           cancelledAt: Number(cancellationRow.cancelled_at) || null
         };
       });
-      rows.push(publicOrderFulfillment(String(taskRow.id), itemIndex, item, task.orderVendor, String(taskRow.owner || ''),
+      const correctedTitle = correctedTitles.get(String(taskRow.id) + '|' + itemIndex);
+      const displayItem = correctedTitle ? { ...item, title: correctedTitle } : item;
+      rows.push(publicOrderFulfillment(String(taskRow.id), itemIndex, displayItem, task.orderVendor, String(taskRow.owner || ''),
         staffNames.get(String(taskRow.owner || '')), students, send, fulfillment, priceRow, correctionRow, integrity,
         task.createdAt, taskRow.updated_at, needsStudentLink, canLinkStudents, task.orderDelivery,
         cancellation && cancellation.cancelled_at, studentIds, cancelledStudents));

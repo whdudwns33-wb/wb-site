@@ -1311,3 +1311,39 @@ test('global daily send limit (30) blocks further sends without calling the prov
   });
   assert.equal(fetches, 0, '한도에 걸리면 발송 시도 자체를 안 한다');
 });
+
+test('unsupported textbook character blocks the scheduled message before provider or send ledger', async () => {
+  const db = new TestD1();
+  seedOrderTask(db, { orderDelivery: 'scheduled_batch_v1',
+    orderItems: [{ title: '뚣어벅는 중학 영단어 1200 기본', qty: '1권' }] });
+  await withFetch(async () => assert.fail('invalid text must not call Solapi'), async () => {
+    const result = await handleScheduledBookOrders({ DB: db, ...fullEnvBase }, Date.now() + 1000);
+    assert.equal(result.results[0].status, 'BOOK_ORDER_UNSUPPORTED_CHARACTER');
+  });
+  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM book_order_sends WHERE app='task'").first().count, 0);
+});
+
+test('selected retry sends only one named order and refuses a stale mixed selection', async () => {
+  const db = new TestD1();
+  for (const id of ['failed-1', 'failed-2']) {
+    seedOrderTask(db, { id, orderDelivery: 'scheduled_batch_v1',
+      orderItems: [{title: '교재 ' + id, qty: '1권'}] });
+    seedMappedSend(db, id, 'old-' + id, 'rejected');
+  }
+  let sends = 0;
+  const nextKstMorning = Date.parse(new Date(Date.now() + 33 * 60 * 60 * 1000)
+    .toISOString().slice(0, 10) + 'T00:00:00Z');
+  await withNow(nextKstMorning, () => withFetch(async (_url, opts) => {
+    sends++;
+    const text = JSON.parse(opts.body).messages[0].text;
+    assert.match(text, /교재 failed-1/);
+    assert.doesNotMatch(text, /failed-2/);
+    return acceptedResponse();
+  }, async () => {
+    const retry = selectedTaskIds => call(db, { auth: admin, action: 'retry-rejected', selectedTaskIds });
+    assert.equal((await retry(['failed-1'])).status, 200);
+    assert.equal((await retry(['failed-1', 'failed-2'])).body.code, 'RETRY_SELECTION_CHANGED');
+    assert.equal((await retry(['failed-1'])).body.code, 'RETRY_SELECTION_CHANGED');
+  }));
+  assert.equal(sends, 1);
+});

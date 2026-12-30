@@ -1420,3 +1420,50 @@ test('scheduled dispatch lease serializes cancel through provider acceptance', a
     assert.equal(after.body.code, 'ORDER_CANCEL_SEND_ACTIVE');
   } finally { globalThis.fetch = originalFetch; }
 });
+
+test('selected retry applies a title correction without changing the sealed order', async () => {
+  const db = new TestD1(); seed(db);
+  db.database.exec(fs.readFileSync(new URL('./migrations/091_book_order_title_corrections.sql', import.meta.url), 'utf8'));
+  const body = createBody('ord_title_correction');
+  body.items[0].title = '뜯어벅는 중학 영단어 1200 기본';
+  assert.equal((await call(db, body)).status, 201);
+  const storedOrder = () => db.database.prepare("SELECT data FROM tasks WHERE app='task' AND id=?").get(body.taskId).data;
+  const before = storedOrder();
+  const originalFetch = globalThis.fetch;
+  const originalNow = Date.now;
+  const payloads = [];
+  const sendOptions = {
+    WB_BOOK_ORDER_SEND_ENABLED: 'true', SOLAPI_API_KEY: 'key', SOLAPI_API_SECRET: 'secret',
+    SOLAPI_SENDER_NUMBER: '0212345678'
+  };
+  globalThis.fetch = async (_url, options) => {
+    payloads.push(JSON.parse(options.body).messages[0].text);
+    return new Response(JSON.stringify({ groupInfo: { groupId: 'TEST_GROUP' },
+      messageList: [{ messageId: 'TEST_' + payloads.length, statusCode: '2000' }] }), {
+      headers: { 'content-type': 'application/json' }
+    });
+  };
+  try {
+    const initial = await handleScheduledBookOrders(env(db, sendOptions), Date.now() + 1000);
+    assert.equal(initial.results[0].status, 'accepted');
+    db.database.exec("UPDATE book_order_sends SET status='rejected', provider_status_code='1029'");
+    const morning = Date.parse(new Date(Date.now() + 33 * 60 * 60 * 1000).toISOString().slice(0, 10) + 'T00:00:00Z');
+    Date.now = () => morning;
+    const retryBody = { auth: admin, action: 'retry-rejected', selectedTaskIds: [body.taskId],
+      titleCorrection: { taskId: body.taskId, itemIndex: 0, expectedTitle: body.items[0].title,
+        title: '뜯어먹는 중학 영단어 1200 기본' } };
+    const retry = await call(db, retryBody, '/book-order-send', sendOptions);
+    assert.equal(retry.status, 200, JSON.stringify(retry.body));
+    assert.match(payloads[1], /뜯어먹는 중학 영단어 1200 기본/);
+    assert.doesNotMatch(payloads[1], /뜯어벅는/);
+    assert.equal((await call(db, retryBody, '/book-order-send', sendOptions)).status, 409);
+    assert.equal(payloads.length, 2);
+    assert.equal(storedOrder(), before);
+    assert.equal(db.database.prepare('SELECT corrected_title FROM book_order_title_corrections').get().corrected_title,
+      '뜯어먹는 중학 영단어 1200 기본');
+  } finally {
+    globalThis.fetch = originalFetch;
+    Date.now = originalNow;
+    db.database.close();
+  }
+});
