@@ -839,6 +839,11 @@ D1 batch로 저장한다. 같은 학생·교재의 미완료 주문은 DB 고유
 
 ### `/book-order-send` — 교재 주문 문자
 
+관리자 선택 재발송과 교재명 정정은 `100_book_order_title_corrections.sql` → 직원·보호자 Worker →
+task Pages 순서로 반영한다. 화면은 같은 거래처의 주문 ID만 전송하고, 교재명 정정은 이전 제목과
+대조한 뒤 원 주문 봉인은 보존하며 정정 제목을 발송 예약과 함께 별도 기록한다.
+
+
 실제 주문은 수신번호와 문구를 서버가 결정한다. 새 `orderIdentityVersion:1`
 주문은 개별 `taskId` 발송을 전원 `ORDER_SCHEDULED_ONLY`로 차단하고 20시
 일괄 발송으로만 처리한다. 아래 `taskId` 형식은 배포 전 기존 legacy 주문 호환용이다.

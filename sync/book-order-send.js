@@ -18,6 +18,7 @@
  *   POST /book-order-send { app, auth, action:'retry-rejected' } → 확정 거절 배치만 당일 1회 재시도
  */
 
+import { bookOrderMessageFitsEucKr } from './book-order-euc-kr.js';
 import {
   acquireBookOrderDispatchLock,
   releaseBookOrderDispatchLockSafely,
@@ -53,7 +54,7 @@ const SAMPLE_ITEMS = [{ title: '교재 주문 발송 경로 점검 (실제 주�
 const REJECTED_RETRY_VERSION = 'BOOK_ORDER_REJECTED_RETRY_V1';
 const MANUAL_PHONE_ORDERED_CODE = 'MANUAL_PHONE_ORDERED';
 const SANGHYUNG_VENDOR_KEY = '상형출판사';
-const ALLOWED_REQUEST_KEYS = new Set(['app', 'auth', 'taskId', 'action']);
+const ALLOWED_REQUEST_KEYS = new Set(['app', 'auth', 'taskId', 'action', 'selectedTaskIds', 'titleCorrection']);
 const ALLOWED_AUTH_KEYS = new Set(['mode', 'secret', 'id', 'token']);
 const FORBIDDEN_REQUEST_KEYS = /(?:phone|^to$|^from$|message|recipient|vendor)/i;
 
@@ -327,7 +328,7 @@ async function updateLedger(env, app, sendId, status, provider, safeErrorCode, n
   return Number(result && result.meta && result.meta.changes || 0) === 1;
 }
 
-async function dispatchOrderMessage(env, app, taskId, vendorName, items, batchTaskIds, origin, json, mode) {
+async function dispatchOrderMessage(env, app, taskId, vendorName, items, batchTaskIds, origin, json, mode, titleCorrection = null) {
   const sample = mode === 'sample';
   const config = sample ? sampleSendConfiguration(env) : sendConfiguration(env);
   if (!config) {
@@ -344,6 +345,10 @@ async function dispatchOrderMessage(env, app, taskId, vendorName, items, batchTa
   }
 
   const messageText = (sample ? '[테스트 발송 · 실제 주문 아님]\n' : '') + buildBookOrderMessage(vendorName, items);
+  if (!bookOrderMessageFitsEucKr(messageText)) {
+    return json({ ok: false, code: 'BOOK_ORDER_UNSUPPORTED_CHARACTER',
+      error: '교재 주문 문자에 발송할 수 없는 문자가 있습니다. 교재명을 확인해 주세요' }, 422, origin);
+  }
   if (new TextEncoder().encode(messageText).byteLength > MAX_BOOK_ORDER_MESSAGE_BYTES) {
     return json({ ok: false, error: '주문 목록이 너무 많아 문자 한 통에 안 들어갑니다 — 나눠서 주문해 주세요' }, 413, origin);
   }
@@ -376,7 +381,15 @@ async function dispatchOrderMessage(env, app, taskId, vendorName, items, batchTa
           ? 'ON CONFLICT(app,task_id) DO UPDATE SET send_id=excluded.send_id,created_at=excluded.created_at'
           : '')
       ).bind(app, sendId, now, JSON.stringify(mappingTaskIds), app, sendId);
-      [inserted] = await env.DB.batch([insertSend, mappings]);
+      const statements = [insertSend, mappings];
+      if (titleCorrection) {
+        statements.push(env.DB.prepare(
+          'INSERT INTO book_order_title_corrections(app,task_id,item_index,original_title,corrected_title,send_id,created_at) ' +
+          'SELECT ?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM book_order_sends WHERE app=? AND send_id=?)'
+        ).bind(app, titleCorrection.taskId, titleCorrection.itemIndex, titleCorrection.expectedTitle,
+          titleCorrection.title, sendId, now, app, sendId));
+      }
+      [inserted] = await env.DB.batch(statements);
     } else {
       inserted = await insertSend.run();
     }
@@ -471,7 +484,7 @@ async function dispatchOrderMessage(env, app, taskId, vendorName, items, batchTa
  * accepted/unknown/reserved/dispatching 이력이 하나라도 있으면 fail-closed로 제외한다.
  * 날짜+거래처+task 집합으로 멱등키를 고정해 같은 날 반복 클릭도 실제 재발송하지 않는다.
  */
-async function retryRejectedBookOrders(env, app, origin, json) {
+async function retryRejectedBookOrders(env, app, origin, json, selectedTaskIds, titleCorrection) {
   const now = Date.now();
   if (isRetryCronWindow(now)) {
     return json({
@@ -489,13 +502,13 @@ async function retryRejectedBookOrders(env, app, origin, json) {
     }, 409, origin);
   }
   try {
-    return await retryRejectedBookOrdersLocked(env, app, origin, json, now, lock);
+    return await retryRejectedBookOrdersLocked(env, app, origin, json, now, lock, selectedTaskIds, titleCorrection);
   } finally {
     await releaseBookOrderDispatchLockSafely(env, app, lock);
   }
 }
 
-async function retryRejectedBookOrdersLocked(env, app, origin, json, now, lock) {
+async function retryRejectedBookOrdersLocked(env, app, origin, json, now, lock, selectedTaskIds, titleCorrection) {
   if (await unsafeOrphanBatchSend(env, app)) {
     return json({ ok: false, code: 'BOOK_ORDER_LEDGER_PARTIAL',
       error: '발송 중인 주문 원장을 먼저 확인해 주세요' }, 409, origin);
@@ -540,16 +553,21 @@ async function retryRejectedBookOrdersLocked(env, app, origin, json, now, lock) 
     "AND NOT EXISTS (SELECT 1 FROM book_order_sends active " +
       "WHERE active.app=i.app AND active.task_id=i.task_id " +
       "AND active.status IN ('reserved','dispatching','accepted','unknown')) " +
+    "AND (? IS NULL OR t.id IN (SELECT value FROM json_each(?))) " +
     'ORDER BY t.updated_at,t.id LIMIT 2000'
-  ).bind(app, MANUAL_PHONE_ORDERED_CODE, retryPrefix + '%').all();
+  ).bind(app, MANUAL_PHONE_ORDERED_CODE, retryPrefix + '%',
+    selectedTaskIds ? JSON.stringify(selectedTaskIds) : null, JSON.stringify(selectedTaskIds || [])).all();
 
-  const [snapshotRows, itemCancellationRows] = await Promise.all([
+  const [snapshotRows, itemCancellationRows, titleRows] = await Promise.all([
     loadOrderSnapshotRows(env, app),
-    loadOrderItemCancellationRows(env, app)
+    loadOrderItemCancellationRows(env, app),
+    env.DB.prepare('SELECT task_id,item_index,corrected_title FROM book_order_title_corrections WHERE app=? ORDER BY created_at,send_id').bind(app).all()
   ]);
+  const correctedTitles = new Map((titleRows.results || []).map(row => [row.task_id + '|' + row.item_index, row.corrected_title]));
   const identityRoster = snapshotRows.length ? (await loadOrderIdentityRoster(env, app) || false) : null;
   const groups = new Map();
   let identityFailures = 0;
+  let correctionApplied = false;
   const cutoff = now;
   for (const row of selected.results || []) {
     if (cancelledTasks.has(String(row.id))) continue;
@@ -563,9 +581,16 @@ async function retryRejectedBookOrdersLocked(env, app, origin, json, now, lock) 
     if (identity.sealed && !identity.valid) { identityFailures++; continue; }
     const vendorName = String(task.orderVendor || '').trim();
     const items = (Array.isArray(task.orderItems) ? task.orderItems : [])
-      .map((item, itemIndex) => cancelledIndexes.has(itemIndex) ? null : ({
-        title: String((item && item.title) || '').trim(), qty: String((item && item.qty) || '').trim()
-      }))
+      .map((item, itemIndex) => {
+        if (cancelledIndexes.has(itemIndex)) return null;
+        let title = correctedTitles.get(row.id + '|' + itemIndex) || String((item && item.title) || '').trim();
+        if (titleCorrection?.taskId === row.id && titleCorrection.itemIndex === itemIndex &&
+            identity.sealed && title === titleCorrection.expectedTitle) {
+          title = titleCorrection.title;
+          correctionApplied = true;
+        }
+        return { title, qty: String((item && item.qty) || '').trim() };
+      })
       .filter(Boolean)
       .filter(item => item.title);
     if (!vendorName || !items.length) continue;
@@ -573,6 +598,14 @@ async function retryRejectedBookOrdersLocked(env, app, origin, json, now, lock) 
     groups.get(vendorName).push({ taskId: row.id, items });
   }
 
+  if (titleCorrection && !correctionApplied) {
+    return json({ ok: false, code: 'ORDER_TITLE_CHANGED',
+      error: '정정할 교재와 변경 전 이름을 다시 확인해 주세요' }, 409, origin);
+  }
+  if (selectedTaskIds && (groups.size !== 1 || [...groups.values()][0].length !== selectedTaskIds.length)) {
+    return json({ ok: false, code: 'RETRY_SELECTION_CHANGED',
+      error: '선택한 주문 모두가 같은 거래처의 재발송 가능 상태인지 확인해 주세요' }, 409, origin);
+  }
   if (!groups.size) {
     if (identityFailures) {
       return json({ ok: false, code: 'ORDER_IDENTITY_MISMATCH',
@@ -599,7 +632,7 @@ async function retryRejectedBookOrdersLocked(env, app, origin, json, now, lock) 
       return json({ ok: false, code: 'VENDOR_PHONE_MISSING', error: '거래처 번호 등록을 먼저 확인해 주세요' }, 409, origin);
     }
     const chunks = taskBoundaryChunks(vendorName, entries);
-    if (!chunks) {
+    if (!chunks || (selectedTaskIds && chunks.length !== 1)) {
       return json({ ok: false, code: 'MESSAGE_TOO_LARGE', error: '주문 목록이 너무 많아 문자 한 통에 안 들어갑니다' }, 413, origin);
     }
     for (const chunk of chunks) previews.push({ vendorName, chunk,
@@ -617,7 +650,7 @@ async function retryRejectedBookOrdersLocked(env, app, origin, json, now, lock) 
   const runnable = previews.slice(0, available);
   const deferred = previews.slice(available);
 
-  const results = alreadyResults.slice();
+  const results = selectedTaskIds ? [] : alreadyResults.slice();
   if (identityFailures) results.push({ taskCount: identityFailures, itemCount: 0,
     idempotent: false, status: 'ORDER_IDENTITY_MISMATCH' });
   for (let i = 0; i < runnable.length; i++) {
@@ -631,7 +664,7 @@ async function retryRejectedBookOrdersLocked(env, app, origin, json, now, lock) 
     const key = await sha256Hex([REJECTED_RETRY_VERSION, retryDate, preview.vendorName, ...taskIds].join('\u001f'));
     const retryBatchId = 'retry_' + retryDate + '_' + key.slice(0, 40);
     const response = await dispatchOrderMessage(
-      env, app, retryBatchId, preview.vendorName, group.items, taskIds, origin, json, 'retry'
+      env, app, retryBatchId, preview.vendorName, group.items, taskIds, origin, json, 'retry', titleCorrection
     );
     const result = await response.json();
     const { chunk, ...safePreview } = preview;
@@ -648,7 +681,7 @@ async function retryRejectedBookOrdersLocked(env, app, origin, json, now, lock) 
     ...(deferred.length ? {
       code: 'DAILY_SEND_LIMIT',
       error: '오늘 발송 한도까지 처리했습니다. 남은 거절 주문은 다음날 재시도해 주세요'
-    } : alreadyResults.length ? {
+    } : !selectedTaskIds && alreadyResults.length ? {
       code: 'ALREADY_RETRIED_TODAY',
       error: '오늘 이미 재시도했지만 거절된 주문은 다음날 다시 시도해 주세요'
     } : {}), action: 'retry-rejected', results },
@@ -660,6 +693,28 @@ export async function handleBookOrderSend(env, app, body, origin, auth, json) {
   const shapeError = validateRequestShape(body);
   if (shapeError) return json({ ok: false, error: shapeError }, 400, origin);
 
+  const selectedTaskIds = body.selectedTaskIds;
+  if (selectedTaskIds !== undefined && (body.action !== 'retry-rejected' ||
+      !Array.isArray(selectedTaskIds) || !selectedTaskIds.length || selectedTaskIds.length > 50 ||
+      selectedTaskIds.some(id => typeof id !== 'string' || !SAFE_ID.test(id)) ||
+      new Set(selectedTaskIds).size !== selectedTaskIds.length)) {
+    return json({ ok: false, code: 'INVALID_RETRY_SELECTION',
+      error: '재발송할 주문을 다시 선택해 주세요' }, 400, origin);
+  }
+  const titleCorrection = body.titleCorrection;
+  if (titleCorrection !== undefined && (
+      !selectedTaskIds || !titleCorrection || typeof titleCorrection !== 'object' ||
+      Object.keys(titleCorrection).length !== 4 || !selectedTaskIds.includes(titleCorrection.taskId) ||
+      !Number.isSafeInteger(titleCorrection.itemIndex) || titleCorrection.itemIndex < 0 ||
+      typeof titleCorrection.expectedTitle !== 'string' || !titleCorrection.expectedTitle.trim() ||
+      titleCorrection.expectedTitle.length > 160 ||
+      typeof titleCorrection.title !== 'string' || !titleCorrection.title.trim() ||
+      titleCorrection.title !== titleCorrection.title.trim() || titleCorrection.title.length > 160 ||
+      titleCorrection.title === titleCorrection.expectedTitle ||
+      /[\x00-\x1f\x7f]/.test(titleCorrection.title) || !bookOrderMessageFitsEucKr(titleCorrection.title))) {
+    return json({ ok: false, code: 'INVALID_ORDER_TITLE_CORRECTION',
+      error: '선택 주문의 교재 번호와 변경 전후 교재명을 확인해 주세요' }, 400, origin);
+  }
   if (body.action != null) {
     if (body.taskId != null || (body.action !== 'sample' && body.action !== 'retry-rejected')) {
       return json({ ok: false, error: '지원하는 발송 action만 지정해 주세요' }, 400, origin);
@@ -667,7 +722,7 @@ export async function handleBookOrderSend(env, app, body, origin, auth, json) {
     if (!canOperateBookOrder(auth)) {
       return json({ ok: false, error: '원장 또는 승인된 관리 담당 인증이 필요합니다' }, 403, origin);
     }
-    if (body.action === 'retry-rejected') return await retryRejectedBookOrders(env, app, origin, json);
+    if (body.action === 'retry-rejected') return await retryRejectedBookOrders(env, app, origin, json, selectedTaskIds, titleCorrection);
     const sampleTaskId = SAMPLE_TASK_PREFIX + kstDate();
     return await dispatchOrderMessage(
       env, app, sampleTaskId, SAMPLE_VENDOR_NAME, SAMPLE_ITEMS, [], origin, json, 'sample'
