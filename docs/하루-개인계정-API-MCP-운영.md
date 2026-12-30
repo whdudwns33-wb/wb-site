@@ -2,6 +2,8 @@
 
 ## 2026-11-29 바뀐 것 — 앱 분리 첫 앱(대표 "다 분리해")
 
+- **2026-12-01 맞춤**: 맥 운영본(11-21 앱 표준 반영 · 11-23 MCP 고침)이 저장소에 없어서 `reading-server/haru-staff-server.mjs`·`haru-staff.html`·`haru-read-mcp.mjs`·`haru/pwa/*` 를 운영본 그대로 가져온 뒤 아래 로컬 모드를 그 위에 다시 얹었다. 운영본 기준: 계정 표에 `enabled`·`role`, **연결 키는 대표(`whdudwns33`)만 화면·CLI(`add-key`·`revoke-key`)로 발급·폐기하고 읽기 전용 MCP(`haru_status`)에만 쓴다** — 관리 API(`/api/haru/admin/*`)·승인 경로에는 키가 통하지 않는다. 아래 "API와 MCP 연결" 절의 '관리자 API 키' 설명은 그 전 내용이다. 직원 화면에는 설치 정보(하루원내, `/sw.js` · `/manifest.webmanifest`)를 붙이고, 로컬 모드의 학생·보호자 화면(`/haru/*`)에는 붙이지 않는다.
+
 - **로컬 모드**: 설정 JSON 에 `dataDir`(절대 경로)를 주면 `backend`·`secret` 없이 뜬다. 학생 명부·학습 기록·승인·학생 토큰이 `dataDir/haru.sqlite` 한 파일(`reading-server/local-kv.mjs`, KV 와 같은 키)에 산다. 학생 화면 `/haru/`·`/haru/parent.html` 과 학생 API(`/api/login`·`/api/login/status`·`/api/token/refresh`·`/api/haru/*`)를 이 서버가 직접 낸다 — 워커 계약 그대로라 학생 앱은 고치지 않았다. `dataDir` 이 없으면 아래 예전 동작(전용 워커로 관리 API 전달) 그대로다.
 - **학생 연동 승인**은 `/haru/staff/` 의 「학생 연동 승인」 칸(`GET /api/haru/staff/pending`, `POST /api/haru/staff/approve {nonce, approve}`) — 로컬 모드에서만. `apps` 에 `haru` 가 없는 다른 앱 학생 코드는 연동 요청부터 401.
 - **계정 규칙**(2026-11-15 대표 규칙): 아이디는 `whdudwns33` 또는 `wb`+이름(NFC). 처음 암호는 만든 때부터 3일만 통한다(`users.temp_until`, 0 = 기한 없음 — 처음 암호를 이미 바꾼 계정만 0). 처음 암호 바꾸기는 바깥(터널)에서도 된다 — 아래 "서버 PC에서만" 줄은 이것으로 바뀌었다.
