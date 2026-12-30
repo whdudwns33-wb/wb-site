@@ -721,7 +721,7 @@ export async function handleBookOrderSend(env, app, body, origin, auth, json) {
     }
     if (body.action === 'check-status') {
       const result = await handleScheduledBookOrderStatusRefresh(env, Date.now(), true);
-      return json(result, result.ok ? 200 : 503, origin);
+      return json({ ...result, ok: true, partial: !result.ok }, result.requested === undefined ? 503 : 200, origin);
     }
     const lastRun = await env.DB.prepare(
       'SELECT scheduled_at,finished_at,result FROM book_order_cron_runs ORDER BY scheduled_at DESC LIMIT 1'
@@ -1021,24 +1021,31 @@ async function handleScheduledBookOrdersLocked(env, cutoff, lock) {
 
 
 export async function runRecordedBookOrderCron(env, scheduledAt) {
-  const record = async (finishedAt, result) => {
+  let ownsRun = false;
+  try {
+    const inserted = await env.DB.prepare(
+      'INSERT INTO book_order_cron_runs(scheduled_at) VALUES(?) ON CONFLICT(scheduled_at) DO NOTHING'
+    ).bind(scheduledAt).run();
+    ownsRun = Number(inserted.meta?.changes || 0) === 1;
+  } catch {
+    console.error('BOOK_ORDER_CRON_RECORD_FAILED');
+  }
+  const finish = async result => {
+    if (!ownsRun) return;
     try {
       await env.DB.prepare(
-        'INSERT INTO book_order_cron_runs(scheduled_at,finished_at,result) VALUES(?,?,?) ' +
-        'ON CONFLICT(scheduled_at) DO UPDATE SET finished_at=excluded.finished_at,result=excluded.result ' +
-        'WHERE book_order_cron_runs.finished_at IS NULL'
-      ).bind(scheduledAt, finishedAt, result && JSON.stringify(result)).run();
+        'UPDATE book_order_cron_runs SET finished_at=?,result=? WHERE scheduled_at=? AND finished_at IS NULL'
+      ).bind(Date.now(), JSON.stringify(result), scheduledAt).run();
     } catch {
       console.error('BOOK_ORDER_CRON_RECORD_FAILED');
     }
   };
-  await record(null, null);
   try {
     const result = await handleScheduledBookOrders(env, scheduledAt);
-    await record(Date.now(), result);
+    await finish(result);
     return result;
   } catch (error) {
-    await record(Date.now(), { ok: false, code: 'BOOK_ORDER_CRON_FAILED', results: [] });
+    await finish({ ok: false, code: 'BOOK_ORDER_CRON_FAILED', results: [] });
     throw error;
   }
 }

@@ -17504,7 +17504,8 @@ async function refreshBookOrderMonitor(checkStatus) {
       const result = await sync.post('/book-order-send', {app: SYNC_APP, auth, action: 'check-status'});
       const codes = Object.entries(result.outcomes || {}).map(([code, n]) => code + ' ' + n + '통').join(', ');
       bookOrderMonitorMessage = '기존 문자 ' + result.requested + '통 조회 · 결과 확인 ' + result.checked +
-        '통 · 상태 반영 ' + result.updated + '통' + (codes ? ' · ' + codes : '');
+        '통 · 상태 반영 ' + result.updated + '통' + (codes ? ' · ' + codes : '') +
+        (result.partial ? ' · 일부 Solapi 조회 실패' : '');
       await loadBookIssues(true);
     }
     bookOrderMonitor = await sync.post('/book-order-send', {app: SYNC_APP, auth, action: 'monitor'});
