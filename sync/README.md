@@ -839,6 +839,10 @@ D1 batch로 저장한다. 같은 학생·교재의 미완료 주문은 DB 고유
 
 ### `/book-order-send` — 교재 주문 문자
 
+관리자 발송 기록 조회는 운영 D1 복구 지점 확인 → `101_book_order_cron_runs.sql` →
+직원·보호자 Worker → task Pages 순서로 반영한다. 적용 전에는 20시 배치 기록이 없다.
+
+
 관리자 선택 재발송과 교재명 정정은 `100_book_order_title_corrections.sql` → 직원·보호자 Worker →
 task Pages 순서로 반영한다. 화면은 같은 거래처의 주문 ID만 전송하고, 교재명 정정은 이전 제목과
 대조한 뒤 원 주문 봉인은 보존하며 정정 제목을 발송 예약과 함께 별도 기록한다.

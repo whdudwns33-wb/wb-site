@@ -715,6 +715,20 @@ export async function handleBookOrderSend(env, app, body, origin, auth, json) {
     return json({ ok: false, code: 'INVALID_ORDER_TITLE_CORRECTION',
       error: '선택 주문의 교재 번호와 변경 전후 교재명을 확인해 주세요' }, 400, origin);
   }
+  if (body.action === 'monitor' || body.action === 'check-status') {
+    if (!canOperateBookOrder(auth) || body.taskId != null) {
+      return json({ ok: false, error: '승인된 관리 담당 인증이 필요합니다' }, 403, origin);
+    }
+    if (body.action === 'check-status') {
+      const result = await handleScheduledBookOrderStatusRefresh(env, Date.now(), true);
+      if (result.requested === undefined) return json(result, 503, origin);
+      return json({ ...result, ok: true, partial: !result.ok }, 200, origin);
+    }
+    const lastRun = await env.DB.prepare(
+      'SELECT scheduled_at,finished_at,result FROM book_order_cron_runs ORDER BY scheduled_at DESC LIMIT 1'
+    ).first();
+    return json({ ok: true, lastRun }, 200, origin);
+  }
   if (body.action != null) {
     if (body.taskId != null || (body.action !== 'sample' && body.action !== 'retry-rejected')) {
       return json({ ok: false, error: '지원하는 발송 action만 지정해 주세요' }, 400, origin);
@@ -812,9 +826,9 @@ async function updateProviderStatusCas(env, row, status, statusCode, safeErrorCo
   const changed = await env.DB.prepare(
     'UPDATE book_order_sends SET status=?,provider_status_code=?,safe_error_code=?,updated_at=? ' +
     "WHERE app='task' AND send_id=? AND provider_message_id=? AND status=? " +
-    'AND provider_status_code=? AND updated_at=? AND safe_error_code IS NULL'
+    'AND provider_status_code=? AND updated_at=? AND safe_error_code IS ?'
   ).bind(status, statusCode, safeErrorCode || null, refreshedAt, row.send_id, row.provider_message_id,
-    row.status, row.provider_status_code, row.updated_at).run();
+    row.status, row.provider_status_code, row.updated_at, row.safe_error_code ?? null).run();
   return Number(changed && changed.meta && changed.meta.changes || 0);
 }
 
@@ -822,17 +836,20 @@ async function updateProviderStatusCas(env, row, status, statusCode, safeErrorCo
  * 진행 중인 주문의 같은 provider messageId만 다시 조회한다.
  * 실패가 확인돼도 새 문자를 보내지 않으며, 전화 주문 완료 표식은 조회·재시도에서 제외한다.
  */
-export async function handleScheduledBookOrderStatusRefresh(env, scheduledTime) {
+export async function handleScheduledBookOrderStatusRefresh(env, scheduledTime, manual = false) {
   const now = Number(scheduledTime) || Date.now();
   const config = solapiConfiguration(env);
   if (!config) return { ok: false, code: 'SOLAPI_STATUS_DISABLED', checked: 0, updated: 0 };
   let result;
   try {
     result = await env.DB.prepare(
-      "SELECT send_id,provider_group_id,provider_message_id,provider_status_code,status,created_at,updated_at " +
+      "SELECT send_id,provider_group_id,provider_message_id,provider_status_code,status,created_at,updated_at,safe_error_code " +
       "FROM book_order_sends WHERE app='task' AND status IN ('accepted','unknown') " +
       "AND provider_status_code IN ('2000','3000') AND provider_message_id IS NOT NULL " +
-      "AND safe_error_code IS NULL ORDER BY created_at,send_id LIMIT ?"
+      (manual
+        ? "AND status='unknown' AND safe_error_code IN ('SOLAPI_STATUS_STALE_2000','SOLAPI_STATUS_STALE_3000') "
+        : "AND safe_error_code IS NULL ") +
+      "ORDER BY created_at,send_id LIMIT ?"
     ).bind(STATUS_REFRESH_LIMIT).all();
   } catch (error) {
     return { ok: false, code: 'BOOK_ORDER_STATUS_DB', checked: 0, updated: 0 };
@@ -841,6 +858,7 @@ export async function handleScheduledBookOrderStatusRefresh(env, scheduledTime) 
   let checked = 0;
   let updated = 0;
   let providerErrors = 0;
+  const outcomes = {};
   for (let start = 0; start < rows.length; start += STATUS_REFRESH_CHUNK_SIZE) {
     const chunk = rows.slice(start, start + STATUS_REFRESH_CHUNK_SIZE);
     const messages = await fetchProviderStatuses(config, chunk.map(row => String(row.provider_message_id)));
@@ -853,7 +871,7 @@ export async function handleScheduledBookOrderStatusRefresh(env, scheduledTime) 
         ? age >= QUEUED_STATUS_MAX_AGE_MS
         : age >= CARRIER_STATUS_MAX_AGE_MS;
       if (!message) {
-        if (stale) {
+        if (stale && !manual) {
           checked += 1;
           updated += await updateProviderStatusCas(
             env, row, 'unknown', row.provider_status_code, 'SOLAPI_STATUS_STALE_' + row.provider_status_code
@@ -866,6 +884,10 @@ export async function handleScheduledBookOrderStatusRefresh(env, scheduledTime) 
       const outcome = providerStatusRefreshOutcome(message.statusCode);
       if (!outcome) continue;
       checked += 1;
+      if (manual) {
+        outcomes[outcome.statusCode] = (outcomes[outcome.statusCode] || 0) + 1;
+        if (outcome.statusCode !== '4000' && outcome.status !== 'rejected') continue;
+      }
       if (String(row.provider_status_code) === '3000' && outcome.statusCode === '2000') {
         if (age >= CARRIER_STATUS_MAX_AGE_MS) {
           updated += await updateProviderStatusCas(env, row, 'unknown', '3000', 'SOLAPI_STATUS_STALE_3000');
@@ -886,7 +908,7 @@ export async function handleScheduledBookOrderStatusRefresh(env, scheduledTime) 
     }
   }
   return { ok: providerErrors === 0, ...(providerErrors ? { code: 'SOLAPI_STATUS_PARTIAL' } : {}),
-    checked, updated, providerErrors };
+    checked, updated, providerErrors, ...(manual ? { requested: rows.length, outcomes } : {}) };
 }
 
 const scheduledJson = (obj, status) => new Response(JSON.stringify(obj), {
@@ -972,7 +994,7 @@ async function handleScheduledBookOrdersLocked(env, cutoff, lock) {
   for (const [vendorName, entries] of groups) {
     const chunks = taskBoundaryChunks(vendorName, entries);
     if (!chunks) {
-      results.push({ vendorName, taskCount: 1, itemCount: 0, status: 'MESSAGE_TOO_LARGE' });
+      results.push({ vendorName, taskCount: entries.length, itemCount: entries.reduce((sum, entry) => sum + entry.items.length, 0), status: 'MESSAGE_TOO_LARGE' });
       continue;
     }
     for (const group of chunks) {
@@ -989,10 +1011,43 @@ async function handleScheduledBookOrdersLocked(env, cutoff, lock) {
       );
       const result = await response.json();
       results.push({ vendorName, taskCount: taskIds.length, itemCount: group.items.length,
-        status: result && result.send && result.send.status || result.code || 'failed' });
+        status: result && result.send && result.send.status || result.code || 'failed',
+        errorCode: result.send?.errorCode || result.code });
     }
   }
   const busy = results.some(result => result.status === 'BOOK_ORDER_SEND_BUSY');
   return { ok: results.every(result => result.status === 'accepted'),
     ...(busy ? { code: 'BOOK_ORDER_SEND_BUSY' } : {}), cutoff, results };
+}
+
+
+export async function runRecordedBookOrderCron(env, scheduledAt) {
+  let ownsRun = false;
+  try {
+    const inserted = await env.DB.prepare(
+      'INSERT INTO book_order_cron_runs(scheduled_at) VALUES(?) ON CONFLICT(scheduled_at) DO NOTHING'
+    ).bind(scheduledAt).run();
+    ownsRun = Number(inserted.meta?.changes || 0) === 1;
+    if (!ownsRun) return { ok: true, code: 'BOOK_ORDER_CRON_ALREADY_RECORDED', results: [] };
+  } catch {
+    console.error('BOOK_ORDER_CRON_RECORD_FAILED');
+  }
+  const finish = async result => {
+    if (!ownsRun) return;
+    try {
+      await env.DB.prepare(
+        'UPDATE book_order_cron_runs SET finished_at=?,result=? WHERE scheduled_at=? AND finished_at IS NULL'
+      ).bind(Date.now(), JSON.stringify(result), scheduledAt).run();
+    } catch {
+      console.error('BOOK_ORDER_CRON_RECORD_FAILED');
+    }
+  };
+  try {
+    const result = await handleScheduledBookOrders(env, scheduledAt);
+    await finish(result);
+    return result;
+  } catch (error) {
+    await finish({ ok: false, code: 'BOOK_ORDER_CRON_FAILED', results: [] });
+    throw error;
+  }
 }
