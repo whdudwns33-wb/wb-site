@@ -7,7 +7,7 @@ import worker from './worker-core.js';
 import {
   handleScheduledBookOrders,
   handleScheduledBookOrderStatusRefresh,
-  isRetryCronWindow
+  isRetryCronWindow, runRecordedBookOrderCron
 } from './book-order-send.js';
 
 const schema = fs.readFileSync(new URL('./schema.sql', import.meta.url), 'utf8');
@@ -165,7 +165,7 @@ test('20:00 KST book cron remains configured with the 23:50 session cutoff cron'
     '교재와 피드백 상태조회는 별도 중복 cron이 아니라 동일한 10분 cron을 공유한다');
   assert.match(entry, /async scheduled\(controller, env, ctx\)/);
   assert.match(entry, /controller\.cron === BOOK_ORDER_CRON/);
-  assert.match(entry, /handleScheduledBookOrders\(env, controller\.scheduledTime\)/);
+  assert.match(entry, /runRecordedBookOrderCron\(env, controller\.scheduledTime\)/);
   assert.match(entry, /controller\.cron === BOOK_ORDER_STATUS_CRON/);
   assert.match(entry, /handleScheduledBookOrderStatusRefresh\(env, controller\.scheduledTime\)/);
   assert.match(entry,
@@ -1346,4 +1346,40 @@ test('selected retry sends only one named order and refuses a stale mixed select
     assert.equal((await retry(['failed-1'])).body.code, 'RETRY_SELECTION_CHANGED');
   }));
   assert.equal(sends, 1);
+});
+
+test('manual status lookup only reads the old provider message and never sends again', async () => {
+  const db = new TestD1();
+  seedProviderSend(db, 'stale-manual', '2000', {groupId:'GROUP_MANUAL',messageId:'MSG_MANUAL'});
+  db.database.exec("UPDATE book_order_sends SET status='unknown',safe_error_code='SOLAPI_STATUS_STALE_2000' WHERE send_id='stale-manual'");
+  const attempts = [];
+  await withFetch(async (url, options) => {
+    attempts.push(options.method);
+    assert.deepEqual(new URL(url).searchParams.getAll('messageIds'), ['MSG_MANUAL']);
+    return new Response(JSON.stringify({messageList:[{messageId:'MSG_MANUAL',groupId:'GROUP_MANUAL',statusCode:'4000'}]}));
+  }, async () => {
+    const result = await call(db, {auth:admin,action:'check-status'});
+    assert.equal(result.status, 200);
+    assert.deepEqual(result.body.outcomes, {'4000':1});
+    assert.equal(result.body.updated, 1);
+  });
+  assert.deepEqual(attempts, ['GET']);
+  assert.equal(db.database.prepare('SELECT count(*) n FROM book_order_sends').get().n, 1);
+  assert.equal(db.database.prepare('SELECT provider_status_code FROM book_order_sends').get().provider_status_code, '4000');
+});
+
+test('monitor distinguishes a completed empty batch from no run and requires management access', async () => {
+  const db = new TestD1();
+  const action = {auth:admin,action:'monitor'};
+  assert.equal((await call(db, action)).body.lastRun, null);
+  const time = Date.parse('2026-12-30T11:00:00Z');
+  const result = await runRecordedBookOrderCron({DB:db,...fullEnvBase}, time);
+  assert.equal(result.ok, true);
+  const run = (await call(db, action)).body.lastRun;
+  assert.equal(run.scheduled_at, time);
+  assert.ok(run.finished_at);
+  assert.deepEqual(JSON.parse(run.result).results, []);
+  seedOrderTask(db);
+
+  assert.equal((await call(db, {...action,auth:person('S-kim','tok-kim')})).status, 403);
 });

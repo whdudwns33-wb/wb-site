@@ -7099,3 +7099,9 @@ CREATE TABLE IF NOT EXISTS book_order_title_corrections (
   PRIMARY KEY (app, task_id, item_index, send_id),
   FOREIGN KEY (app, send_id) REFERENCES book_order_sends(app, send_id)
 );
+
+CREATE TABLE IF NOT EXISTS book_order_cron_runs (
+  scheduled_at INTEGER PRIMARY KEY,
+  finished_at INTEGER,
+  result TEXT
+);

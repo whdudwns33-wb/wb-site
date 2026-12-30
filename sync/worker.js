@@ -1,7 +1,7 @@
 import { routineWeek } from './routine-week.js';
 import curriculumWorker from './curriculum-fix.js';
 import { guardWrappedStaffWorkRequest } from './worker-core.js';
-import { handleScheduledBookOrders, handleScheduledBookOrderStatusRefresh } from './book-order-send.js';
+import { runRecordedBookOrderCron, handleScheduledBookOrderStatusRefresh } from './book-order-send.js';
 import { handleScheduledParentFeedbackStatusRefresh } from './parent-feedback-send.js';
 import { handleScheduledSessionPackAttendance } from './session-pack.js';
 import { handleScheduledTuitionAlerts } from './tuition-alert.js';
@@ -85,7 +85,7 @@ export default {
       return;
     }
     if (controller.cron === BOOK_ORDER_CRON) {
-      ctx.waitUntil(handleScheduledBookOrders(env, controller.scheduledTime));
+      ctx.waitUntil(runRecordedBookOrderCron(env, controller.scheduledTime));
     }
   }
 };
