@@ -1423,7 +1423,7 @@ test('scheduled dispatch lease serializes cancel through provider acceptance', a
 
 test('selected retry applies a title correction without changing the sealed order', async () => {
   const db = new TestD1(); seed(db);
-  db.database.exec(fs.readFileSync(new URL('./migrations/091_book_order_title_corrections.sql', import.meta.url), 'utf8'));
+  db.database.exec(fs.readFileSync(new URL('./migrations/100_book_order_title_corrections.sql', import.meta.url), 'utf8'));
   const body = createBody('ord_title_correction');
   body.items[0].title = '뜯어벅는 중학 영단어 1200 기본';
   assert.equal((await call(db, body)).status, 201);
