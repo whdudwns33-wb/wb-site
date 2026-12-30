@@ -721,7 +721,8 @@ export async function handleBookOrderSend(env, app, body, origin, auth, json) {
     }
     if (body.action === 'check-status') {
       const result = await handleScheduledBookOrderStatusRefresh(env, Date.now(), true);
-      return json({ ...result, ok: true, partial: !result.ok }, result.requested === undefined ? 503 : 200, origin);
+      if (result.requested === undefined) return json(result, 503, origin);
+      return json({ ...result, ok: true, partial: !result.ok }, 200, origin);
     }
     const lastRun = await env.DB.prepare(
       'SELECT scheduled_at,finished_at,result FROM book_order_cron_runs ORDER BY scheduled_at DESC LIMIT 1'
@@ -1027,6 +1028,7 @@ export async function runRecordedBookOrderCron(env, scheduledAt) {
       'INSERT INTO book_order_cron_runs(scheduled_at) VALUES(?) ON CONFLICT(scheduled_at) DO NOTHING'
     ).bind(scheduledAt).run();
     ownsRun = Number(inserted.meta?.changes || 0) === 1;
+    if (!ownsRun) return { ok: true, code: 'BOOK_ORDER_CRON_ALREADY_RECORDED', results: [] };
   } catch {
     console.error('BOOK_ORDER_CRON_RECORD_FAILED');
   }

@@ -1379,6 +1379,7 @@ test('monitor distinguishes a completed empty batch from no run and requires man
   assert.equal(run.scheduled_at, time);
   assert.ok(run.finished_at);
   assert.deepEqual(JSON.parse(run.result).results, []);
+  assert.equal((await runRecordedBookOrderCron({DB:db,...fullEnvBase}, time)).code, 'BOOK_ORDER_CRON_ALREADY_RECORDED');
   seedOrderTask(db);
 
   assert.equal((await call(db, {...action,auth:person('S-kim','tok-kim')})).status, 403);
